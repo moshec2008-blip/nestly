@@ -1,4 +1,5 @@
-const CACHE_VERSION = "nestly-offline-v1";
+const CACHE_VERSION = "nestly-offline-v2";
+let manualOffline = false;
 const APP_SHELL = [
   "/",
   "/offline",
@@ -31,12 +32,22 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SET_OFFLINE_MODE") {
+    manualOffline = Boolean(event.data.offline);
+  }
+});
+
 function canCache(response) {
   return response && response.ok && (response.type === "basic" || response.type === "default");
 }
 
 async function networkFirst(request) {
   const cache = await caches.open(CACHE_VERSION);
+
+  if (manualOffline) {
+    return (await cache.match(request)) || (await cache.match("/offline"));
+  }
 
   try {
     const response = await fetch(request);
