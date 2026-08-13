@@ -1,4 +1,4 @@
-const CACHE_VERSION = "nestly-offline-v2";
+const CACHE_VERSION = "nestly-offline-v3";
 let manualOffline = false;
 const APP_SHELL = [
   "/",

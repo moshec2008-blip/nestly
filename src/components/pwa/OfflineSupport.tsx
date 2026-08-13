@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from "react";
 
-const manualOfflineStorageKey = "nestly-manual-offline";
-
 export default function OfflineSupport() {
   const [manualOffline, setManualOffline] = useState(false);
   const [serverAvailable, setServerAvailable] = useState(true);
@@ -20,11 +18,10 @@ export default function OfflineSupport() {
       void navigator.serviceWorker.register("/sw.js", { scope: "/" });
     }
 
-    const storedManualMode =
-      window.localStorage.getItem(manualOfflineStorageKey) === "true";
-    const restoreTimer = window.setTimeout(() => {
-      setManualOffline(storedManualMode);
-      notifyServiceWorker(storedManualMode);
+    const resetTimer = window.setTimeout(() => {
+      setManualOffline(false);
+      window.localStorage.removeItem("nestly-manual-offline");
+      notifyServiceWorker(false);
     }, 0);
 
     async function checkServer() {
@@ -48,7 +45,7 @@ export default function OfflineSupport() {
     window.addEventListener("online", handleConnectionChange);
 
     return () => {
-      window.clearTimeout(restoreTimer);
+      window.clearTimeout(resetTimer);
       window.clearInterval(checkInterval);
       window.removeEventListener("offline", handleConnectionChange);
       window.removeEventListener("online", handleConnectionChange);
@@ -60,7 +57,6 @@ export default function OfflineSupport() {
   function toggleManualOffline() {
     const nextValue = !manualOffline;
     setManualOffline(nextValue);
-    window.localStorage.setItem(manualOfflineStorageKey, String(nextValue));
     notifyServiceWorker(nextValue);
   }
 
