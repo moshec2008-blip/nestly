@@ -1,10 +1,13 @@
 "use client";
 
+import { createScopedStorageService } from "@/lib/scopedStorageService";
+
 // טיוטות פעולה: מסמך סרוק מציע פעולה (הוצאה/משימה), המודול היעד פותח
 // טופס ממולא מראש — והמשתמש תמיד מאשר לפני שמשהו נשמר.
 
 const financeDraftKey = "nestly-draft-finance";
 const taskDraftKey = "nestly-draft-task";
+const scopedStorage = createScopedStorageService();
 
 export type FinanceDraft = {
   title: string;
@@ -22,7 +25,7 @@ export type TaskDraft = {
 
 function writeDraft(key: string, value: unknown) {
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    scopedStorage.write(key, value);
   } catch {
     // אין אחסון זמין — הפעולה פשוט תיפתח בלי מילוי מראש.
   }
@@ -30,13 +33,13 @@ function writeDraft(key: string, value: unknown) {
 
 function consumeDraft<T>(key: string): T | null {
   try {
-    const rawValue = window.localStorage.getItem(key);
+    const rawValue = scopedStorage.read(key, "", (value): value is string => typeof value === "string");
 
     if (!rawValue) {
       return null;
     }
 
-    window.localStorage.removeItem(key);
+    scopedStorage.remove(key);
     return JSON.parse(rawValue) as T;
   } catch {
     return null;

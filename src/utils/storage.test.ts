@@ -3,6 +3,7 @@ import { storageKeys } from "@/lib/storageKeys";
 import {
   demoStorageScope,
   getScopedStorageKeyForScope,
+  getStorageDataChangeEventName,
   isUserScopedStorageKey,
   migrateLegacyUnscopedStorageData,
   readStorageArray,
@@ -53,6 +54,27 @@ describe("family-space isolation invariant", () => {
     const familyBItems = readStorageArray(storageKeys.familyLegacyCollections, []);
 
     expect(familyBItems).toEqual([]);
+  });
+});
+
+describe("storage change notifications", () => {
+  it("dispatches a change event when storage data is written", () => {
+    const seen: Array<{ key?: string }> = [];
+    const handler = (event: Event) => {
+      const customEvent = event as CustomEvent<{ key?: string }>;
+      seen.push({ key: customEvent.detail?.key });
+    };
+
+    setActiveStorageUserScope("family-a");
+    window.addEventListener(getStorageDataChangeEventName(), handler);
+
+    try {
+      writeStorage(storageKeys.tasks, [{ id: "task-1" }]);
+    } finally {
+      window.removeEventListener(getStorageDataChangeEventName(), handler);
+    }
+
+    expect(seen).toEqual([{ key: storageKeys.tasks }]);
   });
 });
 

@@ -1,3 +1,8 @@
+import {
+  getActiveStorageUserScope,
+  getScopedStorageKeyForScope,
+} from "@/utils/storage";
+
 export type FamilySpace = {
   id: string;
   name: string;
@@ -14,6 +19,16 @@ function normalizeAccountKey(value: string) {
 
 function getAccountSpacesKey(accountKey: string) {
   return `nestly:account:${normalizeAccountKey(accountKey)}:family-spaces`;
+}
+
+function getScopedFamilySpaceStorageKey(key: string) {
+  const scope = getActiveStorageUserScope();
+
+  if (!scope) {
+    return key;
+  }
+
+  return getScopedStorageKeyForScope(scope, key) ?? key;
 }
 
 function createSpaceId(accountKey: string) {
@@ -34,7 +49,8 @@ function readFamilySpaces(accountKey: string): FamilySpace[] {
     return [];
   }
 
-  const rawValue = window.localStorage.getItem(getAccountSpacesKey(accountKey));
+  const storageKey = getScopedFamilySpaceStorageKey(getAccountSpacesKey(accountKey));
+  const rawValue = window.localStorage.getItem(storageKey);
 
   if (!rawValue) {
     return [];
@@ -49,10 +65,8 @@ function readFamilySpaces(accountKey: string): FamilySpace[] {
 }
 
 function writeFamilySpaces(accountKey: string, spaces: FamilySpace[]) {
-  window.localStorage.setItem(
-    getAccountSpacesKey(accountKey),
-    JSON.stringify(spaces)
-  );
+  const storageKey = getScopedFamilySpaceStorageKey(getAccountSpacesKey(accountKey));
+  window.localStorage.setItem(storageKey, JSON.stringify(spaces));
 }
 
 export function getFamilySpaceEventName() {
@@ -64,7 +78,8 @@ export function getActiveFamilySpace(): FamilySpace | null {
     return null;
   }
 
-  const rawValue = window.localStorage.getItem(activeFamilySpaceStorageKey);
+  const storageKey = getScopedFamilySpaceStorageKey(activeFamilySpaceStorageKey);
+  const rawValue = window.localStorage.getItem(storageKey);
 
   if (!rawValue) {
     return null;
@@ -73,7 +88,8 @@ export function getActiveFamilySpace(): FamilySpace | null {
   try {
     return JSON.parse(rawValue) as FamilySpace;
   } catch {
-    window.localStorage.removeItem(activeFamilySpaceStorageKey);
+    const storageKey = getScopedFamilySpaceStorageKey(activeFamilySpaceStorageKey);
+    window.localStorage.removeItem(storageKey);
     return null;
   }
 }
@@ -90,10 +106,8 @@ export function ensureDefaultFamilySpace(
   const existingSpace = spaces[0];
 
   if (existingSpace) {
-    window.localStorage.setItem(
-      activeFamilySpaceStorageKey,
-      JSON.stringify(existingSpace)
-    );
+    const storageKey = getScopedFamilySpaceStorageKey(activeFamilySpaceStorageKey);
+    window.localStorage.setItem(storageKey, JSON.stringify(existingSpace));
     window.dispatchEvent(new CustomEvent(familySpaceEventName));
     return existingSpace;
   }
@@ -106,10 +120,8 @@ export function ensureDefaultFamilySpace(
   };
 
   writeFamilySpaces(accountKey, [createdSpace]);
-  window.localStorage.setItem(
-    activeFamilySpaceStorageKey,
-    JSON.stringify(createdSpace)
-  );
+  const storageKey = getScopedFamilySpaceStorageKey(activeFamilySpaceStorageKey);
+  window.localStorage.setItem(storageKey, JSON.stringify(createdSpace));
   window.dispatchEvent(new CustomEvent(familySpaceEventName));
   return createdSpace;
 }
@@ -119,6 +131,7 @@ export function clearActiveFamilySpace() {
     return;
   }
 
-  window.localStorage.removeItem(activeFamilySpaceStorageKey);
+  const storageKey = getScopedFamilySpaceStorageKey(activeFamilySpaceStorageKey);
+  window.localStorage.removeItem(storageKey);
   window.dispatchEvent(new CustomEvent(familySpaceEventName));
 }

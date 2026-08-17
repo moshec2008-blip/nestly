@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import AuthPromptProvider from "@/components/auth/AuthPromptProvider";
 import AuthStorageScope from "@/components/auth/AuthStorageScope";
@@ -52,10 +52,16 @@ function persistBoolean(key: string, value: boolean) {
 export default function AppShell({ children }: AppShellProps) {
   const { direction, language } = useLanguage();
   const pathname = usePathname();
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() =>
-    getStoredBoolean(sidebarCollapsedStorageKey, false)
-  );
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setIsSidebarCollapsed(getStoredBoolean(sidebarCollapsedStorageKey, false));
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, []);
 
   function toggleSidebar() {
     setIsSidebarCollapsed((currentValue) => {

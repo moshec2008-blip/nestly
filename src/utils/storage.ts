@@ -2,6 +2,7 @@ export type StorageValidator<T> = (value: unknown) => value is T;
 
 const activeStorageUserScopeKey = "nestly-active-user-scope";
 const storageScopeEventName = "nestly-storage-scope-change";
+const storageDataChangeEventName = "nestly-storage-data-change";
 const storageWriteErrorEventName = "nestly-storage-write-error";
 const corruptBackupKeySuffix = ":corrupt-backup";
 export const guestStorageScope = "guest-device";
@@ -75,6 +76,10 @@ export function getActiveStorageUserScope() {
 
 export function getStorageScopeEventName() {
   return storageScopeEventName;
+}
+
+export function getStorageDataChangeEventName() {
+  return storageDataChangeEventName;
 }
 
 export function setActiveStorageUserScope(value: string) {
@@ -291,6 +296,9 @@ export function writeStorage<T>(key: string, value: T): boolean {
     }
 
     window.localStorage.setItem(scopedKey, JSON.stringify(value));
+    window.dispatchEvent(
+      new CustomEvent(storageDataChangeEventName, { detail: { key } })
+    );
     return true;
   } catch {
     window.dispatchEvent(

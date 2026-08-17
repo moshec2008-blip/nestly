@@ -12,6 +12,7 @@ import {
 } from "@/data/finance";
 import { initialShoppingItems, shoppingLists } from "@/data/shopping";
 import { usePersistentArrayState } from "@/hooks/usePersistentArrayState";
+import { createScopedStorageService } from "@/lib/scopedStorageService";
 import { getDelightMessage } from "@/lib/delightMessages";
 import {
   formatShareListMessage,
@@ -33,6 +34,8 @@ type PurchaseFilter = "remaining" | "all" | "purchased";
 
 const inputClass =
   "min-h-11 rounded-2xl border border-[#cfc4b5] bg-white px-4 py-2.5 text-right text-sm font-semibold text-[#111827] outline-none transition placeholder:text-slate-600 focus:border-[#007aff]/60 focus:ring-4 focus:ring-[#007aff]/10";
+
+const scopedStorage = createScopedStorageService();
 
 const purchaseFilters: Array<{ id: PurchaseFilter; label: string }> = [
   { id: "remaining", label: "לקנות" },
@@ -99,6 +102,9 @@ export default function ShoppingManager() {
     initialShoppingItems,
     isShoppingItem
   );
+  useEffect(() => {
+    scopedStorage.write(storageKeys.shopping, items);
+  }, [items]);
   const [form, setForm] = useState<ShoppingForm>(getInitialForm);
   const [quickTitle, setQuickTitle] = useState("");
   const [editingItemId, setEditingItemId] = useState<string | null>(null);

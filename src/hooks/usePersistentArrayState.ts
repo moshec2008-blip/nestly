@@ -10,6 +10,7 @@ import {
   demoStorageScope,
   getActiveStorageUserScope,
   guestStorageScope,
+  getStorageDataChangeEventName,
   getStorageScopeEventName,
   hasStoredValue,
   isUserScopedStorageKey,
@@ -66,9 +67,15 @@ export function usePersistentArrayState<T>(
     }
 
     window.addEventListener(getStorageScopeEventName(), reloadScopedStorage);
+    window.addEventListener(getStorageDataChangeEventName(), reloadScopedStorage);
 
-    return () =>
+    return () => {
       window.removeEventListener(getStorageScopeEventName(), reloadScopedStorage);
+      window.removeEventListener(
+        getStorageDataChangeEventName(),
+        reloadScopedStorage
+      );
+    };
   }, [initialValue, itemValidator, storageKey]);
 
   useEffect(() => {

@@ -149,7 +149,7 @@ export default function FinanceInsightStrip({
               <p className="text-[11px] font-black text-slate-500">{insight.title}</p>
               <p
                 dir="ltr"
-                className="mt-0.5 whitespace-nowrap text-base font-black text-[#111827] [unicode-bidi:isolate]"
+                className="mt-0.5 truncate text-base font-black text-[#111827] [unicode-bidi:isolate]"
               >
                 {insight.value}
               </p>

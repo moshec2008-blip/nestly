@@ -15,8 +15,10 @@ import type {
   UpsertRecordInput,
 } from "@/lib/cloud/repository";
 import { nowIso } from "@/utils/dateTime";
+import { createScopedStorageService } from "@/lib/scopedStorageService";
 
 const localCloudKey = "nestly-cloud-foundation";
+const scopedStorage = createScopedStorageService();
 
 type LocalCloudState = {
   users: CloudUser[];
@@ -47,7 +49,8 @@ function readState(): LocalCloudState {
     return getEmptyState();
   }
 
-  const rawValue = window.localStorage.getItem(localCloudKey);
+  const storedValue = scopedStorage.read(localCloudKey, "", (value): value is string => typeof value === "string");
+  const rawValue = typeof storedValue === "string" ? storedValue : "";
 
   if (!rawValue) {
     return getEmptyState();
@@ -82,7 +85,7 @@ function writeState(state: LocalCloudState) {
     return;
   }
 
-  window.localStorage.setItem(localCloudKey, JSON.stringify(state));
+  scopedStorage.write(localCloudKey, JSON.stringify(state));
 }
 
 function createFamilySpaceName(name?: string | null) {

@@ -35,15 +35,12 @@ import {
   consumeFinanceDraft,
   type FinanceDraft,
 } from "@/lib/actionDrafts";
+import { createScopedStorageService } from "@/lib/scopedStorageService";
 import { storageKeys } from "@/lib/storageKeys";
 import { recordMeaningfulActivity } from "@/services/timelineService";
 import { formatIlsCurrency } from "@/utils/formatters";
 import { isValidMonthKey } from "@/utils/isoDate";
-import {
-  getStorageScopeEventName,
-  readStorage,
-  writeStorage,
-} from "@/utils/storage";
+import { getStorageScopeEventName, writeStorage } from "@/utils/storage";
 import { createUuid } from "@/utils/ids";
 
 function getTodayKey() {
@@ -111,6 +108,8 @@ const balanceMeta: Record<
   },
 };
 
+const scopedStorage = createScopedStorageService();
+
 const emptyBalanceSnapshot: FinanceBalanceSnapshot = {
   amount: 0,
   updatedAt: "",
@@ -151,7 +150,7 @@ function readAllBalances() {
   return Object.fromEntries(
     balanceKinds.map((kind) => [
       kind,
-      readStorage(
+      scopedStorage.read(
         getBalanceStorageKey(kind),
         emptyBalanceSnapshot,
         isFinanceBalanceSnapshot

@@ -190,7 +190,7 @@ export default function PermissionsManager() {
             </div>
           </aside>
 
-          <div>
+          <div className="min-w-0">
             <div className="mb-3 rounded-2xl border border-[#ebe4d8] bg-[#fffdf8] p-4">
               <p className="text-xs font-bold text-slate-500">משתמש נבחר</p>
               <h3 className="mt-1 text-xl font-black text-slate-950">
