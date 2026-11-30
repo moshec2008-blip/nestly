@@ -430,32 +430,28 @@ export default function TopNavigation({
   return (
     <header
       ref={headerRef}
-      className="fixed inset-x-0 top-0 z-40 border-b border-[#e6d9c9] bg-[#fffdf8]/92 text-[#111827] shadow-[0_12px_32px_rgba(33,43,63,0.075)] backdrop-blur-2xl"
+      data-nestly-header="true"
+      className="nestly-topbar fixed inset-x-0 top-0 z-40 text-[#111827]"
     >
       <div className="mx-auto w-full max-w-[1520px] px-3 sm:px-5">
-        <div className="flex min-h-14 items-center justify-between gap-3 py-1.5 lg:hidden">
+        <div className="flex h-[52px] items-center justify-between gap-3 lg:hidden">
           {isMobileMenuOpen ? (
-            <span className="h-11 w-[82px] shrink-0" aria-hidden="true" />
+            <span className="h-10 w-10 shrink-0" aria-hidden="true" />
           ) : (
             <button
               type="button"
               onClick={onToggleMobileMenu}
-              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-2xl border border-[#d8caba] bg-[#fffdf8] px-3 text-sm font-black text-[#111827] shadow-[0_10px_22px_rgba(33,43,63,0.08)] transition hover:border-[#d8b470] hover:bg-white"
+              data-nestly-plain="true"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#111827] transition active:bg-black/5"
               aria-label={dictionary.openMenu}
               aria-expanded={isMobileMenuOpen}
             >
               <MenuGlyph isOpen={isMobileMenuOpen} />
-              <span className="hidden min-[430px]:inline">
-                {dictionary.openMenu}
-              </span>
             </button>
           )}
 
           <div className="min-w-0 flex-1 text-center">
-            <p className="truncate text-[11px] font-black text-slate-500">
-              {brand.productName}
-            </p>
-            <h1 className="truncate text-base font-black text-[#111827]">
+            <h1 className="truncate text-[17px] font-bold tracking-tight text-[#111827]">
               {getRouteLabel(currentRoute, dictionary)}
             </h1>
           </div>
@@ -463,7 +459,8 @@ export default function TopNavigation({
           <Link
             href="/"
             onClick={handleLogoHomeClick}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl p-1.5 transition hover:bg-[#fff8eb]/70"
+            data-nestly-plain="true"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full p-1.5 transition active:bg-black/5"
             aria-label={brand.productName}
           >
             <BrandMark />

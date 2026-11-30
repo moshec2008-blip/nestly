@@ -184,10 +184,10 @@ export default function MobileBottomNavigation() {
       <nav
         data-nestly-bottom-nav="true"
         ref={navRef}
-        className="fixed inset-x-3 bottom-2.5 z-40 rounded-[24px] bg-white/76 px-1.5 py-1.5 shadow-[0_10px_26px_rgba(33,43,63,0.085)] ring-1 ring-white/70 backdrop-blur-2xl lg:hidden"
+        className="nestly-tabbar fixed inset-x-0 bottom-0 z-40 lg:hidden"
         aria-label={languageKey === "en" ? "Primary navigation" : "ניווט ראשי"}
       >
-        <div className="grid grid-cols-5 gap-1">
+        <div className="mx-auto grid max-w-md grid-cols-5 items-end px-2 pt-1.5">
           {releasePrimaryNavigation.map((item) => {
             if (item.kind === "action") {
               return (
@@ -195,11 +195,13 @@ export default function MobileBottomNavigation() {
                   key={item.id}
                   type="button"
                   onClick={openInbox}
-                  className="relative flex min-h-[48px] min-w-[48px] flex-col items-center justify-center gap-1 overflow-hidden rounded-[17px] border border-transparent bg-[#111827] px-1 py-1 text-[10px] font-black text-white shadow-[0_6px_14px_rgba(17,24,39,0.13)] transition duration-200 active:scale-[0.98]"
+                  className="nestly-tab nestly-tab-action"
                   aria-label={getNavigationItemLabel(item, language)}
                 >
-                  <AppIcon name={item.icon} className="relative h-5 w-5" />
-                  <span className="relative truncate leading-none">
+                  <span className="nestly-tab-action-orb" aria-hidden="true">
+                    <AppIcon name="plus" className="h-6 w-6" />
+                  </span>
+                  <span className="nestly-tab-label">
                     {getNavigationItemLabel(item, language)}
                   </span>
                 </button>
@@ -213,15 +215,11 @@ export default function MobileBottomNavigation() {
                 key={item.id}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={[
-                  "relative flex min-h-[48px] min-w-[48px] flex-col items-center justify-center gap-1 overflow-hidden rounded-[17px] px-1 py-1 text-[10px] font-black ring-offset-2 ring-offset-[#fffdf8] transition duration-200 active:scale-[0.98]",
-                  active
-                    ? "border border-transparent bg-[#fff8eb] text-[#111827] shadow-[0_6px_14px_rgba(126,86,28,0.09)]"
-                    : "border border-transparent bg-transparent text-slate-600 hover:bg-white/72 hover:text-[#111827]",
-                ].join(" ")}
+                className="nestly-tab"
+                data-active={active ? "true" : undefined}
               >
-                <AppIcon name={item.icon} className="relative h-5 w-5" />
-                <span className="relative truncate leading-none">
+                <AppIcon name={item.icon} className="h-[22px] w-[22px]" />
+                <span className="nestly-tab-label">
                   {getNavigationItemLabel(item, language)}
                 </span>
               </Link>
@@ -231,18 +229,14 @@ export default function MobileBottomNavigation() {
           <button
             type="button"
             onClick={() => setIsMoreOpen((currentValue) => !currentValue)}
-            className={[
-              "flex min-h-[48px] min-w-[48px] flex-col items-center justify-center gap-1 rounded-[17px] border px-1 py-1 text-[10px] font-black transition duration-200 active:scale-[0.98]",
-              moreActive || isMoreOpen
-                ? "border-transparent bg-[#fff8eb] text-[#111827] shadow-[0_6px_14px_rgba(126,86,28,0.09)]"
-                : "border-transparent bg-transparent text-slate-600 hover:bg-white/72 hover:text-[#111827]",
-            ].join(" ")}
+            className="nestly-tab"
+            data-active={moreActive || isMoreOpen ? "true" : undefined}
             aria-label={languageKey === "en" ? "Open more areas" : "פתח עוד אזורים"}
             aria-expanded={isMoreOpen}
             aria-controls="mobile-more-navigation"
           >
-            <AppIcon name="dashboard" className="h-5 w-5" />
-            <span className="leading-none">
+            <AppIcon name="dashboard" className="h-[22px] w-[22px]" />
+            <span className="nestly-tab-label">
               {languageKey === "en" ? "More" : "עוד"}
             </span>
           </button>

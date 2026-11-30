@@ -2343,3 +2343,210 @@ html.nestly-dark .app-premium :is(.nestly-card, .nestly-card-strong, .nestly-her
 html.nestly-dark .app-premium img[src*="nestly-logo"] {
   filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.24));
 }
+
+/* ==========================================================================
+   Nestly 3 — premium shell layer
+   Lives last on purpose: the older broad `.app-premium [class*=...]` rules use
+   !important, so the shell components opt out through explicit data hooks.
+   ========================================================================== */
+
+:root {
+  --nestly-ink: #14161c;
+  --nestly-ink-soft: #5b6170;
+  --nestly-ink-faint: #8b909c;
+  --nestly-canvas: #f7f4ee;
+  --nestly-hairline: rgba(20, 22, 28, 0.08);
+  --nestly-gold: #b8862f;
+  --nestly-gold-soft: #f6ecd9;
+  --nestly-bar-bg: rgba(250, 248, 244, 0.82);
+}
+
+html.nestly-dark {
+  --nestly-ink: #f4f1ea;
+  --nestly-ink-soft: #b5b0a6;
+  --nestly-ink-faint: #8a857c;
+  --nestly-canvas: #0f1115;
+  --nestly-hairline: rgba(255, 255, 255, 0.08);
+  --nestly-gold: #d8b470;
+  --nestly-gold-soft: rgba(216, 180, 112, 0.14);
+  --nestly-bar-bg: rgba(18, 20, 26, 0.82);
+}
+
+/* ---- Top bar ---------------------------------------------------------- */
+.app-premium header[data-nestly-header="true"] {
+  background: var(--nestly-bar-bg) !important;
+  border: 0 !important;
+  border-bottom: 0.5px solid var(--nestly-hairline) !important;
+  box-shadow: none !important;
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  padding-top: env(safe-area-inset-top);
+}
+
+.app-premium header[data-nestly-header="true"] h1 {
+  color: var(--nestly-ink) !important;
+}
+
+.app-premium [data-nestly-plain="true"] {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+/* ---- Bottom tab bar ----------------------------------------------------- */
+.app-premium nav.nestly-tabbar,
+nav.nestly-tabbar {
+  background: var(--nestly-bar-bg) !important;
+  border: 0 !important;
+  border-top: 0.5px solid var(--nestly-hairline) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0 0 max(6px, env(safe-area-inset-bottom)) !important;
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+
+.app-premium .nestly-tab,
+.nestly-tab {
+  position: relative;
+  display: flex;
+  min-height: 50px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
+  color: var(--nestly-ink-faint) !important;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 160ms ease, transform 160ms ease;
+}
+
+.nestly-tab:active {
+  transform: scale(0.94);
+}
+
+.app-premium .nestly-tab[data-active="true"],
+.nestly-tab[data-active="true"] {
+  color: var(--nestly-ink) !important;
+}
+
+.nestly-tab[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--nestly-gold);
+}
+
+.app-premium .nestly-tab-label,
+.nestly-tab-label {
+  font-size: 10.5px;
+  font-weight: 600 !important;
+  line-height: 1;
+  letter-spacing: 0;
+  color: inherit !important;
+}
+
+.nestly-tab-action {
+  justify-content: flex-end;
+  padding-bottom: 2px;
+}
+
+.app-premium .nestly-tab-action-orb,
+.nestly-tab-action-orb {
+  display: grid;
+  height: 46px;
+  width: 46px;
+  margin-top: -18px;
+  place-items: center;
+  border-radius: 999px;
+  background: linear-gradient(160deg, #23262f 0%, #0f1116 100%) !important;
+  color: #f6e7c8 !important;
+  box-shadow:
+    0 8px 20px rgba(15, 17, 22, 0.28),
+    0 0 0 4px var(--nestly-canvas);
+}
+
+html.nestly-dark .nestly-tab-action-orb {
+  background: linear-gradient(160deg, #e9d3a3 0%, #c89a4a 100%) !important;
+  color: #15161a !important;
+}
+
+/* ---- Page intro (large title) ------------------------------------------ */
+.nestly-page-hero {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.app-premium .nestly-eyebrow {
+  font-size: 12px;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em;
+  color: var(--nestly-gold) !important;
+  margin-bottom: 4px;
+}
+
+.app-premium .nestly-large-title {
+  font-size: 30px !important;
+  line-height: 1.15 !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em;
+  color: var(--nestly-ink) !important;
+}
+
+.app-premium .nestly-page-subtitle {
+  margin-top: 6px;
+  max-width: 42rem;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 500 !important;
+  color: var(--nestly-ink-soft) !important;
+}
+
+@media (max-width: 1023px) {
+  .app-premium .nestly-page-subtitle {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
+/* Page intro must stay chrome-free even under the legacy section overrides. */
+.app-premium section.nestly-page-hero,
+html.nestly-dark .app-premium section.nestly-page-hero {
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 4px 4px 0 !important;
+  backdrop-filter: none !important;
+}
+
+@media (max-width: 1023px) {
+  .app-premium section.nestly-page-hero .nestly-eyebrow,
+  .app-premium section.nestly-page-hero a {
+    display: none !important;
+  }
+}
+
+.app-premium .nestly-eyebrow {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+}
+
+/* Bars: near-opaque so scrolling content never competes with navigation. */
+:root {
+  --nestly-bar-bg: rgba(250, 248, 244, 0.94);
+}
+
+html.nestly-dark {
+  --nestly-bar-bg: rgba(18, 20, 26, 0.94);
+}

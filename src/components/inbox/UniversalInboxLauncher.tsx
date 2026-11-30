@@ -282,7 +282,7 @@ export default function UniversalInboxLauncher() {
         data-nestly-floating-inbox="true"
         type="button"
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-[calc(var(--nestly-bottom-nav-height)+var(--nestly-safe-bottom-gap)+1rem)] right-3 z-[45] inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-2xl border border-[#eadfcd] bg-white/90 px-2.5 text-sm font-black text-[#111827] shadow-[0_12px_30px_rgba(33,43,63,0.12)] backdrop-blur transition active:scale-[0.98] lg:bottom-4 lg:right-4 lg:min-w-0 lg:px-4"
+        className="fixed bottom-[calc(var(--nestly-bottom-nav-height)+var(--nestly-safe-bottom-gap)+1rem)] right-3 z-[45] hidden lg:inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-2xl border border-[#eadfcd] bg-white/90 px-2.5 text-sm font-black text-[#111827] shadow-[0_12px_30px_rgba(33,43,63,0.12)] backdrop-blur transition active:scale-[0.98] lg:bottom-4 lg:right-4 lg:min-w-0 lg:px-4"
         aria-label="פתח Universal Inbox"
       >
         <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#fff8eb] text-[#7a5212] ring-1 ring-[#eadfcd]">

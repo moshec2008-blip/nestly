@@ -60,6 +60,12 @@ export default function OfflineSupport() {
     notifyServiceWorker(nextValue);
   }
 
+  // The connection pill is only shown when something is wrong (or the user
+  // forced offline mode). A permanent "online" badge is noise.
+  if (!isOffline) {
+    return null;
+  }
+
   return (
     <button
       type="button"

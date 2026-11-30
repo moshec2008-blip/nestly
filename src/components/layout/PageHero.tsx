@@ -1,6 +1,5 @@
 "use client";
 
-import Badge from "@/components/ui/Badge";
 import { LinkButton } from "@/components/ui/Button";
 import { useLanguage } from "@/i18n/useLanguage";
 
@@ -12,6 +11,12 @@ type PageHeroProps = {
   backLabel?: string;
 };
 
+/**
+ * Page intro. Deliberately quiet: a large title and one line of context, with
+ * no card around it, so the page's real content starts above the fold on a
+ * phone. The "back home" link only appears on desktop; on mobile the tab bar
+ * already provides it.
+ */
 export default function PageHero({
   eyebrow,
   title,
@@ -25,39 +30,29 @@ export default function PageHero({
 
   return (
     <section
+      data-nestly-page-hero="true"
       className={[
-        "relative mb-3 overflow-hidden rounded-[26px] border border-white/80 bg-white/95 p-5 text-[#1d1d1f] shadow-[0_18px_42px_rgba(33,43,63,0.085)] ring-1 ring-[#eadfcd]/65 backdrop-blur-xl",
+        "nestly-page-hero mb-4 px-1 pt-1",
         direction === "rtl" ? "text-right" : "text-left",
       ].join(" ")}
     >
-      <span
-        className="pointer-events-none absolute -left-12 -top-12 h-28 w-28 rounded-full bg-sky-100/40 blur-2xl"
-        aria-hidden="true"
-      />
-      <span
-        className="pointer-events-none absolute -bottom-14 right-1 h-32 w-32 rounded-full bg-emerald-100/30 blur-2xl"
-        aria-hidden="true"
-      />
-      <div className="relative flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        {showBackHome ? (
-          <LinkButton href="/" tone="ghost" size="sm" className="w-fit">
+      <div className="flex items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="nestly-eyebrow hidden lg:block">{eyebrow}</p>
+          <h1 className="nestly-large-title">{title}</h1>
+          <p className="nestly-page-subtitle">{description}</p>
+        </div>
+
+        {showBackHome && (
+          <LinkButton
+            href="/"
+            tone="ghost"
+            size="sm"
+            className="hidden w-fit shrink-0 lg:inline-flex"
+          >
             {resolvedBackLabel}
           </LinkButton>
-        ) : (
-          <div />
         )}
-
-        <div className="max-w-3xl">
-          <Badge tone="neutral" size="md" withDot>
-            {eyebrow}
-          </Badge>
-          <h1 className="mt-2 text-[25px] font-black leading-8 tracking-tight text-[#0f172a] md:text-3xl">
-            {title}
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm font-semibold leading-6 text-slate-500">
-            {description}
-          </p>
-        </div>
       </div>
     </section>
   );
