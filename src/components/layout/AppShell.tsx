@@ -3,7 +3,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import AuthPromptProvider from "@/components/auth/AuthPromptProvider";
-import AuthStorageScope from "@/components/auth/AuthStorageScope";
 import Sidebar from "@/components/Sidebar";
 import BirthdayWelcomePopup from "@/components/birthdays/BirthdayWelcomePopup";
 import CommandPalette from "@/components/command-palette/CommandPalette";
@@ -100,7 +99,6 @@ export default function AppShell({ children }: AppShellProps) {
       <FeedbackProvider>
         <TelemetryProvider>
           <AuthPromptProvider>
-            <AuthStorageScope />
             <AppPreferencesApplier />
             <EnglishDomTranslator />
             <StorageErrorWatcher />

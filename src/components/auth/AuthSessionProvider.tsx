@@ -1,14 +1,228 @@
 "use client";
 
-import { SessionProvider } from "next-auth/react";
-import type { ReactNode } from "react";
+import { SessionContext } from "next-auth/react";
+import type { Session as SupabaseSession } from "@supabase/supabase-js";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import FamilyGate from "@/components/auth/FamilyGate";
+import { startFamilySync, stopFamilySync } from "@/lib/familySync/syncEngine";
+import { getSupabase } from "@/lib/supabase/client";
 
 type AuthSessionProviderProps = {
   children: ReactNode;
 };
 
+export type FamilyMembership = {
+  familyId: string;
+  familyName: string;
+  role: "owner" | "member";
+};
+
+export type FamilyPhase =
+  | "loading"
+  | "signed-out"
+  | "no-access"
+  | "ready"
+  | "error";
+
+type FamilyContextValue = {
+  phase: FamilyPhase;
+  session: SupabaseSession | null;
+  membership: FamilyMembership | null;
+  retry: () => void;
+};
+
+const FamilyContext = createContext<FamilyContextValue>({
+  phase: "loading",
+  session: null,
+  membership: null,
+  retry: () => undefined,
+});
+
+export function useFamily() {
+  return useContext(FamilyContext);
+}
+
+const cachedMembershipKey = "nestly-cached-membership";
+
+function readCachedMembership(userId: string): FamilyMembership | null {
+  try {
+    const raw = window.localStorage.getItem(cachedMembershipKey);
+    const parsed = raw ? (JSON.parse(raw) as FamilyMembership & { userId: string }) : null;
+    return parsed && parsed.userId === userId ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedMembership(userId: string, membership: FamilyMembership | null) {
+  try {
+    if (membership) {
+      window.localStorage.setItem(
+        cachedMembershipKey,
+        JSON.stringify({ ...membership, userId })
+      );
+    } else {
+      window.localStorage.removeItem(cachedMembershipKey);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Supabase-backed session. It also feeds next-auth's SessionContext so the
+ * existing screens that call `useSession()` keep working unchanged.
+ */
 export default function AuthSessionProvider({
   children,
 }: AuthSessionProviderProps) {
-  return <SessionProvider>{children}</SessionProvider>;
+  const [session, setSession] = useState<SupabaseSession | null>(null);
+  const [phase, setPhase] = useState<FamilyPhase>("loading");
+  const [membership, setMembership] = useState<FamilyMembership | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const supabase = getSupabase();
+    let active = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) {
+        return;
+      }
+
+      setSession(data.session);
+      if (!data.session) {
+        setPhase("signed-out");
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, nextSession) => {
+        setSession(nextSession);
+        if (!nextSession) {
+          stopFamilySync();
+          setMembership(null);
+          setPhase("signed-out");
+        }
+      }
+    );
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const userId = session?.user.id ?? null;
+
+  useEffect(() => {
+    if (!userId) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function connect(currentUserId: string) {
+      setPhase((current) => (current === "ready" ? current : "loading"));
+      const { data, error } = await getSupabase().rpc("nestly_claim_membership");
+
+      if (cancelled) {
+        return;
+      }
+
+      let nextMembership: FamilyMembership | null = null;
+
+      if (error) {
+        // Offline or server hiccup: keep working from the last known family.
+        nextMembership = readCachedMembership(currentUserId);
+        if (!nextMembership) {
+          setPhase("error");
+          return;
+        }
+      } else {
+        const rows = (data ?? []) as Array<{
+          family_id: string;
+          family_name: string;
+          role: "owner" | "member";
+        }>;
+        const first = rows[0];
+        nextMembership = first
+          ? { familyId: first.family_id, familyName: first.family_name, role: first.role }
+          : null;
+        writeCachedMembership(currentUserId, nextMembership);
+      }
+
+      if (!nextMembership) {
+        stopFamilySync();
+        setMembership(null);
+        setPhase("no-access");
+        return;
+      }
+
+      setMembership(nextMembership);
+      await startFamilySync(nextMembership.familyId);
+
+      if (!cancelled) {
+        setPhase("ready");
+      }
+    }
+
+    void connect(userId);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, attempt]);
+
+  const nextAuthValue = useMemo(() => {
+    if (!session) {
+      return {
+        data: null,
+        status: phase === "loading" ? ("loading" as const) : ("unauthenticated" as const),
+        update: async (): Promise<null> => null,
+      };
+    }
+
+    const metadata = session.user.user_metadata ?? {};
+
+    return {
+      data: {
+        user: {
+          id: session.user.id,
+          name: (metadata.full_name as string) || (metadata.name as string) || null,
+          email: session.user.email ?? null,
+          image: (metadata.avatar_url as string) || (metadata.picture as string) || null,
+        },
+        expires: new Date((session.expires_at ?? 0) * 1000).toISOString(),
+      },
+      status: "authenticated" as const,
+      update: async (): Promise<null> => null,
+    };
+  }, [phase, session]);
+
+  const familyValue = useMemo<FamilyContextValue>(
+    () => ({
+      phase,
+      session,
+      membership,
+      retry: () => setAttempt((value) => value + 1),
+    }),
+    [membership, phase, session]
+  );
+
+  return (
+    <FamilyContext.Provider value={familyValue}>
+      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+      <SessionContext.Provider value={nextAuthValue as any}>
+        <FamilyGate>{children}</FamilyGate>
+      </SessionContext.Provider>
+    </FamilyContext.Provider>
+  );
 }

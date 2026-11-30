@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { signIn, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
+import { signInWithGoogle } from "@/lib/supabase/client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { brand } from "@/lib/branding";
@@ -57,7 +58,8 @@ export default function LoginClient({ setup }: LoginClientProps) {
       module: "auth",
       properties: { provider: "google" },
     });
-    await signIn("google", { callbackUrl });
+    void callbackUrl;
+    await signInWithGoogle();
     setIsSubmitting(false);
   }
 

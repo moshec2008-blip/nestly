@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { signOut, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
+import { signOutEverywhere } from "@/lib/supabase/client";
 import { useEffect, useState } from "react";
 import {
   getActiveFamilySpace,
@@ -90,7 +91,7 @@ export default function SecurityManager() {
           {isAuthenticated ? (
             <button
               type="button"
-              onClick={() => signOut({ callbackUrl: "/" })}
+              onClick={() => void signOutEverywhere()}
               className="min-h-11 rounded-2xl border border-rose-200 bg-rose-50 px-5 text-sm font-black text-rose-700 transition hover:bg-rose-100"
             >
               התנתקות

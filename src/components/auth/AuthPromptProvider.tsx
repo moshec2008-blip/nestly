@@ -1,6 +1,7 @@
 "use client";
 
-import { signIn, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
+import { signInWithGoogle } from "@/lib/supabase/client";
 import {
   createContext,
   useEffect,
@@ -130,7 +131,7 @@ export default function AuthPromptProvider({ children }: AuthPromptProviderProps
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
               <button
                 type="button"
-                onClick={() => signIn("google", { callbackUrl: "/" })}
+                onClick={() => void signInWithGoogle()}
                 disabled={setupStatus?.googleConfigured === false}
                 className="min-h-11 rounded-2xl bg-[#111827] px-4 text-sm font-black text-white transition hover:bg-[#1f2937] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
               >

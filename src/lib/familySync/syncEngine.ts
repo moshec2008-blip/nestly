@@ -1,0 +1,492 @@
+"use client";
+
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import { getSupabase } from "@/lib/supabase/client";
+import { storageKeys } from "@/lib/storageKeys";
+import {
+  getScopedStorageKeyForScope,
+  getStorageDataChangeEventName,
+  getStorageScopeEventName,
+  setActiveStorageUserScope,
+} from "@/utils/storage";
+
+/**
+ * Family sync engine.
+ *
+ * The app keeps every module's data in scoped localStorage keys. This engine
+ * mirrors those keys to the `family_state` table so that every signed-in
+ * family member sees the same data, with realtime updates between devices.
+ *
+ * Model: one row per storage key. Each device keeps a "shadow" (the last value
+ * it agreed on with the server). A local value that differs from the shadow is
+ * a pending local edit and gets pushed; a remote value that differs from the
+ * shadow is applied locally unless there is a pending local edit, in which case
+ * array items are merged by id so neither side loses additions.
+ */
+
+// Device-only preferences: never shared between family members.
+const PERSONAL_KEYS = new Set<string>([
+  storageKeys.appSettings,
+  storageKeys.commandCenterPreferences,
+  storageKeys.homeAttentionPreferences,
+  storageKeys.personalization,
+  storageKeys.authSession,
+  storageKeys.firstRunWelcome,
+  storageKeys.smartNudge,
+]);
+
+export const SYNCED_KEYS: string[] = Object.values(storageKeys).filter(
+  (key) => !PERSONAL_KEYS.has(key)
+);
+
+export type SyncStatus = "idle" | "syncing" | "synced" | "offline" | "error";
+
+type Shadow = Record<string, string>;
+
+type StateRow = { key: string; value: unknown };
+
+const PUSH_INTERVAL_MS = 1500;
+
+let familyId: string | null = null;
+let scope: string | null = null;
+let shadow: Shadow = {};
+let channel: RealtimeChannel | null = null;
+let pushTimer: number | null = null;
+let pushing = false;
+let status: SyncStatus = "idle";
+const statusListeners = new Set<(value: SyncStatus) => void>();
+const readOnlyKeys = new Set<string>();
+
+function setStatus(next: SyncStatus) {
+  if (status === next) {
+    return;
+  }
+
+  status = next;
+  statusListeners.forEach((listener) => listener(next));
+}
+
+export function getSyncStatus() {
+  return status;
+}
+
+export function subscribeSyncStatus(listener: (value: SyncStatus) => void) {
+  statusListeners.add(listener);
+  return () => {
+    statusListeners.delete(listener);
+  };
+}
+
+/** JSON with object keys sorted, so jsonb round-trips compare equal. */
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalJson).join(",")}]`;
+  }
+
+  if (value && typeof value === "object") {
+    const entries = Object.keys(value as Record<string, unknown>)
+      .sort()
+      .filter((key) => (value as Record<string, unknown>)[key] !== undefined)
+      .map(
+        (key) =>
+          `${JSON.stringify(key)}:${canonicalJson(
+            (value as Record<string, unknown>)[key]
+          )}`
+      );
+    return `{${entries.join(",")}}`;
+  }
+
+  return JSON.stringify(value ?? null);
+}
+
+function canonicalFromRaw(raw: string | null): string | null {
+  if (raw === null) {
+    return null;
+  }
+
+  try {
+    return canonicalJson(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+function itemId(item: unknown): string | null {
+  if (item && typeof item === "object" && "id" in item) {
+    const id = (item as { id?: unknown }).id;
+    return id === undefined || id === null ? null : String(id);
+  }
+
+  return null;
+}
+
+/**
+ * Three-way merge for arrays of records with ids. Local edits win for items
+ * changed locally; items added on either side are kept; items deleted on one
+ * side (present in base, missing there) are dropped.
+ */
+export function mergeArrays(
+  base: unknown[],
+  local: unknown[],
+  remote: unknown[]
+): unknown[] {
+  const baseIds = new Set(base.map(itemId).filter(Boolean) as string[]);
+  const localIds = new Set(local.map(itemId).filter(Boolean) as string[]);
+  const remoteById = new Map<string, unknown>();
+  remote.forEach((item) => {
+    const id = itemId(item);
+    if (id) {
+      remoteById.set(id, item);
+    }
+  });
+
+  const baseById = new Map<string, string>();
+  base.forEach((item) => {
+    const id = itemId(item);
+    if (id) {
+      baseById.set(id, canonicalJson(item));
+    }
+  });
+
+  const result: unknown[] = [];
+
+  local.forEach((item) => {
+    const id = itemId(item);
+
+    if (!id) {
+      result.push(item);
+      return;
+    }
+
+    const remoteItem = remoteById.get(id);
+    const localChanged = baseById.get(id) !== canonicalJson(item);
+
+    if (remoteItem === undefined) {
+      // Missing remotely: keep if it is new locally, drop if remote deleted it.
+      if (!baseIds.has(id) || localChanged) {
+        result.push(item);
+      }
+      return;
+    }
+
+    result.push(localChanged ? item : remoteItem);
+  });
+
+  remote.forEach((item) => {
+    const id = itemId(item);
+
+    if (id && !localIds.has(id) && !baseIds.has(id)) {
+      result.push(item);
+    }
+  });
+
+  return result;
+}
+
+function shadowStorageKey(id: string) {
+  return `nestly-sync-shadow:${id}`;
+}
+
+function loadShadow(id: string): Shadow {
+  try {
+    const raw = window.localStorage.getItem(shadowStorageKey(id));
+    return raw ? (JSON.parse(raw) as Shadow) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveShadow() {
+  if (!familyId) {
+    return;
+  }
+
+  try {
+    window.localStorage.setItem(shadowStorageKey(familyId), JSON.stringify(shadow));
+  } catch {
+    // Storage full: sync still works for this session.
+  }
+}
+
+function scopedKey(key: string) {
+  return scope ? getScopedStorageKeyForScope(scope, key) : null;
+}
+
+function readLocal(key: string): string | null {
+  const storageKey = scopedKey(key);
+  return storageKey ? window.localStorage.getItem(storageKey) : null;
+}
+
+function writeLocal(key: string, canonical: string) {
+  const storageKey = scopedKey(key);
+
+  if (!storageKey) {
+    return;
+  }
+
+  window.localStorage.setItem(storageKey, canonical);
+  window.dispatchEvent(
+    new CustomEvent(getStorageDataChangeEventName(), {
+      detail: { key, source: "family-sync" },
+    })
+  );
+}
+
+function applyRemote(key: string, value: unknown) {
+  const remote = canonicalJson(value);
+  const localRaw = readLocal(key);
+  const local = canonicalFromRaw(localRaw);
+  const base = shadow[key] ?? null;
+
+  if (local === remote) {
+    shadow[key] = remote;
+    return;
+  }
+
+  // An empty default written by a screen before any sync is not a real edit.
+  const isEmptyDefault =
+    base === null && (local === "[]" || local === "{}" || local === "null");
+  const hasLocalEdit = local !== null && local !== base && !isEmptyDefault;
+
+  if (!hasLocalEdit) {
+    shadow[key] = remote;
+    writeLocal(key, remote);
+    return;
+  }
+
+  // Both sides changed. Merge record arrays; for anything else the local edit
+  // wins and will be pushed on the next tick.
+  if (Array.isArray(value) && localRaw) {
+    try {
+      const merged = mergeArrays(
+        base ? (JSON.parse(base) as unknown[]) : [],
+        JSON.parse(localRaw) as unknown[],
+        value
+      );
+      shadow[key] = remote;
+      writeLocal(key, canonicalJson(merged));
+    } catch {
+      shadow[key] = remote;
+    }
+  } else {
+    shadow[key] = remote;
+  }
+}
+
+async function pullAll() {
+  if (!familyId) {
+    return;
+  }
+
+  setStatus("syncing");
+  const { data, error } = await getSupabase()
+    .from("family_state")
+    .select("key,value")
+    .eq("family_id", familyId);
+
+  if (error) {
+    setStatus(navigator.onLine ? "error" : "offline");
+    return;
+  }
+
+  const remoteKeys = new Set<string>();
+  (data as StateRow[]).forEach((row) => {
+    if (!SYNCED_KEYS.includes(row.key)) {
+      return;
+    }
+
+    remoteKeys.add(row.key);
+    applyRemote(row.key, row.value);
+  });
+
+  // A key we synced before that the server no longer returns was deleted or
+  // is no longer visible to this member (permissions changed): drop the
+  // local copy so hidden areas really disappear from this device.
+  Object.keys(shadow).forEach((key) => {
+    if (remoteKeys.has(key)) {
+      return;
+    }
+
+    delete shadow[key];
+    const storageKey = scopedKey(key);
+    if (storageKey) {
+      window.localStorage.removeItem(storageKey);
+      window.dispatchEvent(
+        new CustomEvent(getStorageDataChangeEventName(), {
+          detail: { key, source: "family-sync" },
+        })
+      );
+    }
+  });
+
+  readOnlyKeys.clear();
+  saveShadow();
+  await pushDirty();
+}
+
+async function pushDirty() {
+  if (!familyId || pushing) {
+    return;
+  }
+
+  pushing = true;
+  let hadError = false;
+
+  try {
+    for (const key of SYNCED_KEYS) {
+      if (readOnlyKeys.has(key)) {
+        continue;
+      }
+
+      const local = canonicalFromRaw(readLocal(key));
+
+      if (local === null || local === shadow[key]) {
+        continue;
+      }
+
+      setStatus("syncing");
+      const { error } = await getSupabase()
+        .from("family_state")
+        .upsert(
+          { family_id: familyId, key, value: JSON.parse(local) },
+          { onConflict: "family_id,key" }
+        );
+
+      if (!error) {
+        shadow[key] = local;
+        continue;
+      }
+
+      // Row Level Security refused: this member may only view this area.
+      // Roll the local copy back so the screen matches what is really saved.
+      if (error.code === "42501" || /row-level security/i.test(error.message)) {
+        readOnlyKeys.add(key);
+        const base = shadow[key];
+        if (base) {
+          writeLocal(key, base);
+        }
+        window.dispatchEvent(
+          new CustomEvent("nestly-sync-read-only", { detail: { key } })
+        );
+        continue;
+      }
+
+      hadError = true;
+    }
+  } finally {
+    pushing = false;
+    saveShadow();
+  }
+
+  if (hadError) {
+    setStatus(navigator.onLine ? "error" : "offline");
+  } else {
+    setStatus("synced");
+  }
+}
+
+function schedulePush() {
+  window.setTimeout(() => {
+    void pushDirty();
+  }, 250);
+}
+
+function handleDataChange(event: Event) {
+  const detail = (event as CustomEvent<{ source?: string }>).detail;
+
+  if (detail?.source === "family-sync") {
+    return;
+  }
+
+  schedulePush();
+}
+
+function handleResume() {
+  if (document.visibilityState === "visible") {
+    void pullAll();
+  }
+}
+
+function handleOnline() {
+  void pullAll();
+}
+
+export async function startFamilySync(nextFamilyId: string) {
+  if (familyId === nextFamilyId) {
+    return;
+  }
+
+  stopFamilySync();
+  familyId = nextFamilyId;
+  scope = `family-${nextFamilyId}`;
+  shadow = loadShadow(nextFamilyId);
+  readOnlyKeys.clear();
+
+  // Pull into the family scope before activating it, so screens open on the
+  // shared data instead of momentarily writing empty defaults over it.
+  await pullAll();
+  setActiveStorageUserScope(scope);
+  window.dispatchEvent(new CustomEvent(getStorageScopeEventName()));
+
+  channel = getSupabase()
+    .channel(`family-state-${nextFamilyId}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "family_state",
+        filter: `family_id=eq.${nextFamilyId}`,
+      },
+      (payload) => {
+        const row = (payload.new ?? {}) as Partial<StateRow>;
+
+        if (!row.key || !SYNCED_KEYS.includes(row.key)) {
+          return;
+        }
+
+        applyRemote(row.key, row.value);
+        saveShadow();
+      }
+    )
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "family_members",
+        filter: `family_id=eq.${nextFamilyId}`,
+      },
+      () => {
+        // Roles or permissions changed: re-read what this member may see.
+        void pullAll();
+      }
+    )
+    .subscribe();
+
+  window.addEventListener(getStorageDataChangeEventName(), handleDataChange);
+  document.addEventListener("visibilitychange", handleResume);
+  window.addEventListener("online", handleOnline);
+  pushTimer = window.setInterval(() => {
+    void pushDirty();
+  }, PUSH_INTERVAL_MS);
+}
+
+export function stopFamilySync() {
+  if (channel) {
+    void getSupabase().removeChannel(channel);
+    channel = null;
+  }
+
+  if (pushTimer !== null) {
+    window.clearInterval(pushTimer);
+    pushTimer = null;
+  }
+
+  window.removeEventListener(getStorageDataChangeEventName(), handleDataChange);
+  document.removeEventListener("visibilitychange", handleResume);
+  window.removeEventListener("online", handleOnline);
+  familyId = null;
+  scope = null;
+  setStatus("idle");
+}

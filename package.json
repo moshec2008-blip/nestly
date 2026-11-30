@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.111.0",
+    "@supabase/supabase-js": "^2.120.0",
     "hebcal": "^2.3.2",
     "next": "^16.2.12",
     "next-auth": "^4.24.14",
