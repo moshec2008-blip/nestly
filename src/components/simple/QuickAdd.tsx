@@ -42,7 +42,7 @@ export function ShoppingForm({ onDone }: { onDone: () => void }) {
       .split(/[,\n،]+/)
       .map((part) => part.trim())
       .filter(Boolean)
-      .forEach(add);
+      .forEach((part) => add(part));
     setText("");
     onDone();
   }

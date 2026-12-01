@@ -1002,3 +1002,59 @@
   grid-column: 1 / -1;
   min-height: 84px;
 }
+
+/* ---- Shopping: quantities, regulars, WhatsApp ---- */
+.s-stepper {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--s-fill);
+}
+
+.s-stepper > button {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  width: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--s-ink);
+}
+
+.s-stepper > button:active {
+  background: var(--s-line);
+}
+
+.s-stepper > span {
+  min-width: 22px;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.s-row[data-selected="true"] {
+  background: var(--s-in-soft);
+}
+
+.s-intro {
+  margin: 0 2px;
+  font-size: 16px;
+  color: var(--s-ink-soft);
+}
+
+.s-whatsapp {
+  color: #128c4a !important;
+}
+
+.s-text-danger {
+  color: var(--s-out) !important;
+}
+
+.s-center {
+  text-align: center;
+}

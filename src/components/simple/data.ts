@@ -35,6 +35,78 @@ export function useMyName() {
   );
 }
 
+export type ShoppingRegular = {
+  id: string;
+  title: string;
+  /** How many times it was bought (marked as bought). */
+  timesBought: number;
+  /** Usual quantity, learned from the last purchase. */
+  usualQuantity: number;
+  lastBoughtAt?: string;
+};
+
+function isShoppingRegular(value: unknown): value is ShoppingRegular {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Partial<ShoppingRegular>;
+  return typeof item.id === "string" && typeof item.title === "string" && typeof item.timesBought === "number";
+}
+
+const NO_REGULARS: ShoppingRegular[] = [];
+
+export function quantityOf(item: { quantity?: string }): number {
+  const value = Number.parseInt(item.quantity ?? "", 10);
+  return Number.isFinite(value) && value > 0 ? value : 1;
+}
+
+function rememberPurchase(title: string, quantity: number) {
+  const clean = title.trim();
+  if (!clean) return;
+  mutate<ShoppingRegular>(storageKeys.shoppingRegulars, isShoppingRegular, (current) => {
+    const existing = current.find((item) => item.title === clean);
+    const now = new Date().toISOString();
+    if (existing) {
+      return current.map((item) =>
+        item.id === existing.id
+          ? { ...item, timesBought: item.timesBought + 1, usualQuantity: quantity, lastBoughtAt: now }
+          : item
+      );
+    }
+    return [...current, { id: createUuid(), title: clean, timesBought: 1, usualQuantity: quantity, lastBoughtAt: now }];
+  });
+}
+
+export function useRegulars() {
+  const [regulars] = usePersistentArrayState<ShoppingRegular>(
+    storageKeys.shoppingRegulars,
+    NO_REGULARS,
+    isShoppingRegular
+  );
+
+  const addRegular = useCallback((title: string) => {
+    const clean = title.trim();
+    if (!clean) return;
+    mutate<ShoppingRegular>(storageKeys.shoppingRegulars, isShoppingRegular, (current) =>
+      current.some((item) => item.title === clean)
+        ? current
+        : [...current, { id: createUuid(), title: clean, timesBought: 0, usualQuantity: 1 }]
+    );
+  }, []);
+
+  const removeRegular = useCallback(
+    (id: string) =>
+      mutate<ShoppingRegular>(storageKeys.shoppingRegulars, isShoppingRegular, (current) =>
+        current.filter((item) => item.id !== id)
+      ),
+    []
+  );
+
+  const sorted = [...regulars].sort(
+    (a, b) => b.timesBought - a.timesBought || a.title.localeCompare(b.title, "he")
+  );
+
+  return { regulars: sorted, addRegular, removeRegular };
+}
+
 export function useShopping() {
   const [items] = usePersistentArrayState<ShoppingItem>(
     storageKeys.shopping,
@@ -44,7 +116,7 @@ export function useShopping() {
   const me = useMyName();
 
   const add = useCallback(
-    (title: string) => {
+    (title: string, quantity = 1) => {
       const clean = title.trim();
       if (!clean) return;
       mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) => {
@@ -54,7 +126,14 @@ export function useShopping() {
         );
         if (existing) {
           return current.map((item) =>
-            item.id === existing.id ? { ...item, purchased: false, purchasedAt: undefined } : item
+            item.id === existing.id
+              ? {
+                  ...item,
+                  quantity: String(existing.purchased ? quantity : quantityOf(existing) + quantity),
+                  purchased: false,
+                  purchasedAt: undefined,
+                }
+              : item
           );
         }
         return [
@@ -62,7 +141,7 @@ export function useShopping() {
             id: createUuid(),
             listName: "סופר",
             title: clean,
-            quantity: "",
+            quantity: String(quantity),
             department: "",
             estimatedPrice: 0,
             buyer: me,
@@ -78,8 +157,12 @@ export function useShopping() {
 
   const toggle = useCallback(
     (id: string) =>
-      mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) =>
-        current.map((item) =>
+      mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) => {
+        const target = current.find((item) => item.id === id);
+        if (target && !target.purchased) {
+          rememberPurchase(target.title, quantityOf(target));
+        }
+        return current.map((item) =>
           item.id === id
             ? {
                 ...item,
@@ -87,7 +170,17 @@ export function useShopping() {
                 purchasedAt: item.purchased ? undefined : new Date().toISOString(),
               }
             : item
-        )
+        );
+      }),
+    []
+  );
+
+  const setQuantity = useCallback(
+    (id: string, quantity: number) =>
+      mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) =>
+        quantity < 1
+          ? current.filter((item) => item.id !== id)
+          : current.map((item) => (item.id === id ? { ...item, quantity: String(quantity) } : item))
       ),
     []
   );
@@ -102,7 +195,7 @@ export function useShopping() {
     []
   );
 
-  return { items, add, toggle, remove, clearBought };
+  return { items, add, toggle, setQuantity, remove, clearBought };
 }
 
 export type MoneyInput = {
