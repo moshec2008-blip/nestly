@@ -35,6 +35,7 @@ type FamilyContextValue = {
   phase: FamilyPhase;
   session: SupabaseSession | null;
   membership: FamilyMembership | null;
+  recovering: boolean;
   retry: () => void;
 };
 
@@ -42,6 +43,7 @@ const FamilyContext = createContext<FamilyContextValue>({
   phase: "loading",
   session: null,
   membership: null,
+  recovering: false,
   retry: () => undefined,
 });
 
@@ -87,6 +89,7 @@ export default function AuthSessionProvider({
   const [phase, setPhase] = useState<FamilyPhase>("loading");
   const [membership, setMembership] = useState<FamilyMembership | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [recovering, setRecovering] = useState(false);
 
   useEffect(() => {
     const supabase = getSupabase();
@@ -104,7 +107,10 @@ export default function AuthSessionProvider({
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange(
-      (_event, nextSession) => {
+      (event, nextSession) => {
+        if (event === "PASSWORD_RECOVERY") {
+          setRecovering(true);
+        }
         setSession(nextSession);
         if (!nextSession) {
           stopFamilySync();
@@ -212,9 +218,10 @@ export default function AuthSessionProvider({
       phase,
       session,
       membership,
+      recovering,
       retry: () => setAttempt((value) => value + 1),
     }),
-    [membership, phase, session]
+    [membership, phase, recovering, session]
   );
 
   return (

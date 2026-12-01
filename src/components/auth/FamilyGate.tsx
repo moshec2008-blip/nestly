@@ -1,20 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { useState, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
-import { signInWithGoogle, signOutEverywhere } from "@/lib/supabase/client";
-
-function GoogleGlyph() {
-  return (
-    <svg viewBox="0 0 48 48" className="h-5 w-5" aria-hidden="true">
-      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
-      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
-      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
-      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
-    </svg>
-  );
-}
+import { getSupabase, signOutEverywhere } from "@/lib/supabase/client";
 
 function Frame({ children }: { children: ReactNode }) {
   return (
@@ -57,54 +46,306 @@ function Splash() {
   );
 }
 
-function SignIn() {
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+type Mode = "signin" | "signup" | "check-email" | "reset-sent";
 
-  async function handleSignIn() {
+function translateAuthError(message: string): string {
+  const text = message.toLowerCase();
+
+  if (text.includes("invalid login credentials")) {
+    return "המייל או הסיסמה לא נכונים. אם זו הפעם הראשונה שלך, לחץ למטה על \"פעם ראשונה כאן?\".";
+  }
+  if (text.includes("email not confirmed")) {
+    return "עוד לא אישרת את המייל. פתח את המייל שקיבלת ולחץ על הכפתור שבו, ואז נסה שוב.";
+  }
+  if (text.includes("not_invited") || text.includes("hook")) {
+    return "הכתובת הזו לא נמצאת ברשימת המשפחה. מנהל המשפחה צריך להוסיף אותה קודם.";
+  }
+  if (text.includes("already registered") || text.includes("already been registered")) {
+    return "כבר יש לך סיסמה. היכנס עם המייל והסיסמה שבחרת.";
+  }
+  if (text.includes("password") && (text.includes("6") || text.includes("8") || text.includes("short"))) {
+    return "הסיסמה צריכה להיות באורך 8 תווים לפחות.";
+  }
+  if (text.includes("rate limit") || text.includes("too many")) {
+    return "היו יותר מדי ניסיונות. כדאי לחכות קצת ולנסות שוב.";
+  }
+  if (text.includes("fetch") || text.includes("network")) {
+    return "אין חיבור לאינטרנט כרגע. בדוק את החיבור ונסה שוב.";
+  }
+  return "משהו לא הצליח. נסה שוב בעוד רגע.";
+}
+
+function SignIn() {
+  const [mode, setMode] = useState<Mode>("signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice] = useState<string | null>(() => {
+    if (typeof window === "undefined") {
+      return null;
+    }
+    const params = new URLSearchParams(window.location.search);
+    return params.get("confirmed") === "1"
+      ? "המייל אושר. עכשיו היכנס עם המייל והסיסמה שבחרת."
+      : null;
+  });
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("כדאי לבדוק שכתובת המייל נכונה.");
+      return;
+    }
+
+    if (password.length < 8) {
+      setError("הסיסמה צריכה להיות באורך 8 תווים לפחות.");
+      return;
+    }
+
     setBusy(true);
-    setFailed(false);
-    try {
-      await signInWithGoogle();
-    } catch {
-      setFailed(true);
+    const supabase = getSupabase();
+
+    if (mode === "signup") {
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: { emailRedirectTo: `${window.location.origin}/?confirmed=1` },
+      });
       setBusy(false);
+
+      if (signUpError) {
+        setError(translateAuthError(signUpError.message));
+        return;
+      }
+
+      // Supabase hides "already registered" by returning a user without identities.
+      if (data.user && (data.user.identities?.length ?? 0) === 0) {
+        setMode("signin");
+        setError("כבר יש לך סיסמה. היכנס עם המייל והסיסמה שבחרת.");
+        return;
+      }
+
+      if (!data.session) {
+        setMode("check-email");
+      }
+      return;
+    }
+
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email: cleanEmail,
+      password,
+    });
+    setBusy(false);
+
+    if (signInError) {
+      setError(translateAuthError(signInError.message));
     }
   }
+
+  async function handleForgot() {
+    setError(null);
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("כתוב קודם את כתובת המייל שלך בשדה למעלה.");
+      return;
+    }
+
+    setBusy(true);
+    const { error: resetError } = await getSupabase().auth.resetPasswordForEmail(cleanEmail, {
+      redirectTo: `${window.location.origin}/?reset=1`,
+    });
+    setBusy(false);
+
+    if (resetError) {
+      setError(translateAuthError(resetError.message));
+      return;
+    }
+
+    setMode("reset-sent");
+  }
+
+  if (mode === "check-email" || mode === "reset-sent") {
+    return (
+      <Frame>
+        <h1 className="text-[26px] font-extrabold tracking-tight text-[#14161c]">
+          כמעט סיימנו
+        </h1>
+        <p className="mx-auto mt-3 max-w-[310px] text-[15px] font-medium leading-7 text-[#5b6170]">
+          שלחנו מייל אל
+          <span dir="ltr" className="mx-1 font-bold text-[#14161c]">{email.trim()}</span>
+          .
+          <br />
+          {mode === "check-email"
+            ? "פתח אותו ולחץ על הכפתור שבו (הוא באנגלית — פשוט לוחצים עליו). אחר כך חזור לכאן והיכנס עם הסיסמה שבחרת."
+            : "פתח אותו ולחץ על הכפתור שבו, ותוכל לבחור סיסמה חדשה."}
+        </p>
+        <p className="mx-auto mt-3 max-w-[300px] text-[13px] font-medium leading-6 text-[#8b909c]">
+          לא מוצא את המייל? כדאי לבדוק גם בתיקיית הספאם.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setMode("signin");
+            setPassword("");
+          }}
+          className="nestly-google-button mt-8 min-h-[52px] w-full rounded-2xl text-[15px] font-bold"
+        >
+          חזרה לכניסה
+        </button>
+      </Frame>
+    );
+  }
+
+  const isSignup = mode === "signup";
 
   return (
     <Frame>
       <p className="text-[13px] font-bold tracking-wide text-[#b8862f]">
         בית כהן שור
       </p>
-      <h1 className="mt-2 text-[32px] font-extrabold leading-tight tracking-tight text-[#14161c]">
-        כל המשפחה.
-        <br />
-        במקום אחד.
+      <h1 className="mt-2 text-[30px] font-extrabold leading-tight tracking-tight text-[#14161c]">
+        {isSignup ? "בחירת סיסמה" : "כל המשפחה. במקום אחד."}
       </h1>
-      <p className="mx-auto mt-3 max-w-[300px] text-[15px] font-medium leading-6 text-[#5b6170]">
-        קניות, משימות, כספים ומסמכים — משותפים, מסונכרנים ומסודרים.
+      <p className="mx-auto mt-2 max-w-[300px] text-[15px] font-medium leading-6 text-[#5b6170]">
+        {isSignup
+          ? "פעם ראשונה כאן? כתוב את המייל שלך ובחר סיסמה שתזכור."
+          : "קניות, משימות, כספים ומסמכים — משותפים ומסונכרנים."}
       </p>
 
-      <button
-        type="button"
-        onClick={handleSignIn}
-        disabled={busy}
-        className="nestly-google-button mt-9 flex min-h-[56px] w-full items-center justify-center gap-3 rounded-2xl text-[16px] font-bold"
-      >
-        <GoogleGlyph />
-        {busy ? "מעבירים לגוגל…" : "כניסה עם חשבון Google"}
-      </button>
-
-      {failed && (
-        <p className="mt-3 text-sm font-semibold text-[#b42318]" role="alert">
-          הכניסה לא הצליחה. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.
+      {notice && !error && (
+        <p className="mt-5 rounded-2xl bg-[#e3f3ea] px-4 py-3 text-[14px] font-semibold text-[#1f7a4d]" role="status">
+          {notice}
         </p>
       )}
+
+      <form onSubmit={handleSubmit} className="mt-7 space-y-3 text-right">
+        <label className="block">
+          <span className="mb-1.5 block text-[13px] font-bold text-[#5b6170]">מייל</span>
+          <input
+            id="nestly-email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            dir="ltr"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            className="nestly-gate-input"
+            placeholder="name@gmail.com"
+            required
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-[13px] font-bold text-[#5b6170]">
+            {isSignup ? "סיסמה חדשה (8 תווים לפחות)" : "סיסמה"}
+          </span>
+          <input
+            id="nestly-password"
+            type="password"
+            autoComplete={isSignup ? "new-password" : "current-password"}
+            dir="ltr"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            className="nestly-gate-input"
+            required
+          />
+        </label>
+
+        {error && (
+          <p className="text-[14px] font-semibold leading-6 text-[#b42318]" role="alert">
+            {error}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={busy}
+          className="nestly-google-button mt-2 flex min-h-[56px] w-full items-center justify-center rounded-2xl text-[16px] font-bold"
+        >
+          {busy ? "רגע…" : isSignup ? "יצירת סיסמה" : "כניסה"}
+        </button>
+      </form>
+
+      <div className="mt-5 flex flex-col items-center gap-2 text-[14px] font-semibold">
+        <button
+          type="button"
+          onClick={() => {
+            setMode(isSignup ? "signin" : "signup");
+            setError(null);
+          }}
+          className="text-[#7a5212] underline-offset-4 hover:underline"
+        >
+          {isSignup ? "כבר יש לי סיסמה — לכניסה" : "פעם ראשונה כאן? לבחירת סיסמה"}
+        </button>
+        {!isSignup && (
+          <button
+            type="button"
+            onClick={() => void handleForgot()}
+            className="text-[#8b909c] underline-offset-4 hover:underline"
+          >
+            שכחתי סיסמה
+          </button>
+        )}
+      </div>
 
       <p className="mx-auto mt-6 max-w-[290px] text-[12.5px] font-medium leading-5 text-[#8b909c]">
         הכניסה פתוחה רק לבני המשפחה שהמנהל הוסיף. המידע שלכם פרטי ומוגן.
       </p>
+    </Frame>
+  );
+}
+
+function SetNewPassword() {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (password.length < 8) {
+      setError("הסיסמה צריכה להיות באורך 8 תווים לפחות.");
+      return;
+    }
+    setBusy(true);
+    const { error: updateError } = await getSupabase().auth.updateUser({ password });
+    setBusy(false);
+    if (updateError) {
+      setError(translateAuthError(updateError.message));
+      return;
+    }
+    window.location.assign("/");
+  }
+
+  return (
+    <Frame>
+      <h1 className="text-[26px] font-extrabold tracking-tight text-[#14161c]">סיסמה חדשה</h1>
+      <form onSubmit={handleSubmit} className="mt-6 space-y-3 text-right">
+        <input
+          id="nestly-new-password"
+          type="password"
+          autoComplete="new-password"
+          dir="ltr"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          className="nestly-gate-input"
+          placeholder="8 תווים לפחות"
+        />
+        {error && (
+          <p className="text-[14px] font-semibold text-[#b42318]" role="alert">{error}</p>
+        )}
+        <button
+          type="submit"
+          disabled={busy}
+          className="nestly-google-button min-h-[56px] w-full rounded-2xl text-[16px] font-bold"
+        >
+          {busy ? "רגע…" : "שמירת הסיסמה"}
+        </button>
+      </form>
     </Frame>
   );
 }
@@ -151,7 +392,11 @@ function ConnectionError({ onRetry }: { onRetry: () => void }) {
 }
 
 export default function FamilyGate({ children }: { children: ReactNode }) {
-  const { phase, session, retry } = useFamily();
+  const { phase, session, retry, recovering } = useFamily();
+
+  if (recovering && session) {
+    return <SetNewPassword />;
+  }
 
   if (phase === "ready") {
     return <>{children}</>;

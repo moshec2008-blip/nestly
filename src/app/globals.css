@@ -2714,3 +2714,23 @@ html.nestly-dark .app-premium .nestly-surface {
 .app-premium .nestly-input:focus {
   box-shadow: 0 0 0 3px rgba(184, 134, 47, 0.25) !important;
 }
+
+.nestly-gate-input {
+  display: block;
+  width: 100%;
+  min-height: 54px;
+  border-radius: 16px;
+  border: 1px solid rgba(20, 22, 28, 0.1);
+  background: #ffffff;
+  padding: 0 16px;
+  font-size: 17px; /* >=16px avoids iOS zoom */
+  font-weight: 500;
+  color: #14161c;
+  outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.nestly-gate-input:focus {
+  border-color: #b8862f;
+  box-shadow: 0 0 0 4px rgba(184, 134, 47, 0.18);
+}
