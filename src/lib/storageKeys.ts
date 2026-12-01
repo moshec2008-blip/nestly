@@ -18,6 +18,7 @@ export const storageKeys = {
   birthdays: "beit-cohen-shor-birthdays",
   shopping: "beit-cohen-shor-shopping-items",
   shoppingRegulars: "nestly-shopping-regulars",
+  receipts: "nestly-receipts",
   permissions: "beit-cohen-shor-permissions",
   smartCaptures: "nestly-smart-captures",
   familyKnowledge: "nestly-family-knowledge",

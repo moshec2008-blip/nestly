@@ -198,7 +198,6 @@ function RegularsView() {
       </p>
 
       <ScanReceipt
-        mode="shopping"
         label="📷 סריקת קבלה — ללמוד מה אנחנו קונים"
         className="s-big-action s-wide"
       />

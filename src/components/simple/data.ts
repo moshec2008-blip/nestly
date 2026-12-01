@@ -320,3 +320,54 @@ export const EXPENSE_CATEGORIES = [
 ] as const;
 
 export const INCOME_CATEGORIES = ["משכורת", "קצבה", "החזר", "מתנה", "אחר"] as const;
+
+export type ScannedReceipt = {
+  id: string;
+  merchant: string;
+  date: string;
+  total: number;
+  items: Array<{ name: string; quantity: number; price?: number }>;
+  scannedAt: string;
+  expenseId?: string;
+};
+
+function isScannedReceipt(value: unknown): value is ScannedReceipt {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Partial<ScannedReceipt>;
+  return typeof item.id === "string" && typeof item.total === "number" && Array.isArray(item.items);
+}
+
+export function findSimilarReceipt(merchant: string, date: string, total: number): ScannedReceipt | undefined {
+  return readStorageArray<ScannedReceipt>(storageKeys.receipts, [], isScannedReceipt).find(
+    (receipt) =>
+      receipt.date === date &&
+      Math.abs(receipt.total - total) < 0.01 &&
+      receipt.merchant.trim() === merchant.trim()
+  );
+}
+
+export function archiveReceipt(receipt: Omit<ScannedReceipt, "id" | "scannedAt">) {
+  mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) => [
+    { ...receipt, id: createUuid(), scannedAt: new Date().toISOString() },
+    ...current,
+  ]);
+}
+
+/** Add an expense and return its id (used to link a scanned receipt). */
+export function addExpenseNow(input: MoneyInput): string {
+  const id = createUuid();
+  mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => [
+    {
+      id,
+      title: input.title.trim() || input.category,
+      category: input.category,
+      amount: input.amount,
+      type: input.type,
+      date: input.date || todayIso(),
+      status: "done",
+      source: "receipt_scan",
+    },
+    ...current,
+  ]);
+  return id;
+}

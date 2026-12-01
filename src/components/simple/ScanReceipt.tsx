@@ -1,7 +1,13 @@
 "use client";
 
 import { useRef, useState, type ChangeEvent } from "react";
-import { EXPENSE_CATEGORIES, rememberPurchase, useMoney } from "@/components/simple/data";
+import {
+  EXPENSE_CATEGORIES,
+  addExpenseNow,
+  archiveReceipt,
+  findSimilarReceipt,
+  rememberPurchase,
+} from "@/components/simple/data";
 import { formatMoney, todayIso } from "@/components/simple/format";
 import { Chips, Sheet } from "@/components/simple/ui";
 import { getSupabase } from "@/lib/supabase/client";
@@ -49,16 +55,12 @@ async function toJpegBase64(file: File): Promise<{ data: string; mimeType: strin
 }
 
 export default function ScanReceipt({
-  mode,
   label = "📷 סריקת קבלה",
   className = "s-big-action",
 }: {
-  /** "money": save as an expense (and optionally learn items). "shopping": learn items. */
-  mode: "money" | "shopping";
   label?: string;
   className?: string;
 }) {
-  const { add } = useMoney();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState("");
@@ -67,25 +69,26 @@ export default function ScanReceipt({
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<string>("סופר");
   const [date, setDate] = useState(todayIso());
-  const [saveExpense, setSaveExpense] = useState(mode === "money");
+  const [saveExpense, setSaveExpense] = useState(true);
+  const [duplicate, setDuplicate] = useState(false);
   const [chosen, setChosen] = useState<boolean[]>([]);
   const [slow, setSlow] = useState(false);
 
   async function onFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files ?? []).slice(0, 4);
     event.target.value = "";
-    if (!file) return;
+    if (files.length === 0) return;
 
     setPhase("reading");
     setError("");
 
     try {
-      const { data, mimeType } = await toJpegBase64(file);
+      const images = await Promise.all(files.map(toJpegBase64));
       const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 55_000);
+      const timeout = window.setTimeout(() => controller.abort(), 62_000);
       const slowHint = window.setTimeout(() => setSlow(true), 12_000);
       const { data: response, error: invokeError } = await getSupabase()
-        .functions.invoke("scan-receipt", { body: { image: data, mimeType }, signal: controller.signal })
+        .functions.invoke("scan-receipt", { body: { images }, signal: controller.signal })
         .finally(() => {
           window.clearTimeout(timeout);
           window.clearTimeout(slowHint);
@@ -127,6 +130,10 @@ export default function ScanReceipt({
       );
       setDate(/^\d{4}-\d{2}-\d{2}$/.test(analysis.date ?? "") ? (analysis.date as string) : todayIso());
       setChosen((analysis.items ?? []).map(() => true));
+      const reviewDate = /^\d{4}-\d{2}-\d{2}$/.test(analysis.date ?? "") ? (analysis.date as string) : todayIso();
+      const seenBefore = Boolean(findSimilarReceipt(analysis.merchant ?? "", reviewDate, analysis.total ?? 0));
+      setDuplicate(seenBefore);
+      setSaveExpense(!seenBefore);
       setPhase("review");
     } catch {
       setError("אין חיבור כרגע. בדקו את האינטרנט ונסו שוב.");
@@ -138,9 +145,18 @@ export default function ScanReceipt({
     if (!result) return;
     const value = Number(amount.replace(/[^\d.]/g, ""));
 
+    let expenseId: string | undefined;
     if (saveExpense && value > 0) {
-      add({ type: "expense", amount: value, title: title || category, category, date });
+      expenseId = addExpenseNow({ type: "expense", amount: value, title: title || category, category, date });
     }
+
+    archiveReceipt({
+      merchant: title,
+      date,
+      total: value || 0,
+      items: (result.items ?? []).filter((_, index) => chosen[index]),
+      expenseId,
+    });
 
     (result.items ?? []).forEach((item, index) => {
       if (chosen[index]) {
@@ -163,6 +179,7 @@ export default function ScanReceipt({
         ref={inputRef}
         type="file"
         accept="image/*,application/pdf"
+        multiple
         hidden
         onChange={(event) => void onFile(event)}
       />
@@ -205,6 +222,12 @@ export default function ScanReceipt({
 
         {phase === "review" && result && (
           <div className="s-form">
+            {duplicate && (
+              <p className="s-warn" role="alert">
+                נראה שהקבלה הזו כבר נסרקה ונשמרה. כדי לא לרשום את ההוצאה פעמיים, ביטלנו את השמירה כהוצאה.
+                אפשר לסמן שוב אם זו קבלה אחרת.
+              </p>
+            )}
             <label className="s-toggle">
               <input
                 type="checkbox"

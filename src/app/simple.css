@@ -1244,3 +1244,13 @@
 @keyframes s-spin {
   to { transform: rotate(360deg); }
 }
+
+.s-warn {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--s-warn-soft);
+  color: var(--s-ink);
+  font-size: 15px;
+  line-height: 1.5;
+}

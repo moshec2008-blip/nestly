@@ -80,17 +80,24 @@ Deno.serve(async (req) => {
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) return json({ error: "setup", message: "הסריקה עוד לא הוגדרה בשרת." }, 503);
 
-  let body: { image?: string; mimeType?: string };
+  let body: { image?: string; mimeType?: string; images?: Array<{ data?: string; mimeType?: string }> };
   try {
     body = await req.json();
   } catch {
     return json({ error: "input", message: "הבקשה לא תקינה." }, 400);
   }
-  const image = (body.image ?? "").replace(/^data:[^,]+,/, "");
-  const mimeType = body.mimeType ?? "image/jpeg";
-  if (!image) return json({ error: "input", message: "לא צורפה תמונה." }, 400);
-  if (image.length * 0.75 > MAX_BYTES) return json({ error: "input", message: "התמונה גדולה מדי." }, 413);
-  if (!/^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/.test(mimeType)) {
+  // One receipt may arrive as several photos (top, middle, bottom).
+  const images = (body.images ?? (body.image ? [{ data: body.image, mimeType: body.mimeType }] : []))
+    .slice(0, 4)
+    .map((item) => ({
+      data: (item.data ?? "").replace(/^data:[^,]+,/, ""),
+      mimeType: item.mimeType ?? "image/jpeg",
+    }))
+    .filter((item) => item.data);
+  if (images.length === 0) return json({ error: "input", message: "לא צורפה תמונה." }, 400);
+  const totalBytes = images.reduce((sum, item) => sum + item.data.length * 0.75, 0);
+  if (totalBytes > MAX_BYTES) return json({ error: "input", message: "התמונות גדולות מדי." }, 413);
+  if (images.some((item) => !/^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/.test(item.mimeType))) {
     return json({ error: "input", message: "אפשר לסרוק תמונה או PDF בלבד." }, 415);
   }
 
@@ -99,7 +106,7 @@ Deno.serve(async (req) => {
   const started = Date.now();
   for (const model of MODELS) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 40_000);
+    const timer = setTimeout(() => controller.abort(), 50_000);
     let response: Response;
     try {
       response = await fetch(
@@ -108,7 +115,15 @@ Deno.serve(async (req) => {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }, { inlineData: { mimeType, data: image } }] }],
+          contents: [
+            {
+              role: "user",
+              parts: [
+                { text: images.length > 1 ? `${prompt}\n\nThese ${images.length} photos are parts of ONE long receipt, in order from top to bottom. Combine them into a single receipt; the total and date are usually at the bottom.` : prompt },
+                ...images.map((item) => ({ inlineData: { mimeType: item.mimeType, data: item.data } })),
+              ],
+            },
+          ],
           generationConfig: {
             temperature: 0,
             responseMimeType: "application/json",

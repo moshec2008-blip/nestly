@@ -103,7 +103,7 @@ export default function MoneyScreen() {
         </button>
       </div>
 
-      <ScanReceipt mode="money" label="📷 צילום קבלה או חשבון" className="s-big-action s-wide" />
+      <ScanReceipt label="📷 צילום קבלה או חשבון" className="s-big-action s-wide" />
 
       {byCategory.length > 0 && (
         <section className="s-card">
