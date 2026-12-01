@@ -49,7 +49,14 @@ Return the merchant, the date, the final total in shekels, the best matching cat
 and the purchased line items. Use short, everyday Hebrew product names a family would
 write on a shopping list (no barcodes, no weights unless meaningful). Merge duplicate
 lines and sum their quantities. Ignore discounts, deposits (פיקדון), bags and payment lines.
-If the image is not a receipt or bill, set isReceipt to false.`;
+The photo may show only part of a long supermarket receipt: still return every
+item you can read. If the final total is not visible, return the sum of the
+visible line items. If the image is not a receipt or bill, set isReceipt to false.`;
+
+// Fast answers: receipts need reading, not long reasoning.
+function thinkingFor(model: string) {
+  return model.startsWith("gemini-3") ? { thinkingLevel: "low" } : { thinkingBudget: 0 };
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -89,21 +96,44 @@ Deno.serve(async (req) => {
 
   // 3. Gemini.
   let lastError = "";
+  const started = Date.now();
   for (const model of MODELS) {
-    const response = await fetch(
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 40_000);
+    let response: Response;
+    try {
+      response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }, { inlineData: { mimeType, data: image } }] }],
-          generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: schema },
+          generationConfig: {
+            temperature: 0,
+            responseMimeType: "application/json",
+            responseSchema: schema,
+            thinkingConfig: thinkingFor(model),
+          },
         }),
+        signal: controller.signal,
       }
     );
+    } catch {
+      clearTimeout(timer);
+      console.log(`scan timeout model=${model} ms=${Date.now() - started}`);
+      return json({ error: "timeout", message: "הסריקה לקחה יותר מדי זמן. נסו תמונה ברורה יותר, או חלק קטן יותר של הקבלה." }, 504);
+    }
+    clearTimeout(timer);
+    console.log(`scan model=${model} status=${response.status} ms=${Date.now() - started}`);
 
-    if (response.status === 404) {
-      lastError = `model ${model} not found`;
+    if (response.status === 404 || response.status === 400) {
+      const detail = await response.text();
+      console.log(`scan model=${model} rejected: ${detail.slice(0, 200)}`);
+      if (response.status === 400 && /api key/i.test(detail)) {
+        return json({ error: "provider", message: "מפתח הסריקה לא תקין. צריך לבדוק אותו בהגדרות." }, 502);
+      }
+      lastError = `model ${model}: ${response.status}`;
       continue;
     }
 
@@ -124,7 +154,8 @@ Deno.serve(async (req) => {
     }
 
     const result = await response.json();
-    const text = result?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    const parts: Array<{ text?: string; thought?: boolean }> = result?.candidates?.[0]?.content?.parts ?? [];
+    const text = parts.filter((part) => !part.thought && part.text).map((part) => part.text).pop() ?? "";
     try {
       const parsed = JSON.parse(text);
       return json({ ok: true, model, analysis: parsed });

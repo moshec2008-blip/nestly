@@ -36,12 +36,12 @@ async function toJpegBase64(file: File): Promise<{ data: string; mimeType: strin
       element.onerror = reject;
       element.src = url;
     });
-    const scale = Math.min(1, 1800 / Math.max(image.width, image.height));
+    const scale = Math.min(1, 1500 / Math.max(image.width, image.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(image.width * scale);
     canvas.height = Math.round(image.height * scale);
     canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
     return { data: dataUrl.split(",")[1] ?? "", mimeType: "image/jpeg" };
   } finally {
     URL.revokeObjectURL(url);
@@ -69,6 +69,7 @@ export default function ScanReceipt({
   const [date, setDate] = useState(todayIso());
   const [saveExpense, setSaveExpense] = useState(mode === "money");
   const [chosen, setChosen] = useState<boolean[]>([]);
+  const [slow, setSlow] = useState(false);
 
   async function onFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -80,10 +81,22 @@ export default function ScanReceipt({
 
     try {
       const { data, mimeType } = await toJpegBase64(file);
-      const { data: response, error: invokeError } = await getSupabase().functions.invoke(
-        "scan-receipt",
-        { body: { image: data, mimeType } }
-      );
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 55_000);
+      const slowHint = window.setTimeout(() => setSlow(true), 12_000);
+      const { data: response, error: invokeError } = await getSupabase()
+        .functions.invoke("scan-receipt", { body: { image: data, mimeType }, signal: controller.signal })
+        .finally(() => {
+          window.clearTimeout(timeout);
+          window.clearTimeout(slowHint);
+          setSlow(false);
+        });
+
+      if (controller.signal.aborted) {
+        setError("הסריקה לקחה יותר מדי זמן. נסו שוב, או צלמו חלק קטן יותר של הקבלה.");
+        setPhase("error");
+        return;
+      }
 
       if (invokeError || !response?.ok) {
         let message = "הסריקה לא הצליחה. נסו שוב.";
@@ -163,6 +176,7 @@ export default function ScanReceipt({
           <div className="s-scan-wait">
             <div className="s-spinner" aria-hidden="true" />
             <p>קוראים את הקבלה… זה לוקח כמה שניות.</p>
+            {slow && <p className="s-hint">קבלה ארוכה לוקחת קצת יותר זמן. עוד רגע…</p>}
           </div>
         )}
 
