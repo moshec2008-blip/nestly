@@ -23,15 +23,19 @@ type ScanResult = {
   items: ScanItem[];
 };
 
-type Phase = "idle" | "reading" | "review" | "error" | "saved";
+type Phase = "idle" | "collect" | "reading" | "review" | "error" | "saved";
+
+type Page = { data: string; mimeType: string; preview: string };
+
+const MAX_PAGES = 6;
 
 /** Shrink a photo to a sensible size before upload (faster, cheaper, private). */
-async function toJpegBase64(file: File): Promise<{ data: string; mimeType: string }> {
+async function toJpegBase64(file: File): Promise<Page> {
   if (file.type === "application/pdf") {
     const buffer = new Uint8Array(await file.arrayBuffer());
     let binary = "";
     buffer.forEach((byte) => (binary += String.fromCharCode(byte)));
-    return { data: btoa(binary), mimeType: "application/pdf" };
+    return { data: btoa(binary), mimeType: "application/pdf", preview: "" };
   }
 
   const url = URL.createObjectURL(file);
@@ -48,7 +52,7 @@ async function toJpegBase64(file: File): Promise<{ data: string; mimeType: strin
     canvas.height = Math.round(image.height * scale);
     canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
     const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
-    return { data: dataUrl.split(",")[1] ?? "", mimeType: "image/jpeg" };
+    return { data: dataUrl.split(",")[1] ?? "", mimeType: "image/jpeg", preview: dataUrl };
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -62,6 +66,7 @@ export default function ScanReceipt({
   className?: string;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const galleryRef = useRef<HTMLInputElement | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState("");
   const [result, setResult] = useState<ScanResult | null>(null);
@@ -73,17 +78,37 @@ export default function ScanReceipt({
   const [duplicate, setDuplicate] = useState(false);
   const [chosen, setChosen] = useState<boolean[]>([]);
   const [slow, setSlow] = useState(false);
+  const [pages, setPages] = useState<Page[]>([]);
 
+  function start() {
+    setPages([]);
+    setError("");
+    inputRef.current?.click();
+  }
+
+  // Each photo (or several picked at once) is added to the current receipt.
   async function onFile(event: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.target.files ?? []).slice(0, 4);
+    const files = Array.from(event.target.files ?? []);
     event.target.value = "";
     if (files.length === 0) return;
 
+    try {
+      const added = await Promise.all(files.map((file) => toJpegBase64(file)));
+      setPages((current) => [...current, ...added].slice(0, MAX_PAGES));
+      setPhase("collect");
+    } catch {
+      setError("לא הצלחנו לפתוח את התמונה. נסו שוב.");
+      setPhase("error");
+    }
+  }
+
+  async function read() {
+    if (pages.length === 0) return;
     setPhase("reading");
     setError("");
 
     try {
-      const images = await Promise.all(files.map(toJpegBase64));
+      const images = pages.map(({ data, mimeType }) => ({ data, mimeType }));
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 62_000);
       const slowHint = window.setTimeout(() => setSlow(true), 12_000);
@@ -172,11 +197,20 @@ export default function ScanReceipt({
 
   return (
     <>
-      <button type="button" className={className} onClick={() => inputRef.current?.click()}>
+      <button type="button" className={className} onClick={start}>
         {label}
       </button>
       <input
         ref={inputRef}
+        type="file"
+        accept="image/*,application/pdf"
+        multiple
+        hidden
+        capture="environment"
+        onChange={(event) => void onFile(event)}
+      />
+      <input
+        ref={galleryRef}
         type="file"
         accept="image/*,application/pdf"
         multiple
@@ -186,9 +220,60 @@ export default function ScanReceipt({
 
       <Sheet
         open={phase !== "idle"}
-        title={phase === "review" ? "מה זיהינו בקבלה" : phase === "saved" ? "נשמר" : "סריקת קבלה"}
+        title={
+          phase === "review"
+            ? "מה זיהינו בקבלה"
+            : phase === "saved"
+              ? "נשמר"
+              : phase === "collect"
+                ? `צילמת ${pages.length === 1 ? "חלק אחד" : `${pages.length} חלקים`}`
+                : "סריקת קבלה"
+        }
         onClose={() => setPhase("idle")}
       >
+        {phase === "collect" && (
+          <div className="s-form">
+            <div className="s-pages">
+              {pages.map((page, index) => (
+                <div key={index} className="s-page">
+                  {page.preview ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={page.preview} alt={`חלק ${index + 1} של הקבלה`} />
+                  ) : (
+                    <span className="s-page-pdf">PDF</span>
+                  )}
+                  <span className="s-page-number">{index + 1}</span>
+                  <button
+                    type="button"
+                    className="s-page-remove"
+                    onClick={() => setPages((current) => current.filter((_, i) => i !== index))}
+                    aria-label={`מחיקת חלק ${index + 1}`}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+            <p className="s-hint">
+              קבלה ארוכה? צלמו אותה בחלקים מלמעלה למטה, עם קצת חפיפה בין התמונות. מוצר שמופיע בשתי
+              תמונות ייספר פעם אחת.
+            </p>
+            {pages.length < MAX_PAGES && (
+              <button type="button" className="s-big-action s-wide" onClick={() => inputRef.current?.click()}>
+                📷 עוד חלק של אותה קבלה
+              </button>
+            )}
+            <button type="button" className="s-primary" onClick={() => void read()} disabled={pages.length === 0}>
+              ✅ סיימתי — לקרוא את הקבלה
+            </button>
+            {pages.length < MAX_PAGES && (
+              <button type="button" className="s-text-button" onClick={() => galleryRef.current?.click()}>
+                או לבחור תמונה מהגלריה
+              </button>
+            )}
+          </div>
+        )}
+
         {phase === "reading" && (
           <div className="s-scan-wait">
             <div className="s-spinner" aria-hidden="true" />
@@ -200,7 +285,12 @@ export default function ScanReceipt({
         {phase === "error" && (
           <div className="s-form">
             <p className="s-detail">{error}</p>
-            <button type="button" className="s-primary" onClick={() => inputRef.current?.click()}>
+            {pages.length > 0 && (
+              <button type="button" className="s-primary" onClick={() => void read()}>
+                לנסות שוב
+              </button>
+            )}
+            <button type="button" className="s-big-action s-wide" onClick={start}>
               צילום מחדש
             </button>
           </div>

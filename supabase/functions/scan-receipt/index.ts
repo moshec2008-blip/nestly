@@ -10,8 +10,17 @@ const CORS = {
 };
 
 const EXPENSE_CATEGORIES = ["סופר", "חשבונות", "דירה", "רכב", "בריאות", "ילדים", "ביגוד", "מתנות", "אחר"];
-const MODELS = [Deno.env.get("GEMINI_MODEL"), "gemini-3.5-flash", "gemini-2.5-flash"].filter(Boolean) as string[];
-const MAX_BYTES = 7_000_000;
+// Lighter models first: reading a receipt does not need a large model, and
+// they answer in seconds. Unknown names (404) fall through to the next one.
+const MODELS = [
+  Deno.env.get("GEMINI_MODEL"),
+  "gemini-3.5-flash-lite",
+  "gemini-3-flash-lite",
+  "gemini-2.5-flash-lite",
+  "gemini-2.5-flash",
+  "gemini-3.5-flash",
+].filter(Boolean) as string[];
+const MAX_BYTES = 9_000_000;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -55,7 +64,28 @@ visible line items. If the image is not a receipt or bill, set isReceipt to fals
 
 // Fast answers: receipts need reading, not long reasoning.
 function thinkingFor(model: string) {
-  return model.startsWith("gemini-3") ? { thinkingLevel: "low" } : { thinkingBudget: 0 };
+  return model.startsWith("gemini-3") ? { thinkingLevel: "minimal" } : { thinkingBudget: 0 };
+}
+
+type Item = { name: string; quantity: number; price?: number };
+
+/** Merge lines with the same product name (overlapping photos, repeated scans). */
+function mergeItems(items: Item[]): Item[] {
+  const byName = new Map<string, Item>();
+  for (const item of items ?? []) {
+    const name = (item.name ?? "").trim().replace(/\s+/g, " ");
+    if (!name) continue;
+    const key = name.replace(/["'״׳.,-]/g, "").toLowerCase();
+    const existing = byName.get(key);
+    const quantity = Math.max(1, Math.round(Number(item.quantity) || 1));
+    if (existing) {
+      existing.quantity += quantity;
+      if (item.price) existing.price = Math.round(((existing.price ?? 0) + item.price) * 100) / 100;
+    } else {
+      byName.set(key, { name, quantity, price: item.price });
+    }
+  }
+  return Array.from(byName.values());
 }
 
 Deno.serve(async (req) => {
@@ -88,7 +118,7 @@ Deno.serve(async (req) => {
   }
   // One receipt may arrive as several photos (top, middle, bottom).
   const images = (body.images ?? (body.image ? [{ data: body.image, mimeType: body.mimeType }] : []))
-    .slice(0, 4)
+    .slice(0, 6)
     .map((item) => ({
       data: (item.data ?? "").replace(/^data:[^,]+,/, ""),
       mimeType: item.mimeType ?? "image/jpeg",
@@ -106,7 +136,9 @@ Deno.serve(async (req) => {
   const started = Date.now();
   for (const model of MODELS) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 50_000);
+    const remaining = 55_000 - (Date.now() - started);
+    if (remaining < 5_000) break;
+    const timer = setTimeout(() => controller.abort(), Math.min(30_000, remaining));
     let response: Response;
     try {
       response = await fetch(
@@ -119,7 +151,7 @@ Deno.serve(async (req) => {
             {
               role: "user",
               parts: [
-                { text: images.length > 1 ? `${prompt}\n\nThese ${images.length} photos are parts of ONE long receipt, in order from top to bottom. Combine them into a single receipt; the total and date are usually at the bottom.` : prompt },
+                { text: images.length > 1 ? `${prompt}\n\nThese ${images.length} photos are consecutive parts of ONE long receipt, in order from top to bottom. Consecutive photos OVERLAP: a line that appears at the bottom of one photo and again at the top of the next is the SAME line - count it once. Return one combined receipt; the final total and the date are usually in the last photo.` : prompt },
                 ...images.map((item) => ({ inlineData: { mimeType: item.mimeType, data: item.data } })),
               ],
             },
@@ -137,7 +169,8 @@ Deno.serve(async (req) => {
     } catch {
       clearTimeout(timer);
       console.log(`scan timeout model=${model} ms=${Date.now() - started}`);
-      return json({ error: "timeout", message: "הסריקה לקחה יותר מדי זמן. נסו תמונה ברורה יותר, או חלק קטן יותר של הקבלה." }, 504);
+      lastError = `model ${model}: timeout`;
+      continue;
     }
     clearTimeout(timer);
     console.log(`scan model=${model} status=${response.status} ms=${Date.now() - started}`);
@@ -173,11 +206,21 @@ Deno.serve(async (req) => {
     const text = parts.filter((part) => !part.thought && part.text).map((part) => part.text).pop() ?? "";
     try {
       const parsed = JSON.parse(text);
-      return json({ ok: true, model, analysis: parsed });
+      parsed.items = mergeItems(parsed.items);
+      return json({ ok: true, model, ms: Date.now() - started, analysis: parsed });
     } catch {
       return json({ error: "provider", message: "לא הצלחנו לקרוא את הקבלה. נסו צילום ברור יותר." }, 502);
     }
   }
 
-  return json({ error: "provider", message: "שירות הסריקה לא זמין כרגע.", detail: lastError }, 502);
+  return json(
+    {
+      error: lastError.includes("timeout") ? "timeout" : "provider",
+      message: lastError.includes("timeout")
+        ? "הסריקה לקחה יותר מדי זמן. נסו שוב בעוד רגע."
+        : "שירות הסריקה לא זמין כרגע.",
+      detail: lastError,
+    },
+    lastError.includes("timeout") ? 504 : 502
+  );
 });
