@@ -1,0 +1,281 @@
+"use client";
+
+import { useRef, useState, type ChangeEvent } from "react";
+import { EXPENSE_CATEGORIES, rememberPurchase, useMoney } from "@/components/simple/data";
+import { formatMoney, todayIso } from "@/components/simple/format";
+import { Chips, Sheet } from "@/components/simple/ui";
+import { getSupabase } from "@/lib/supabase/client";
+
+type ScanItem = { name: string; quantity: number; price?: number };
+
+type ScanResult = {
+  isReceipt: boolean;
+  merchant: string;
+  date?: string;
+  total: number;
+  category: string;
+  items: ScanItem[];
+};
+
+type Phase = "idle" | "reading" | "review" | "error" | "saved";
+
+/** Shrink a photo to a sensible size before upload (faster, cheaper, private). */
+async function toJpegBase64(file: File): Promise<{ data: string; mimeType: string }> {
+  if (file.type === "application/pdf") {
+    const buffer = new Uint8Array(await file.arrayBuffer());
+    let binary = "";
+    buffer.forEach((byte) => (binary += String.fromCharCode(byte)));
+    return { data: btoa(binary), mimeType: "application/pdf" };
+  }
+
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = reject;
+      element.src = url;
+    });
+    const scale = Math.min(1, 1800 / Math.max(image.width, image.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(image.width * scale);
+    canvas.height = Math.round(image.height * scale);
+    canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+    return { data: dataUrl.split(",")[1] ?? "", mimeType: "image/jpeg" };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export default function ScanReceipt({
+  mode,
+  label = "📷 סריקת קבלה",
+  className = "s-big-action",
+}: {
+  /** "money": save as an expense (and optionally learn items). "shopping": learn items. */
+  mode: "money" | "shopping";
+  label?: string;
+  className?: string;
+}) {
+  const { add } = useMoney();
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<ScanResult | null>(null);
+  const [amount, setAmount] = useState("");
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState<string>("סופר");
+  const [date, setDate] = useState(todayIso());
+  const [saveExpense, setSaveExpense] = useState(mode === "money");
+  const [chosen, setChosen] = useState<boolean[]>([]);
+
+  async function onFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setPhase("reading");
+    setError("");
+
+    try {
+      const { data, mimeType } = await toJpegBase64(file);
+      const { data: response, error: invokeError } = await getSupabase().functions.invoke(
+        "scan-receipt",
+        { body: { image: data, mimeType } }
+      );
+
+      if (invokeError || !response?.ok) {
+        let message = "הסריקה לא הצליחה. נסו שוב.";
+        try {
+          const context = (invokeError as { context?: Response } | null)?.context;
+          const payload = context ? await context.json() : response;
+          if (payload?.message) message = payload.message;
+        } catch {
+          // keep the generic message
+        }
+        setError(message);
+        setPhase("error");
+        return;
+      }
+
+      const analysis = response.analysis as ScanResult;
+      if (!analysis.isReceipt) {
+        setError("זה לא נראה כמו קבלה או חשבון. נסו לצלם שוב, קרוב וישר.");
+        setPhase("error");
+        return;
+      }
+
+      setResult(analysis);
+      setAmount(analysis.total ? String(analysis.total) : "");
+      setTitle(analysis.merchant ?? "");
+      setCategory(
+        (EXPENSE_CATEGORIES as readonly string[]).includes(analysis.category) ? analysis.category : "אחר"
+      );
+      setDate(/^\d{4}-\d{2}-\d{2}$/.test(analysis.date ?? "") ? (analysis.date as string) : todayIso());
+      setChosen((analysis.items ?? []).map(() => true));
+      setPhase("review");
+    } catch {
+      setError("אין חיבור כרגע. בדקו את האינטרנט ונסו שוב.");
+      setPhase("error");
+    }
+  }
+
+  function save() {
+    if (!result) return;
+    const value = Number(amount.replace(/[^\d.]/g, ""));
+
+    if (saveExpense && value > 0) {
+      add({ type: "expense", amount: value, title: title || category, category, date });
+    }
+
+    (result.items ?? []).forEach((item, index) => {
+      if (chosen[index]) {
+        rememberPurchase(item.name, Math.max(1, Math.round(item.quantity || 1)));
+      }
+    });
+
+    setPhase("saved");
+  }
+
+  const items = result?.items ?? [];
+  const chosenCount = chosen.filter(Boolean).length;
+
+  return (
+    <>
+      <button type="button" className={className} onClick={() => inputRef.current?.click()}>
+        {label}
+      </button>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*,application/pdf"
+        hidden
+        onChange={(event) => void onFile(event)}
+      />
+
+      <Sheet
+        open={phase !== "idle"}
+        title={phase === "review" ? "מה זיהינו בקבלה" : phase === "saved" ? "נשמר" : "סריקת קבלה"}
+        onClose={() => setPhase("idle")}
+      >
+        {phase === "reading" && (
+          <div className="s-scan-wait">
+            <div className="s-spinner" aria-hidden="true" />
+            <p>קוראים את הקבלה… זה לוקח כמה שניות.</p>
+          </div>
+        )}
+
+        {phase === "error" && (
+          <div className="s-form">
+            <p className="s-detail">{error}</p>
+            <button type="button" className="s-primary" onClick={() => inputRef.current?.click()}>
+              צילום מחדש
+            </button>
+          </div>
+        )}
+
+        {phase === "saved" && (
+          <div className="s-form">
+            <p className="s-detail">
+              {saveExpense ? "ההוצאה נשמרה" : ""}
+              {saveExpense && chosenCount > 0 ? " ו" : ""}
+              {chosenCount > 0 ? `${chosenCount} מוצרים נוספו ל״הקבועים שלנו״` : ""}
+              {!saveExpense && chosenCount === 0 ? "לא נבחר מה לשמור." : "."}
+            </p>
+            <button type="button" className="s-primary" onClick={() => setPhase("idle")}>
+              סגירה
+            </button>
+          </div>
+        )}
+
+        {phase === "review" && result && (
+          <div className="s-form">
+            <label className="s-toggle">
+              <input
+                type="checkbox"
+                checked={saveExpense}
+                onChange={(event) => setSaveExpense(event.target.checked)}
+              />
+              <span>לשמור כהוצאה בכספים</span>
+            </label>
+
+            {saveExpense && (
+              <>
+                <label className="s-amount" data-type="expense">
+                  <span aria-hidden="true">₪</span>
+                  <input
+                    id="scan-amount"
+                    inputMode="decimal"
+                    value={amount}
+                    onChange={(event) => setAmount(event.target.value)}
+                    aria-label="סכום"
+                  />
+                </label>
+                <input
+                  id="scan-title"
+                  className="s-input"
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  placeholder="שם החנות"
+                />
+                <Chips
+                  options={EXPENSE_CATEGORIES.map((item) => ({ id: item, label: item }))}
+                  value={category}
+                  onChange={setCategory}
+                />
+                <input
+                  id="scan-date"
+                  type="date"
+                  className="s-input"
+                  value={date}
+                  onChange={(event) => setDate(event.target.value)}
+                />
+              </>
+            )}
+
+            {items.length > 0 && (
+              <>
+                <p className="s-label">
+                  מוצרים שזיהינו — המסומנים ייכנסו ל״הקבועים שלנו״
+                </p>
+                <ul className="s-list s-scan-items">
+                  {items.map((item, index) => (
+                    <li key={`${item.name}-${index}`}>
+                      <label className="s-toggle">
+                        <input
+                          type="checkbox"
+                          checked={chosen[index] ?? false}
+                          onChange={(event) =>
+                            setChosen((current) =>
+                              current.map((value, i) => (i === index ? event.target.checked : value))
+                            )
+                          }
+                        />
+                        <span className="s-row-title">{item.name}</span>
+                        <span className="s-row-sub">
+                          {item.quantity > 1 ? `×${item.quantity}` : ""}
+                          {item.price ? ` · ${formatMoney(item.price)}` : ""}
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+
+            <button
+              type="button"
+              className="s-primary"
+              onClick={save}
+              disabled={!saveExpense && chosenCount === 0}
+            >
+              אישור ושמירה
+            </button>
+            <p className="s-hint s-center">שום דבר לא נשמר עד שתאשרו.</p>
+          </div>
+        )}
+      </Sheet>
+    </>
+  );
+}

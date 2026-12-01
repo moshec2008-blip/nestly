@@ -1184,3 +1184,63 @@
   justify-content: space-between;
   gap: 10px;
 }
+
+/* ---- Receipt scanning ---- */
+.s-wide {
+  width: 100%;
+  font-size: 18px;
+}
+
+.s-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 4px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.s-toggle input {
+  height: 24px;
+  width: 24px;
+  flex-shrink: 0;
+  accent-color: var(--s-in);
+}
+
+.s-scan-items {
+  border-radius: 16px;
+  background: var(--s-surface);
+  padding: 0 14px;
+}
+
+.s-scan-items .s-toggle {
+  min-height: 50px;
+}
+
+.s-scan-items .s-row-sub {
+  margin-inline-start: auto;
+}
+
+.s-scan-wait {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 28px 0 36px;
+  color: var(--s-ink-soft);
+  font-size: 17px;
+}
+
+.s-spinner {
+  height: 40px;
+  width: 40px;
+  border: 4px solid var(--s-fill);
+  border-top-color: var(--s-accent);
+  border-radius: 999px;
+  animation: s-spin 0.9s linear infinite;
+}
+
+@keyframes s-spin {
+  to { transform: rotate(360deg); }
+}

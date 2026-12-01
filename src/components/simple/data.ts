@@ -58,7 +58,7 @@ export function quantityOf(item: { quantity?: string }): number {
   return Number.isFinite(value) && value > 0 ? value : 1;
 }
 
-function rememberPurchase(title: string, quantity: number) {
+export function rememberPurchase(title: string, quantity: number) {
   const clean = title.trim();
   if (!clean) return;
   mutate<ShoppingRegular>(storageKeys.shoppingRegulars, isShoppingRegular, (current) => {

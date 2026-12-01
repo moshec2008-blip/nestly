@@ -5,6 +5,7 @@ import type { FinanceTransaction } from "@/data/finance";
 import { useMoney } from "@/components/simple/data";
 import { formatFriendlyDate, formatMoney, formatMonth } from "@/components/simple/format";
 import { MoneyForm } from "@/components/simple/QuickAdd";
+import ScanReceipt from "@/components/simple/ScanReceipt";
 import { Empty, Sheet } from "@/components/simple/ui";
 
 function monthKey(year: number, month: number) {
@@ -101,6 +102,8 @@ export default function MoneyScreen() {
           <span aria-hidden="true">+</span> הכנסה
         </button>
       </div>
+
+      <ScanReceipt mode="money" label="📷 צילום קבלה או חשבון" className="s-big-action s-wide" />
 
       {byCategory.length > 0 && (
         <section className="s-card">

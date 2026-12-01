@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { quantityOf, useRegulars, useShopping } from "@/components/simple/data";
+import ScanReceipt from "@/components/simple/ScanReceipt";
 import { CheckCircle, Chips, Empty } from "@/components/simple/ui";
 
 const STARTERS = ["חלב", "לחם", "ביצים", "עגבניות", "מלפפונים", "גבינה", "פירות", "נייר טואלט"];
@@ -195,6 +196,12 @@ function RegularsView() {
       <p className="s-intro">
         המוצרים שאתם קונים בדרך כלל. סמנו מה צריך הפעם, וכוונו כמויות — זה נכנס ישר לרשימה.
       </p>
+
+      <ScanReceipt
+        mode="shopping"
+        label="📷 סריקת קבלה — ללמוד מה אנחנו קונים"
+        className="s-big-action s-wide"
+      />
 
       <AddBar placeholder="הוספת מוצר קבוע" onAdd={addRegular} />
 
