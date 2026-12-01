@@ -36,7 +36,7 @@ export function TaskRow({
       <CheckCircle checked={done} onToggle={onToggle} label={done ? `החזרת ${task.title}` : `סימון ${task.title} כבוצע`} />
       <button type="button" className="s-row-main" onClick={onOpen}>
         <span className="s-row-title">
-          {isAppointment && <span aria-hidden="true">📅 </span>}
+          {isAppointment && <span aria-hidden="true">🕒 </span>}
           {task.title}
         </span>
         {details.length > 0 && <span className="s-row-sub">{details.join(" · ")}</span>}
@@ -80,7 +80,7 @@ export default function TasksScreen() {
           <span aria-hidden="true">✅</span> משימה
         </button>
         <button type="button" className="s-big-action" onClick={() => setAdding("appointment")}>
-          <span aria-hidden="true">📅</span> תור
+          <span aria-hidden="true">🕒</span> תור
         </button>
       </div>
 

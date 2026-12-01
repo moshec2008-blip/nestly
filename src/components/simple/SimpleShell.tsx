@@ -82,7 +82,7 @@ export default function SimpleShell({
     (session?.user.user_metadata?.full_name as string | undefined) ||
     session?.user.email?.split("@")[0] ||
     "";
-  const initial = name.trim().charAt(0).toUpperCase() || "•";
+  const initial = name.trim().charAt(0).toUpperCase() || "☰";
 
   return (
     <div className="s-app" dir="rtl" lang="he">

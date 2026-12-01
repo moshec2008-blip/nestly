@@ -20,7 +20,7 @@ const CHOICES: Array<{ id: QuickAddKind; icon: string; label: string; hint: stri
   { id: "expense", icon: "💳", label: "הוצאה", hint: "כסף שיצא" },
   { id: "income", icon: "💰", label: "הכנסה", hint: "כסף שנכנס" },
   { id: "task", icon: "✅", label: "משימה", hint: "משהו לעשות בבית" },
-  { id: "appointment", icon: "📅", label: "תור", hint: "עם תאריך ושעה" },
+  { id: "appointment", icon: "🕒", label: "תור", hint: "עם תאריך ושעה" },
 ];
 
 const TITLES: Record<QuickAddKind, string> = {

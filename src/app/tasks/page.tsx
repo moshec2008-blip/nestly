@@ -1,12 +1,12 @@
-import AppShell from "@/components/layout/AppShell";
-import LocalizedPageHero from "@/components/layout/LocalizedPageHero";
-import TaskManager from "@/components/tasks/TaskManager";
+"use client";
 
-export default function TasksPage() {
+import SimpleShell from "@/components/simple/SimpleShell";
+import TasksScreen from "@/components/simple/TasksScreen";
+
+export default function Page() {
   return (
-    <AppShell>
-      <LocalizedPageHero module="tasks" />
-      <TaskManager />
-    </AppShell>
+    <SimpleShell title="משימות ותורים">
+      <TasksScreen />
+    </SimpleShell>
   );
 }

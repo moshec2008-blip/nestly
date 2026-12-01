@@ -4,6 +4,7 @@ import AuthSessionProvider from "@/components/auth/AuthSessionProvider";
 import OfflineSupport from "@/components/pwa/OfflineSupport";
 import { brand } from "@/lib/branding";
 import "./globals.css";
+import "./simple.css";
 
 const heebo = Heebo({
   variable: "--font-heebo",

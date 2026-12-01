@@ -1,10 +1,12 @@
-import AppShell from "@/components/layout/AppShell";
-import ShoppingManager from "@/components/shopping/ShoppingManager";
+"use client";
 
-export default function ShoppingPage() {
+import SimpleShell from "@/components/simple/SimpleShell";
+import ShoppingScreen from "@/components/simple/ShoppingScreen";
+
+export default function Page() {
   return (
-    <AppShell>
-      <ShoppingManager />
-    </AppShell>
+    <SimpleShell title="קניות">
+      <ShoppingScreen />
+    </SimpleShell>
   );
 }

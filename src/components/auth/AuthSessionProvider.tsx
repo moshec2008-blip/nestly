@@ -13,6 +13,7 @@ import {
 import FamilyGate from "@/components/auth/FamilyGate";
 import { startFamilySync, stopFamilySync } from "@/lib/familySync/syncEngine";
 import { getSupabase } from "@/lib/supabase/client";
+import { setActiveStorageUserScope } from "@/utils/storage";
 
 type AuthSessionProviderProps = {
   children: ReactNode;
@@ -92,6 +93,14 @@ export default function AuthSessionProvider({
   const [recovering, setRecovering] = useState(false);
 
   useEffect(() => {
+    // Local screenshot preview only (never set in production builds).
+    if (process.env.NEXT_PUBLIC_NESTLY_PREVIEW === "1") {
+      setActiveStorageUserScope("preview");
+      setMembership({ familyId: "preview", familyName: "תצוגה", role: "owner" });
+      setPhase("ready");
+      return;
+    }
+
     const supabase = getSupabase();
     let active = true;
 

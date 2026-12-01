@@ -1,12 +1,12 @@
-import FinanceHeader from "@/components/finance/FinanceHeader";
-import FinanceManager from "@/components/finance/FinanceManager";
-import AppShell from "@/components/layout/AppShell";
+"use client";
 
-export default function FinancePage() {
+import SimpleShell from "@/components/simple/SimpleShell";
+import MoneyScreen from "@/components/simple/MoneyScreen";
+
+export default function Page() {
   return (
-    <AppShell>
-      <FinanceHeader />
-      <FinanceManager />
-    </AppShell>
+    <SimpleShell title="כספים">
+      <MoneyScreen />
+    </SimpleShell>
   );
 }
