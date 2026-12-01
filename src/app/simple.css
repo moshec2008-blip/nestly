@@ -1843,3 +1843,79 @@
     border-top: 1px solid var(--s-line);
   }
 }
+
+/* ---- Feedback ---- */
+.s-textarea {
+  min-height: 130px;
+  padding: 14px 16px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.s-invite {
+  cursor: default;
+}
+
+.s-invite-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.s-muted {
+  color: var(--s-ink-faint) !important;
+}
+
+.s-feedback-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.s-feedback {
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--s-surface);
+  box-shadow: var(--s-shadow);
+}
+
+.s-feedback[data-handled="true"] {
+  opacity: 0.6;
+}
+
+.s-feedback-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--s-ink-soft);
+}
+
+.s-feedback-head strong {
+  color: var(--s-ink);
+}
+
+.s-feedback-text {
+  margin: 8px 0 4px;
+  font-size: 17px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.s-feedback-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.s-feedback-email {
+  font-size: 13px;
+  color: var(--s-ink-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -10,7 +10,9 @@ import {
   greeting,
   todayIso,
 } from "@/components/simple/format";
+import { FeedbackInvite, FeedbackSheet } from "@/components/simple/Feedback";
 import { CheckCircle } from "@/components/simple/ui";
+import { useState } from "react";
 import { formatHebrewDate } from "@/utils/hebrewDate";
 
 const MONTH_NAME = new Intl.DateTimeFormat("he-IL", { month: "long" });
@@ -24,6 +26,7 @@ export default function HomeScreen() {
   const { items } = useShopping();
   const { tasks, toggle } = useTasks();
   const { transactions } = useMoney();
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   const today = todayIso();
   const horizon = addDays(today, 7);
@@ -132,6 +135,9 @@ export default function HomeScreen() {
           כל המשימות והתורים
         </Link>
       </section>
+
+      <FeedbackInvite onOpen={() => setFeedbackOpen(true)} />
+      <FeedbackSheet open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
 
       <Link href="/shopping" className="h-line">
         <span className="h-line-icon" aria-hidden="true">🛒</span>

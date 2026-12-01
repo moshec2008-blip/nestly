@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
+import { FeedbackInbox, FeedbackSheet, useIsAppAdmin } from "@/components/simple/Feedback";
 import NotificationsSheet from "@/components/simple/NotificationsSheet";
 import QuickAdd, { type QuickAddKind } from "@/components/simple/QuickAdd";
 import Tour, { resetTours, type TourId } from "@/components/simple/Tour";
@@ -82,6 +83,20 @@ export default function SimpleShell({
   const { session, membership } = useFamily();
   const [menuOpen, setMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const isAdmin = useIsAppAdmin();
+
+  // Opening a feedback notification lands on /?feedback=inbox.
+  useEffect(() => {
+    if (!isAdmin) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("feedback") === "inbox") {
+      const timer = window.setTimeout(() => setInboxOpen(true), 0);
+      window.history.replaceState(null, "", window.location.pathname);
+      return () => window.clearTimeout(timer);
+    }
+  }, [isAdmin]);
   const [quickAdd, setQuickAdd] = useState<QuickAddKind | "choose" | null>(null);
   const name =
     (session?.user.user_metadata?.full_name as string | undefined) ||
@@ -126,6 +141,30 @@ export default function SimpleShell({
               <Link href="/permissions" className="s-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}>
                 בני המשפחה והרשאות
               </Link>
+            )}
+            <button
+              type="button"
+              className="s-menu-item"
+              role="menuitem"
+              onClick={() => {
+                setMenuOpen(false);
+                setFeedbackOpen(true);
+              }}
+            >
+              💬 הצעות ושיפורים
+            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                className="s-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setInboxOpen(true);
+                }}
+              >
+                📥 הצעות שהתקבלו
+              </button>
             )}
             <button
               type="button"
@@ -197,6 +236,8 @@ export default function SimpleShell({
 
       {tour && <Tour id={tour} />}
       <NotificationsSheet open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
+      <FeedbackSheet open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+      {isAdmin && <FeedbackInbox open={inboxOpen} onClose={() => setInboxOpen(false)} />}
       <QuickAdd mode={quickAdd} onClose={() => setQuickAdd(null)} onChoose={setQuickAdd} />
     </div>
   );

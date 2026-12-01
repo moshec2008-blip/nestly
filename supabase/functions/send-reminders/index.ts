@@ -124,6 +124,36 @@ Deno.serve(async (req) => {
 
   if (cronHeader !== secret("cron_secret")) return json({ error: "auth" }, 401);
 
+  // ---- New feedback: tell the app admins right away ----------------------
+  let body: { type?: string; id?: string } = {};
+  try {
+    body = await req.json();
+  } catch {
+    body = {};
+  }
+  if (body.type === "feedback" && body.id) {
+    const { data: item } = await admin.from("feedback").select("kind,message,name,email").eq("id", body.id).maybeSingle();
+    const { data: adminIds } = await admin.rpc("nestly_admin_user_ids");
+    const ids = ((adminIds ?? []) as string[]).map((value) => String(value));
+    if (!item || ids.length === 0) return json({ ok: true, sent: 0 });
+    const { data: adminSubs } = await admin.from("push_subscriptions").select("*").in("user_id", ids);
+    const icon = item.kind === "bug" ? "🐞" : item.kind === "love" ? "❤️" : "💡";
+    const who = item.name || (item.email ?? "").split("@")[0] || "משתמש";
+    let sent = 0;
+    for (const sub of (adminSubs ?? []) as Sub[]) {
+      if (
+        await send(sub, {
+          title: `${icon} הערה חדשה מ${who}`,
+          body: String(item.message).slice(0, 180),
+          url: "/?feedback=inbox",
+          tag: `feedback-${body.id}`,
+        })
+      )
+        sent++;
+    }
+    return json({ ok: true, sent });
+  }
+
   // ---- Scheduled run ------------------------------------------------------
   const now = localNow();
   if (isShabbatWindow(now)) return json({ ok: true, skipped: "shabbat" });
