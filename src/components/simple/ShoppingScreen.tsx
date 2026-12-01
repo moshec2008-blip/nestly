@@ -1,8 +1,22 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { quantityOf, setDepartment, useRegulars, useShopping, type ShoppingRegular } from "@/components/simple/data";
-import { DEPARTMENTS, groupByDepartment, normalizeDepartment } from "@/components/simple/departments";
+import {
+  formatQuantity,
+  quantityOf,
+  setDepartment,
+  unitOf,
+  useRegulars,
+  useShopping,
+  type ShoppingRegular,
+  type Unit,
+} from "@/components/simple/data";
+import {
+  DEPARTMENTS,
+  WEIGHABLE_DEPARTMENTS,
+  groupByDepartment,
+  normalizeDepartment,
+} from "@/components/simple/departments";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import { CheckCircle, Chips, Empty, Sheet } from "@/components/simple/ui";
 
@@ -10,32 +24,66 @@ const STARTERS = ["חלב", "לחם", "ביצים", "עגבניות", "מלפפ�
 
 function Stepper({
   value,
+  unit = "unit",
   onChange,
+  onUnitChange,
   label,
 }: {
   value: number;
+  unit?: Unit;
   onChange: (value: number) => void;
+  /** Shown only for products that are bought by count or by weight. */
+  onUnitChange?: (unit: Unit) => void;
   label: string;
 }) {
+  const step = unit === "kg" ? 0.5 : 1;
+  const atMinimum = value <= step;
+
   return (
-    <div className="s-stepper" role="group" aria-label={`כמות ${label}`}>
-      <button type="button" onClick={() => onChange(value + 1)} aria-label={`עוד ${label}`}>
-        +
-      </button>
-      <span aria-live="polite">{value}</span>
-      <button
-        type="button"
-        onClick={() => onChange(value - 1)}
-        aria-label={value <= 1 ? `הסרת ${label}` : `פחות ${label}`}
-      >
-        {value <= 1 ? (
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-          </svg>
-        ) : (
-          "−"
-        )}
-      </button>
+    <div className="s-qty">
+      {onUnitChange && (
+        <div className="s-unit" role="radiogroup" aria-label={`יחידות או משקל: ${label}`}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={unit === "unit"}
+            data-active={unit === "unit" ? "true" : undefined}
+            onClick={() => unit !== "unit" && onUnitChange("unit")}
+          >
+            יח׳
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={unit === "kg"}
+            data-active={unit === "kg" ? "true" : undefined}
+            onClick={() => unit !== "kg" && onUnitChange("kg")}
+          >
+            ק״ג
+          </button>
+        </div>
+      )}
+      <div className="s-stepper" role="group" aria-label={`כמות ${label}`}>
+        <button type="button" onClick={() => onChange(value + step)} aria-label={`עוד ${label}`}>
+          +
+        </button>
+        <span aria-live="polite" data-unit={unit}>
+          {unit === "kg" ? value.toLocaleString("he-IL", { maximumFractionDigits: 2 }) : value}
+        </span>
+        <button
+          type="button"
+          onClick={() => onChange(atMinimum ? 0 : value - step)}
+          aria-label={atMinimum ? `הסרת ${label}` : `פחות ${label}`}
+        >
+          {atMinimum ? (
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
+          ) : (
+            "−"
+          )}
+        </button>
+      </div>
     </div>
   );
 }
@@ -73,7 +121,15 @@ function DepartmentSheet({ regular, onClose }: { regular: ShoppingRegular | null
   );
 }
 
-function AddBar({ placeholder, onAdd }: { placeholder: string; onAdd: (title: string) => void }) {
+function AddBar({
+  placeholder,
+  onAdd,
+  dataTour,
+}: {
+  placeholder: string;
+  onAdd: (title: string) => void;
+  dataTour?: string;
+}) {
   const [text, setText] = useState("");
 
   function submit(event: FormEvent) {
@@ -87,7 +143,7 @@ function AddBar({ placeholder, onAdd }: { placeholder: string; onAdd: (title: st
   }
 
   return (
-    <form onSubmit={submit} className="s-addbar">
+    <form onSubmit={submit} className="s-addbar" data-tour={dataTour}>
       <input
         id="shopping-add"
         className="s-addbar-input"
@@ -106,8 +162,8 @@ function AddBar({ placeholder, onAdd }: { placeholder: string; onAdd: (title: st
   );
 }
 
-function ListView() {
-  const { items, add, toggle, setQuantity, clearBought } = useShopping();
+function ListView({ openRegulars }: { openRegulars: () => void }) {
+  const { items, add, toggle, setQuantity, setUnit, clearBought } = useShopping();
   const { regulars } = useRegulars();
   const [showBought, setShowBought] = useState(false);
 
@@ -124,7 +180,18 @@ function ListView() {
 
   return (
     <>
-      <AddBar placeholder="מה צריך לקנות?" onAdd={(title) => add(title)} />
+      <AddBar placeholder="מה צריך לקנות?" onAdd={(title) => add(title)} dataTour="shop-add" />
+
+      {regulars.length < 8 && (
+        <button type="button" className="s-promo" onClick={openRegulars}>
+          <span className="s-promo-icon" aria-hidden="true">⭐</span>
+          <span className="s-promo-text">
+            <strong>הקבועים שלנו</strong>
+            <span>צלמו קבלה מהסופר פעם אחת, והאפליקציה תלמד לבד מה אתם קונים, לפי מחלקות.</span>
+          </span>
+          <span className="s-promo-chevron" aria-hidden="true">‹</span>
+        </button>
+      )}
 
       {suggestions.length > 0 && (
         <div>
@@ -139,7 +206,7 @@ function ListView() {
         </div>
       )}
 
-      <section className="s-card">
+      <section className="s-card" data-tour="shop-list">
         <header className="s-card-header">
           <h2>לקנות</h2>
           <span className="s-count">{toBuy.length}</span>
@@ -160,7 +227,11 @@ function ListView() {
                     </button>
                     <Stepper
                       value={quantityOf(item)}
+                      unit={unitOf(item)}
                       onChange={(value) => setQuantity(item.id, value)}
+                      onUnitChange={
+                        WEIGHABLE_DEPARTMENTS.has(department) ? (unit) => setUnit(item.id, unit) : undefined
+                      }
                       label={item.title}
                     />
                   </li>
@@ -175,7 +246,13 @@ function ListView() {
             href={whatsappLink(
               groupedToBuy.map(([department, list]) => [
                 department,
-                list.map((item) => (quantityOf(item) > 1 ? `${item.title} ×${quantityOf(item)}` : item.title)),
+                list.map((item) =>
+                  unitOf(item) === "kg"
+                    ? `${item.title} ${formatQuantity(quantityOf(item), "kg")}`
+                    : quantityOf(item) > 1
+                      ? `${item.title} ×${quantityOf(item)}`
+                      : item.title
+                ),
               ])
             )}
             target="_blank"
@@ -206,7 +283,11 @@ function ListView() {
                   <button type="button" className="s-row-main" onClick={() => toggle(item.id)}>
                     <span className="s-row-title">
                       {item.title}
-                      {quantityOf(item) > 1 ? ` ×${quantityOf(item)}` : ""}
+                      {unitOf(item) === "kg"
+                        ? ` · ${formatQuantity(quantityOf(item), "kg")}`
+                        : quantityOf(item) > 1
+                          ? ` ×${quantityOf(item)}`
+                          : ""}
                     </span>
                   </button>
                 </li>
@@ -220,7 +301,7 @@ function ListView() {
 }
 
 function RegularsView() {
-  const { items, add, setQuantity } = useShopping();
+  const { items, add, setQuantity, setUnit } = useShopping();
   const { regulars, addRegular, removeRegular } = useRegulars();
   const [editing, setEditing] = useState(false);
   const [query, setQuery] = useState("");
@@ -289,7 +370,9 @@ function RegularsView() {
                   <CheckCircle
                     checked={Boolean(onList)}
                     onToggle={() =>
-                      onList ? setQuantity(onList.id, 0) : add(regular.title, regular.usualQuantity || 1)
+                      onList
+                        ? setQuantity(onList.id, 0)
+                        : add(regular.title, regular.usualQuantity || 1, regular.usualUnit ?? "unit")
                     }
                     label={onList ? `הסרת ${regular.title} מהרשימה` : `הוספת ${regular.title} לרשימה`}
                   />
@@ -317,7 +400,11 @@ function RegularsView() {
                   ) : onList ? (
                     <Stepper
                       value={quantityOf(onList)}
+                      unit={unitOf(onList)}
                       onChange={(value) => setQuantity(onList.id, value)}
+                      onUnitChange={
+                        WEIGHABLE_DEPARTMENTS.has(department) ? (unit) => setUnit(onList.id, unit) : undefined
+                      }
                       label={regular.title}
                     />
                   ) : null}
@@ -350,15 +437,17 @@ export default function ShoppingScreen() {
 
   return (
     <div className="s-stack">
-      <Chips
-        options={[
-          { id: "list", label: "הרשימה" },
-          { id: "regulars", label: "⭐ הקבועים שלנו" },
-        ]}
-        value={view}
-        onChange={setView}
-      />
-      {view === "list" ? <ListView /> : <RegularsView />}
+      <div data-tour="regulars-tab">
+        <Chips
+          options={[
+            { id: "list", label: "הרשימה" },
+            { id: "regulars", label: "⭐ הקבועים שלנו" },
+          ]}
+          value={view}
+          onChange={setView}
+        />
+      </div>
+      {view === "list" ? <ListView openRegulars={() => setView("regulars")} /> : <RegularsView />}
     </div>
   );
 }

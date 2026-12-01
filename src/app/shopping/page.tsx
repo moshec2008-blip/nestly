@@ -5,7 +5,7 @@ import ShoppingScreen from "@/components/simple/ShoppingScreen";
 
 export default function Page() {
   return (
-    <SimpleShell title="קניות">
+    <SimpleShell title="קניות" tour="shopping">
       <ShoppingScreen />
     </SimpleShell>
   );

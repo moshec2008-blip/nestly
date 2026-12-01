@@ -75,7 +75,7 @@ export default function TasksScreen() {
 
   return (
     <div className="s-stack">
-      <div className="s-row-2">
+      <div className="s-row-2" data-tour="task-buttons">
         <button type="button" className="s-big-action" onClick={() => setAdding("task")}>
           <span aria-hidden="true">✅</span> משימה
         </button>

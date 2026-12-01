@@ -61,9 +61,11 @@ async function toJpegBase64(file: File): Promise<Page> {
 export default function ScanReceipt({
   label = "📷 סריקת קבלה",
   className = "s-big-action",
+  dataTour,
 }: {
   label?: string;
   className?: string;
+  dataTour?: string;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const galleryRef = useRef<HTMLInputElement | null>(null);
@@ -197,7 +199,7 @@ export default function ScanReceipt({
 
   return (
     <>
-      <button type="button" className={className} onClick={start}>
+      <button type="button" className={className} onClick={start} data-tour={dataTour}>
         {label}
       </button>
       <input

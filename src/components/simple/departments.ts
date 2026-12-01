@@ -82,3 +82,6 @@ export function groupByDepartment<T>(items: T[], getDepartment: (item: T) => str
   }
   return Array.from(groups.entries()).sort((a, b) => departmentOrder(a[0]) - departmentOrder(b[0]));
 }
+
+/** Departments where people buy by weight as often as by count. */
+export const WEIGHABLE_DEPARTMENTS = new Set<string>(["ירקות ופירות", "בשר עוף ודגים"]);

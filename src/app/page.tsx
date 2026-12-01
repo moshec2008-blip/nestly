@@ -8,7 +8,7 @@ export default function Page() {
   const { membership } = useFamily();
 
   return (
-    <SimpleShell title={membership?.familyName || "בית"}>
+    <SimpleShell title={membership?.familyName || "בית"} tour="home">
       <HomeScreen />
     </SimpleShell>
   );

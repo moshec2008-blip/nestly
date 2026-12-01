@@ -5,7 +5,7 @@ import MoneyScreen from "@/components/simple/MoneyScreen";
 
 export default function Page() {
   return (
-    <SimpleShell title="כספים">
+    <SimpleShell title="כספים" tour="finance">
       <MoneyScreen />
     </SimpleShell>
   );

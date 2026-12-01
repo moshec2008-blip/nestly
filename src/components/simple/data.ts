@@ -45,7 +45,22 @@ export type ShoppingRegular = {
   usualQuantity: number;
   lastBoughtAt?: string;
   department?: string;
+  usualUnit?: Unit;
 };
+
+/** "unit" = count (5 cucumbers), "kg" = weight (1.5 kg cucumbers). */
+export type Unit = "unit" | "kg";
+
+export function unitOf(item: { unit?: string }): Unit {
+  return item.unit === "kg" ? "kg" : "unit";
+}
+
+export function formatQuantity(quantity: number, unit: Unit): string {
+  if (unit === "kg") {
+    return `${quantity.toLocaleString("he-IL", { maximumFractionDigits: 2 })} ק״ג`;
+  }
+  return String(quantity);
+}
 
 function isShoppingRegular(value: unknown): value is ShoppingRegular {
   if (!value || typeof value !== "object") return false;
@@ -55,12 +70,13 @@ function isShoppingRegular(value: unknown): value is ShoppingRegular {
 
 const NO_REGULARS: ShoppingRegular[] = [];
 
-export function quantityOf(item: { quantity?: string }): number {
-  const value = Number.parseInt(item.quantity ?? "", 10);
-  return Number.isFinite(value) && value > 0 ? value : 1;
+export function quantityOf(item: { quantity?: string; unit?: string }): number {
+  const value = Number.parseFloat(item.quantity ?? "");
+  if (Number.isFinite(value) && value > 0) return value;
+  return item.unit === "kg" ? 1 : 1;
 }
 
-export function rememberPurchase(title: string, quantity: number, department?: string) {
+export function rememberPurchase(title: string, quantity: number, department?: string, unit?: Unit) {
   const clean = title.trim();
   if (!clean) return;
   mutate<ShoppingRegular>(storageKeys.shoppingRegulars, isShoppingRegular, (current) => {
@@ -73,6 +89,7 @@ export function rememberPurchase(title: string, quantity: number, department?: s
               ...item,
               timesBought: item.timesBought + 1,
               usualQuantity: quantity,
+              usualUnit: unit ?? item.usualUnit,
               lastBoughtAt: now,
               department: item.department ?? normalizeDepartment(department, clean),
             }
@@ -86,6 +103,7 @@ export function rememberPurchase(title: string, quantity: number, department?: s
         title: clean,
         timesBought: 1,
         usualQuantity: quantity,
+        usualUnit: unit,
         lastBoughtAt: now,
         department: normalizeDepartment(department, clean),
       },
@@ -157,7 +175,7 @@ export function useShopping() {
   const me = useMyName();
 
   const add = useCallback(
-    (title: string, quantity = 1) => {
+    (title: string, quantity = 1, unit: Unit = "unit") => {
       const clean = title.trim();
       if (!clean) return;
       mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) => {
@@ -171,6 +189,7 @@ export function useShopping() {
               ? {
                   ...item,
                   quantity: String(existing.purchased ? quantity : quantityOf(existing) + quantity),
+                  unit: existing.purchased ? unit : existing.unit,
                   purchased: false,
                   purchasedAt: undefined,
                 }
@@ -183,6 +202,7 @@ export function useShopping() {
             listName: "סופר",
             title: clean,
             quantity: String(quantity),
+            unit,
             department: departmentFor(clean),
             estimatedPrice: 0,
             buyer: me,
@@ -201,7 +221,7 @@ export function useShopping() {
       mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) => {
         const target = current.find((item) => item.id === id);
         if (target && !target.purchased) {
-          rememberPurchase(target.title, quantityOf(target));
+          rememberPurchase(target.title, quantityOf(target), target.department, unitOf(target));
         }
         return current.map((item) =>
           item.id === id
@@ -219,9 +239,20 @@ export function useShopping() {
   const setQuantity = useCallback(
     (id: string, quantity: number) =>
       mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) =>
-        quantity < 1
+        quantity <= 0
           ? current.filter((item) => item.id !== id)
-          : current.map((item) => (item.id === id ? { ...item, quantity: String(quantity) } : item))
+          : current.map((item) =>
+              item.id === id ? { ...item, quantity: String(Math.round(quantity * 100) / 100) } : item
+            )
+      ),
+    []
+  );
+
+  /** Switch between count and weight; starts again at 1 of the new unit. */
+  const setUnit = useCallback(
+    (id: string, unit: Unit) =>
+      mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) =>
+        current.map((item) => (item.id === id ? { ...item, unit, quantity: "1" } : item))
       ),
     []
   );
@@ -236,7 +267,7 @@ export function useShopping() {
     []
   );
 
-  return { items, add, toggle, setQuantity, remove, clearBought };
+  return { items, add, toggle, setQuantity, setUnit, remove, clearBought };
 }
 
 export type MoneyInput = {
@@ -411,4 +442,11 @@ export function addExpenseNow(input: MoneyInput): string {
     ...current,
   ]);
   return id;
+}
+
+const NO_RECEIPTS: ScannedReceipt[] = [];
+
+export function useReceipts() {
+  const [receipts] = usePersistentArrayState<ScannedReceipt>(storageKeys.receipts, NO_RECEIPTS, isScannedReceipt);
+  return receipts;
 }

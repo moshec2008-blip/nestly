@@ -9,6 +9,8 @@ export type ShoppingItem = {
   notes: string;
   purchased: boolean;
   purchasedAt?: string;
+  /** "kg" when bought by weight; count otherwise. */
+  unit?: "unit" | "kg";
 };
 
 export function isShoppingItem(value: unknown): value is ShoppingItem {

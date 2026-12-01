@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { FinanceTransaction } from "@/data/finance";
-import { useMoney } from "@/components/simple/data";
+import { useMoney, useReceipts, type ScannedReceipt } from "@/components/simple/data";
 import { formatFriendlyDate, formatMoney, formatMonth } from "@/components/simple/format";
 import { MoneyForm } from "@/components/simple/QuickAdd";
 import ScanReceipt from "@/components/simple/ScanReceipt";
@@ -18,6 +18,9 @@ export default function MoneyScreen() {
   const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() });
   const [adding, setAdding] = useState<"income" | "expense" | null>(null);
   const [selected, setSelected] = useState<FinanceTransaction | null>(null);
+  const receipts = useReceipts();
+  const [receiptQuery, setReceiptQuery] = useState("");
+  const [openReceipt, setOpenReceipt] = useState<ScannedReceipt | null>(null);
 
   const key = monthKey(cursor.year, cursor.month);
   const isCurrentMonth = cursor.year === now.getFullYear() && cursor.month === now.getMonth();
@@ -61,7 +64,7 @@ export default function MoneyScreen() {
 
   return (
     <div className="s-stack">
-      <div className="s-month">
+      <div className="s-month" data-tour="month">
         <button type="button" className="s-icon-button" onClick={() => shiftMonth(-1)} aria-label="החודש הקודם">
           ›
         </button>
@@ -94,7 +97,7 @@ export default function MoneyScreen() {
         </div>
       </section>
 
-      <div className="s-row-2">
+      <div className="s-row-2" data-tour="money-buttons">
         <button type="button" className="s-big-action s-big-out" onClick={() => setAdding("expense")}>
           <span aria-hidden="true">−</span> הוצאה
         </button>
@@ -103,7 +106,7 @@ export default function MoneyScreen() {
         </button>
       </div>
 
-      <ScanReceipt label="📷 צילום קבלה או חשבון" className="s-big-action s-wide" />
+      <ScanReceipt label="📷 צילום קבלה או חשבון" className="s-big-action s-wide" dataTour="scan" />
 
       {byCategory.length > 0 && (
         <section className="s-card">
@@ -160,6 +163,94 @@ export default function MoneyScreen() {
           ))
         )}
       </section>
+
+      <section className="s-card" data-tour="receipts">
+        <header className="s-card-header">
+          <h2>🧾 הקבלות שלנו</h2>
+          <span className="s-count">{receipts.length}</span>
+        </header>
+        {receipts.length === 0 ? (
+          <Empty
+            icon="🧾"
+            title="עוד לא נסרקו קבלות"
+            text="כל קבלה שתצלמו תישמר כאן לפי חודש, עם כל המוצרים והמחירים."
+          />
+        ) : (
+          <>
+            <div className="s-pad-x">
+              <input
+                id="receipts-search"
+                className="s-input"
+                value={receiptQuery}
+                onChange={(event) => setReceiptQuery(event.target.value)}
+                placeholder="חיפוש לפי חנות או מוצר, בכל החודשים"
+              />
+            </div>
+            {(() => {
+              const query = receiptQuery.trim();
+              const shown = (
+                query
+                  ? receipts.filter(
+                      (receipt) =>
+                        receipt.merchant.includes(query) || receipt.items.some((item) => item.name.includes(query))
+                    )
+                  : receipts.filter((receipt) => receipt.date.startsWith(key))
+              ).sort((a, b) => b.date.localeCompare(a.date));
+
+              if (shown.length === 0) {
+                return (
+                  <p className="s-calm">
+                    {query ? "לא נמצאה קבלה כזו." : "לא נסרקו קבלות בחודש הזה. אפשר לעבור חודש עם החצים למעלה."}
+                  </p>
+                );
+              }
+
+              return (
+                <ul className="s-list">
+                  {shown.map((receipt) => (
+                    <li key={receipt.id}>
+                      <button type="button" className="s-row s-row-button" onClick={() => setOpenReceipt(receipt)}>
+                        <span className="s-row-main">
+                          <span className="s-row-title">{receipt.merchant || "קבלה"}</span>
+                          <span className="s-row-sub">
+                            {formatFriendlyDate(receipt.date)} · {receipt.items.length} מוצרים
+                          </span>
+                        </span>
+                        <span className="s-money-amount">{formatMoney(receipt.total)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              );
+            })()}
+          </>
+        )}
+      </section>
+
+      <Sheet
+        open={openReceipt !== null}
+        title={openReceipt ? `${openReceipt.merchant || "קבלה"} · ${formatFriendlyDate(openReceipt.date)}` : ""}
+        onClose={() => setOpenReceipt(null)}
+      >
+        {openReceipt && (
+          <div className="s-form">
+            <p className="s-detail">
+              סה״כ <strong>{formatMoney(openReceipt.total)}</strong>
+            </p>
+            <ul className="s-list s-scan-items">
+              {openReceipt.items.map((item, index) => (
+                <li key={`${item.name}-${index}`} className="s-row">
+                  <span className="s-row-main">
+                    <span className="s-row-title">{item.name}</span>
+                    {item.quantity > 1 && <span className="s-row-sub">×{item.quantity}</span>}
+                  </span>
+                  {item.price ? <span className="s-money-amount">{formatMoney(item.price)}</span> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Sheet>
 
       <Sheet
         open={adding !== null}

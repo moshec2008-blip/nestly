@@ -1590,3 +1590,162 @@
 .s-pad-x {
   padding: 4px 18px 6px;
 }
+
+/* ---- Quantity: count or weight ---- */
+.s-qty {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.s-unit {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--s-fill);
+}
+
+.s-unit > button {
+  min-height: 28px;
+  min-width: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--s-ink-soft);
+}
+
+.s-unit > button[data-active="true"] {
+  background: var(--s-surface);
+  color: var(--s-ink);
+  box-shadow: 0 1px 3px rgba(21, 23, 28, 0.14);
+}
+
+.s-stepper > span[data-unit="kg"]::after {
+  content: " ק״ג";
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--s-ink-soft);
+}
+
+/* ---- Regulars promo ---- */
+.s-promo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid rgba(168, 116, 26, 0.25);
+  border-radius: 20px;
+  background: var(--s-accent-soft);
+  text-align: right;
+}
+
+.s-promo-icon {
+  font-size: 26px;
+}
+
+.s-promo-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 15px;
+  color: var(--s-ink-soft);
+}
+
+.s-promo-text strong {
+  font-size: 17px;
+  color: var(--s-ink);
+}
+
+.s-promo-chevron {
+  font-size: 22px;
+  color: var(--s-accent);
+}
+
+/* ---- Guided tour ---- */
+.t-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+}
+
+.t-dim {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 11, 14, 0.6);
+}
+
+.t-spot {
+  position: absolute;
+  border-radius: 20px;
+  box-shadow: 0 0 0 9999px rgba(10, 11, 14, 0.6), 0 0 0 3px #e0b867;
+  transition: all 220ms ease;
+  pointer-events: none;
+}
+
+.t-bubble {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  left: max(16px, env(safe-area-inset-left));
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 18px 18px 16px;
+  border-radius: 22px;
+  background: #ffffff;
+  color: #15171c;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+  animation: s-rise 220ms ease;
+}
+
+.t-bubble h3 {
+  margin: 2px 0 6px;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.t-bubble p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.55;
+  color: #4b5160;
+}
+
+.t-bubble .t-step {
+  font-size: 13px;
+  font-weight: 700;
+  color: #a8741a;
+}
+
+.t-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.t-next {
+  flex: 1;
+  min-height: 50px;
+  border: 0;
+  border-radius: 16px;
+  background: #15171c;
+  color: #ffffff !important;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.t-skip {
+  min-height: 50px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: #6b7180 !important;
+  font-size: 16px;
+  font-weight: 600;
+}

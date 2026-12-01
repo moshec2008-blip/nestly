@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
 import QuickAdd, { type QuickAddKind } from "@/components/simple/QuickAdd";
+import Tour, { resetTours, type TourId } from "@/components/simple/Tour";
 import { signOutEverywhere } from "@/lib/supabase/client";
 
 const TABS: Array<{ href: string; label: string; icon: ReactNode }> = [
@@ -69,10 +70,12 @@ export default function SimpleShell({
   title,
   children,
   action,
+  tour,
 }: {
   title: string;
   children: ReactNode;
   action?: ReactNode;
+  tour?: TourId;
 }) {
   const pathname = usePathname();
   const { session, membership } = useFamily();
@@ -112,6 +115,17 @@ export default function SimpleShell({
             )}
             <button
               type="button"
+              className="s-menu-item"
+              role="menuitem"
+              onClick={() => {
+                resetTours();
+                window.location.reload();
+              }}
+            >
+              הצגת ההדרכה מחדש
+            </button>
+            <button
+              type="button"
               className="s-menu-item s-menu-danger"
               role="menuitem"
               onClick={() => void signOutEverywhere()}
@@ -126,7 +140,7 @@ export default function SimpleShell({
         {children}
       </main>
 
-      <nav className="s-tabbar" aria-label="ניווט ראשי">
+      <nav className="s-tabbar" aria-label="ניווט ראשי" data-tour="tabs">
         <div className="s-tabbar-inner">
           {TABS.slice(0, 2).map((tab) => (
             <Link
@@ -142,6 +156,7 @@ export default function SimpleShell({
           <button
             type="button"
             className="s-tab s-tab-add"
+            data-tour="add"
             onClick={() => setQuickAdd("choose")}
             aria-label="הוספה"
           >
@@ -166,6 +181,7 @@ export default function SimpleShell({
         </div>
       </nav>
 
+      {tour && <Tour id={tour} />}
       <QuickAdd mode={quickAdd} onClose={() => setQuickAdd(null)} onChoose={setQuickAdd} />
     </div>
   );

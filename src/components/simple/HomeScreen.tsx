@@ -59,7 +59,7 @@ export default function HomeScreen() {
         </h2>
       </header>
 
-      <Link href="/finance" className="h-money" aria-label="לפרטי הכספים">
+      <Link href="/finance" className="h-money" aria-label="לפרטי הכספים" data-tour="money">
         <div className="h-money-top">
           <span>{MONTH_NAME.format(new Date())}</span>
           <span aria-hidden="true">‹</span>
@@ -94,7 +94,7 @@ export default function HomeScreen() {
         )}
       </Link>
 
-      <section className="h-section">
+      <section className="h-section" data-tour="reminders">
         <div className="h-section-head">
           <h3>תזכורות קרובות</h3>
           {overdue > 0 && <span className="h-badge">{overdue} באיחור</span>}
