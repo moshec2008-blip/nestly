@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
+import NotificationsSheet from "@/components/simple/NotificationsSheet";
 import QuickAdd, { type QuickAddKind } from "@/components/simple/QuickAdd";
 import Tour, { resetTours, type TourId } from "@/components/simple/Tour";
 import { signOutEverywhere } from "@/lib/supabase/client";
@@ -80,6 +81,7 @@ export default function SimpleShell({
   const pathname = usePathname();
   const { session, membership } = useFamily();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [quickAdd, setQuickAdd] = useState<QuickAddKind | "choose" | null>(null);
   const name =
     (session?.user.user_metadata?.full_name as string | undefined) ||
@@ -97,6 +99,7 @@ export default function SimpleShell({
             <button
               type="button"
               className="s-avatar"
+              data-tour="menu"
               onClick={() => setMenuOpen((value) => !value)}
               aria-label="תפריט"
               aria-expanded={menuOpen}
@@ -108,6 +111,17 @@ export default function SimpleShell({
         {menuOpen && (
           <div className="s-menu" role="menu">
             <p className="s-menu-name">{session?.user.email}</p>
+            <button
+              type="button"
+              className="s-menu-item"
+              role="menuitem"
+              onClick={() => {
+                setMenuOpen(false);
+                setNotificationsOpen(true);
+              }}
+            >
+              🔔 התראות לטלפון
+            </button>
             {membership?.role === "owner" && (
               <Link href="/permissions" className="s-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}>
                 בני המשפחה והרשאות
@@ -182,6 +196,7 @@ export default function SimpleShell({
       </nav>
 
       {tour && <Tour id={tour} />}
+      <NotificationsSheet open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
       <QuickAdd mode={quickAdd} onClose={() => setQuickAdd(null)} onChoose={setQuickAdd} />
     </div>
   );
