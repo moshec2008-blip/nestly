@@ -2,9 +2,23 @@
 
 import Link from "next/link";
 import { useMoney, useMyName, useShopping, useTasks } from "@/components/simple/data";
-import { addDays, formatLongToday, formatMoney, greeting, todayIso } from "@/components/simple/format";
-import { TaskRow } from "@/components/simple/TasksScreen";
+import {
+  addDays,
+  formatFriendlyDate,
+  formatLongToday,
+  formatMoney,
+  greeting,
+  todayIso,
+} from "@/components/simple/format";
+import { CheckCircle } from "@/components/simple/ui";
+import { formatHebrewDate } from "@/utils/hebrewDate";
 
+const MONTH_NAME = new Intl.DateTimeFormat("he-IL", { month: "long" });
+
+/**
+ * Home: one calm screen. A money summary, the next few reminders and a single
+ * line for shopping. Nothing else competes for attention.
+ */
 export default function HomeScreen() {
   const name = useMyName();
   const { items } = useShopping();
@@ -12,92 +26,119 @@ export default function HomeScreen() {
   const { transactions } = useMoney();
 
   const today = todayIso();
-  const toBuy = items.filter((item) => !item.purchased);
-  const todays = tasks
-    .filter((t) => t.status === "open" && t.dueDate && t.dueDate <= today)
-    .sort((a, b) => (a.time ?? "").localeCompare(b.time ?? ""));
-  const nextAppointment = tasks
-    .filter((t) => t.status === "open" && t.kind === "appointment" && t.dueDate > today && t.dueDate <= addDays(today, 7))
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
+  const horizon = addDays(today, 7);
+  const toBuy = items.filter((item) => !item.purchased).length;
+
+  const reminders = tasks
+    .filter((task) => task.status === "open" && task.dueDate && task.dueDate <= horizon)
+    .sort(
+      (a, b) =>
+        a.dueDate.localeCompare(b.dueDate) || (a.time || "99").localeCompare(b.time || "99")
+    )
+    .slice(0, 4);
+  const overdue = reminders.filter((task) => task.dueDate < today).length;
 
   const month = today.slice(0, 7);
   const monthItems = transactions.filter((t) => t.date.startsWith(month));
   const income = monthItems.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
   const expense = monthItems.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+  const left = income - expense;
+  const spentShare = income > 0 ? Math.min(1, expense / income) : expense > 0 ? 1 : 0;
+  const hebrewDate = formatHebrewDate(new Date());
 
   return (
-    <div className="s-stack">
-      <section className="s-greeting">
-        <p className="s-greeting-date">{formatLongToday()}</p>
-        <h2 className="s-greeting-title">
+    <div className="h-home">
+      <header className="h-greeting">
+        <p className="h-date">
+          {formatLongToday()}
+          {hebrewDate ? <span> · {hebrewDate}</span> : null}
+        </p>
+        <h2>
           {greeting()}
           {name ? `, ${name}` : ""}
         </h2>
-      </section>
+      </header>
 
-      <section className="s-card">
-        <header className="s-card-header">
-          <h2>היום</h2>
-          {todays.length > 0 && <span className="s-count">{todays.length}</span>}
-        </header>
-        {todays.length === 0 ? (
-          <p className="s-calm">אין משימות להיום. יום רגוע 🌿</p>
-        ) : (
-          <ul className="s-list">
-            {todays.slice(0, 5).map((task) => (
-              <TaskRow key={task.id} task={task} onToggle={() => toggle(task.id)} onOpen={() => undefined} />
-            ))}
-          </ul>
-        )}
-        {nextAppointment && (
-          <p className="s-footnote">
-            🕒 התור הבא: <strong>{nextAppointment.title}</strong>
-            {nextAppointment.time ? ` בשעה ${nextAppointment.time}` : ""}
-          </p>
-        )}
-        <Link href="/tasks" className="s-card-link">לכל המשימות והתורים</Link>
-      </section>
-
-      <Link href="/shopping" className="s-card s-tile">
-        <div className="s-tile-head">
-          <span className="s-tile-icon" aria-hidden="true">🛒</span>
-          <div>
-            <h2>קניות</h2>
-            <p>{toBuy.length === 0 ? "הרשימה ריקה" : `${toBuy.length} מוצרים לקנות`}</p>
-          </div>
+      <Link href="/finance" className="h-money" aria-label="לפרטי הכספים">
+        <div className="h-money-top">
+          <span>{MONTH_NAME.format(new Date())}</span>
+          <span aria-hidden="true">‹</span>
         </div>
-        {toBuy.length > 0 && (
-          <p className="s-tile-preview">
-            {toBuy.slice(0, 4).map((item) => item.title).join(" · ")}
-            {toBuy.length > 4 ? " …" : ""}
-          </p>
+        {monthItems.length === 0 ? (
+          <>
+            <p className="h-money-amount h-money-empty">עוד אין תנועות החודש</p>
+            <p className="h-money-hint">לחצו כאן כדי לרשום הכנסה או הוצאה ראשונה</p>
+          </>
+        ) : (
+          <>
+            <p className="h-money-label">{left >= 0 ? "נשאר החודש" : "חריגה החודש"}</p>
+            <p className="h-money-amount" data-negative={left < 0 ? "true" : undefined}>
+              {formatMoney(Math.abs(left))}
+            </p>
+            <div
+              className="h-meter"
+              role="img"
+              aria-label={`יצא ${Math.round(spentShare * 100)} אחוז מההכנסה`}
+            >
+              <div className="h-meter-fill" style={{ width: `${spentShare * 100}%` }} />
+            </div>
+            <div className="h-money-split">
+              <span>
+                נכנס <strong>{formatMoney(income)}</strong>
+              </span>
+              <span>
+                יצא <strong>{formatMoney(expense)}</strong>
+              </span>
+            </div>
+          </>
         )}
       </Link>
 
-      <Link href="/finance" className="s-card s-tile">
-        <div className="s-tile-head">
-          <span className="s-tile-icon" aria-hidden="true">💰</span>
-          <div>
-            <h2>כספים החודש</h2>
-            <p>
-              {monthItems.length === 0
-                ? "עוד לא נרשם כלום החודש"
-                : `נשאר ${formatMoney(income - expense)}`}
-            </p>
-          </div>
+      <section className="h-section">
+        <div className="h-section-head">
+          <h3>תזכורות קרובות</h3>
+          {overdue > 0 && <span className="h-badge">{overdue} באיחור</span>}
         </div>
-        {monthItems.length > 0 && (
-          <div className="s-hero-split s-hero-split-small">
-            <div>
-              <span className="s-dot s-dot-in" aria-hidden="true" />
-              נכנס <strong>{formatMoney(income)}</strong>
-            </div>
-            <div>
-              <span className="s-dot s-dot-out" aria-hidden="true" />
-              יצא <strong>{formatMoney(expense)}</strong>
-            </div>
-          </div>
+
+        {reminders.length === 0 ? (
+          <p className="h-calm">אין תזכורות לשבוע הקרוב. אפשר לנשום.</p>
+        ) : (
+          <ul className="h-reminders">
+            {reminders.map((task) => {
+              const late = task.dueDate < today;
+              return (
+                <li key={task.id} className="h-reminder">
+                  <CheckCircle
+                    checked={false}
+                    onToggle={() => toggle(task.id)}
+                    label={`סימון ${task.title} כבוצע`}
+                  />
+                  <div className="h-reminder-main">
+                    <span className="h-reminder-title">{task.title}</span>
+                    <span className="h-reminder-when" data-late={late ? "true" : undefined}>
+                      {late ? "באיחור · " : ""}
+                      {formatFriendlyDate(task.dueDate)}
+                      {task.place ? ` · ${task.place}` : ""}
+                    </span>
+                  </div>
+                  {task.time && <span className="h-time">{task.time}</span>}
+                </li>
+              );
+            })}
+          </ul>
         )}
+
+        <Link href="/tasks" className="h-more">
+          כל המשימות והתורים
+        </Link>
+      </section>
+
+      <Link href="/shopping" className="h-line">
+        <span className="h-line-icon" aria-hidden="true">🛒</span>
+        <span className="h-line-text">
+          {toBuy === 0 ? "רשימת הקניות ריקה" : toBuy === 1 ? "מוצר אחד ברשימת הקניות" : `${toBuy} מוצרים ברשימת הקניות`}
+        </span>
+        <span className="h-line-chevron" aria-hidden="true">‹</span>
       </Link>
     </div>
   );
