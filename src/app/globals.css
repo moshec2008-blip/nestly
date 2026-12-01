@@ -2734,3 +2734,15 @@ html.nestly-dark .app-premium .nestly-surface {
   border-color: #b8862f;
   box-shadow: 0 0 0 4px rgba(184, 134, 47, 0.18);
 }
+
+.nestly-google-white {
+  background: #ffffff;
+  color: #14161c;
+  border: 1px solid rgba(20, 22, 28, 0.14);
+  box-shadow: 0 6px 18px rgba(20, 22, 28, 0.08);
+  transition: transform 160ms ease;
+}
+
+.nestly-google-white:active {
+  transform: scale(0.98);
+}

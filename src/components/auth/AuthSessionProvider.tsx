@@ -23,6 +23,7 @@ export type FamilyMembership = {
   familyId: string;
   familyName: string;
   role: "owner" | "member";
+  isNew?: boolean;
 };
 
 export type FamilyPhase =
@@ -38,6 +39,7 @@ type FamilyContextValue = {
   membership: FamilyMembership | null;
   recovering: boolean;
   retry: () => void;
+  finishOnboarding: (familyName: string) => Promise<void>;
 };
 
 const FamilyContext = createContext<FamilyContextValue>({
@@ -46,6 +48,7 @@ const FamilyContext = createContext<FamilyContextValue>({
   membership: null,
   recovering: false,
   retry: () => undefined,
+  finishOnboarding: async () => undefined,
 });
 
 export function useFamily() {
@@ -95,10 +98,12 @@ export default function AuthSessionProvider({
   useEffect(() => {
     // Local screenshot preview only (never set in production builds).
     if (process.env.NEXT_PUBLIC_NESTLY_PREVIEW === "1") {
-      setActiveStorageUserScope("preview");
-      setMembership({ familyId: "preview", familyName: "תצוגה", role: "owner" });
-      setPhase("ready");
-      return;
+      const timeoutId = window.setTimeout(() => {
+        setActiveStorageUserScope("preview");
+        setMembership({ familyId: "preview", familyName: "תצוגה", role: "owner" });
+        setPhase("ready");
+      }, 0);
+      return () => window.clearTimeout(timeoutId);
     }
 
     const supabase = getSupabase();
@@ -166,10 +171,16 @@ export default function AuthSessionProvider({
           family_id: string;
           family_name: string;
           role: "owner" | "member";
+          is_new?: boolean;
         }>;
         const first = rows[0];
         nextMembership = first
-          ? { familyId: first.family_id, familyName: first.family_name, role: first.role }
+          ? {
+              familyId: first.family_id,
+              familyName: first.family_name,
+              role: first.role,
+              isNew: Boolean(first.is_new),
+            }
           : null;
         writeCachedMembership(currentUserId, nextMembership);
       }
@@ -229,6 +240,15 @@ export default function AuthSessionProvider({
       membership,
       recovering,
       retry: () => setAttempt((value) => value + 1),
+      finishOnboarding: async (familyName: string) => {
+        const name = familyName.trim();
+        if (membership && name) {
+          await getSupabase().from("families").update({ name }).eq("id", membership.familyId);
+        }
+        setMembership((current) =>
+          current ? { ...current, familyName: name || current.familyName, isNew: false } : current
+        );
+      },
     }),
     [membership, phase, recovering, session]
   );

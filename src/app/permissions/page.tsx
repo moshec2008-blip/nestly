@@ -1,12 +1,12 @@
-import AppShell from "@/components/layout/AppShell";
-import LocalizedPageHero from "@/components/layout/LocalizedPageHero";
+"use client";
+
 import FamilyMembersManager from "@/components/permissions/FamilyMembersManager";
+import SimpleShell from "@/components/simple/SimpleShell";
 
 export default function PermissionsPage() {
   return (
-    <AppShell>
-      <LocalizedPageHero module="permissions" />
+    <SimpleShell title="בני המשפחה">
       <FamilyMembersManager />
-    </AppShell>
+    </SimpleShell>
   );
 }
