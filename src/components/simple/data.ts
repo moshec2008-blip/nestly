@@ -8,7 +8,17 @@ import { usePersistentArrayState } from "@/hooks/usePersistentArrayState";
 import { storageKeys } from "@/lib/storageKeys";
 import { isShoppingItem, type ShoppingItem } from "@/types/shopping";
 import { createUuid } from "@/utils/ids";
+import { readStorageArray, writeStorage, type StorageValidator } from "@/utils/storage";
 import { todayIso } from "@/components/simple/format";
+
+/**
+ * Read-modify-write straight to storage. Forms live in sheets that close
+ * (unmount) right after saving, so relying on component state would drop the
+ * change. Writing here notifies every screen, which then reloads.
+ */
+function mutate<T>(key: string, validator: StorageValidator<T>, change: (current: T[]) => T[]) {
+  writeStorage(key, change(readStorageArray<T>(key, [], validator)));
+}
 
 // Stable empty defaults: the family scope starts empty, never with demo data.
 const NO_SHOPPING: ShoppingItem[] = [];
@@ -26,7 +36,7 @@ export function useMyName() {
 }
 
 export function useShopping() {
-  const [items, setItems] = usePersistentArrayState<ShoppingItem>(
+  const [items] = usePersistentArrayState<ShoppingItem>(
     storageKeys.shopping,
     NO_SHOPPING,
     isShoppingItem
@@ -37,7 +47,7 @@ export function useShopping() {
     (title: string) => {
       const clean = title.trim();
       if (!clean) return;
-      setItems((current) => {
+      mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) => {
         // Re-adding something already on the list just brings it back.
         const existing = current.find(
           (item) => item.title.trim() === clean
@@ -63,12 +73,12 @@ export function useShopping() {
         ];
       });
     },
-    [me, setItems]
+    [me]
   );
 
   const toggle = useCallback(
     (id: string) =>
-      setItems((current) =>
+      mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) =>
         current.map((item) =>
           item.id === id
             ? {
@@ -79,17 +89,17 @@ export function useShopping() {
             : item
         )
       ),
-    [setItems]
+    []
   );
 
   const remove = useCallback(
-    (id: string) => setItems((current) => current.filter((item) => item.id !== id)),
-    [setItems]
+    (id: string) => mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) => current.filter((item) => item.id !== id)),
+    []
   );
 
   const clearBought = useCallback(
-    () => setItems((current) => current.filter((item) => !item.purchased)),
-    [setItems]
+    () => mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) => current.filter((item) => !item.purchased)),
+    []
   );
 
   return { items, add, toggle, remove, clearBought };
@@ -104,7 +114,7 @@ export type MoneyInput = {
 };
 
 export function useMoney() {
-  const [transactions, setTransactions] = usePersistentArrayState<FinanceTransaction>(
+  const [transactions] = usePersistentArrayState<FinanceTransaction>(
     storageKeys.finance,
     NO_MONEY,
     isFinanceTransaction
@@ -113,7 +123,7 @@ export function useMoney() {
   const add = useCallback(
     (input: MoneyInput) => {
       if (!(input.amount > 0)) return;
-      setTransactions((current) => [
+      mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => [
         {
           id: createUuid(),
           title: input.title.trim() || input.category,
@@ -127,12 +137,12 @@ export function useMoney() {
         ...current,
       ]);
     },
-    [setTransactions]
+    []
   );
 
   const remove = useCallback(
-    (id: string) => setTransactions((current) => current.filter((item) => item.id !== id)),
-    [setTransactions]
+    (id: string) => mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => current.filter((item) => item.id !== id)),
+    []
   );
 
   return { transactions, add, remove };
@@ -148,7 +158,7 @@ export type TaskInput = {
 };
 
 export function useTasks() {
-  const [tasks, setTasks] = usePersistentArrayState<FamilyTask>(
+  const [tasks] = usePersistentArrayState<FamilyTask>(
     storageKeys.tasks,
     NO_TASKS,
     isFamilyTask
@@ -159,7 +169,7 @@ export function useTasks() {
     (input: TaskInput) => {
       const clean = input.title.trim();
       if (!clean) return;
-      setTasks((current) => [
+      mutate<FamilyTask>(storageKeys.tasks, isFamilyTask, (current) => [
         {
           id: createUuid(),
           title: clean,
@@ -177,12 +187,12 @@ export function useTasks() {
         ...current,
       ]);
     },
-    [me, setTasks]
+    [me]
   );
 
   const toggle = useCallback(
     (id: string) =>
-      setTasks((current) =>
+      mutate<FamilyTask>(storageKeys.tasks, isFamilyTask, (current) =>
         current.map((task) =>
           task.id === id
             ? {
@@ -193,12 +203,12 @@ export function useTasks() {
             : task
         )
       ),
-    [setTasks]
+    []
   );
 
   const remove = useCallback(
-    (id: string) => setTasks((current) => current.filter((task) => task.id !== id)),
-    [setTasks]
+    (id: string) => mutate<FamilyTask>(storageKeys.tasks, isFamilyTask, (current) => current.filter((task) => task.id !== id)),
+    []
   );
 
   return { tasks, add, toggle, remove };

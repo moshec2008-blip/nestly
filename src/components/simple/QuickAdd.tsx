@@ -175,7 +175,7 @@ export function TaskForm({
     if (!title.trim()) return;
     const dueDate =
       when === "none" ? "" : when === "today" ? todayIso() : when === "tomorrow" ? addDays(todayIso(), 1) : date;
-    add({ kind, title, dueDate, time, place, owner: owner === "me" ? me : "" });
+    add({ kind, title, dueDate, time: dueDate ? time : "", place, owner: owner === "me" ? me : "" });
     onDone();
   }
 
@@ -211,10 +211,10 @@ export function TaskForm({
         />
       )}
 
-      {kind === "appointment" && (
-        <div className="s-row-2">
+      {(kind === "appointment" || when !== "none") && (
+        <div className={kind === "appointment" ? "s-row-2" : undefined}>
           <label className="s-field">
-            <span className="s-label">שעה</span>
+            <span className="s-label">{kind === "appointment" ? "שעה" : "שעה (לא חובה)"}</span>
             <input
               id="quick-task-time"
               type="time"
@@ -223,6 +223,7 @@ export function TaskForm({
               onChange={(event) => setTime(event.target.value)}
             />
           </label>
+          {kind === "appointment" && (
           <label className="s-field">
             <span className="s-label">איפה (לא חובה)</span>
             <input
@@ -233,6 +234,7 @@ export function TaskForm({
               placeholder="מרפאה, כתובת…"
             />
           </label>
+          )}
         </div>
       )}
 

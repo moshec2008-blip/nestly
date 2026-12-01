@@ -9,6 +9,7 @@ import {
 import {
   demoStorageScope,
   getActiveStorageUserScope,
+  getScopedStorageKey,
   guestStorageScope,
   getStorageDataChangeEventName,
   getStorageScopeEventName,
@@ -62,24 +63,45 @@ export function usePersistentArrayState<T>(
 
   useEffect(() => {
     function reloadScopedStorage() {
-      setItems(readStorageArray(storageKey, initialValue, itemValidator));
+      const next = readStorageArray(storageKey, initialValue, itemValidator);
+      // Keep the same array when nothing changed. A new identity would
+      // trigger the write effect, which notifies every screen again — an
+      // endless loop in which stale copies overwrite fresh saves.
+      setItems((current) =>
+        JSON.stringify(current) === JSON.stringify(next) ? current : next
+      );
       setHasLoadedStorage(true);
     }
 
+    function onDataChange(event: Event) {
+      const changedKey = (event as CustomEvent<{ key?: string }>).detail?.key;
+
+      if (changedKey && changedKey !== storageKey) {
+        return;
+      }
+
+      reloadScopedStorage();
+    }
+
     window.addEventListener(getStorageScopeEventName(), reloadScopedStorage);
-    window.addEventListener(getStorageDataChangeEventName(), reloadScopedStorage);
+    window.addEventListener(getStorageDataChangeEventName(), onDataChange);
 
     return () => {
       window.removeEventListener(getStorageScopeEventName(), reloadScopedStorage);
-      window.removeEventListener(
-        getStorageDataChangeEventName(),
-        reloadScopedStorage
-      );
+      window.removeEventListener(getStorageDataChangeEventName(), onDataChange);
     };
   }, [initialValue, itemValidator, storageKey]);
 
   useEffect(() => {
     if (!hasLoadedStorage) {
+      return;
+    }
+
+    // Only write real changes; rewriting identical data re-notifies everyone.
+    const scopedKey = getScopedStorageKey(storageKey);
+    const serialized = JSON.stringify(items);
+
+    if (scopedKey && window.localStorage.getItem(scopedKey) === serialized) {
       return;
     }
 
