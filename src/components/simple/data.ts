@@ -46,7 +46,21 @@ export type ShoppingRegular = {
   lastBoughtAt?: string;
   department?: string;
   usualUnit?: Unit;
+  /** Latest known price per unit (or per kg), newest last. */
+  prices?: Array<{ price: number; date: string; store?: string }>;
 };
+
+export type PriceTrend = { price: number; change: number | null };
+
+/** Latest price and its change (%) against the previous purchase. */
+export function priceTrend(regular: Pick<ShoppingRegular, "prices"> | undefined): PriceTrend | null {
+  const prices = regular?.prices ?? [];
+  const last = prices[prices.length - 1];
+  if (!last) return null;
+  const previous = prices[prices.length - 2];
+  if (!previous || previous.price <= 0) return { price: last.price, change: null };
+  return { price: last.price, change: Math.round(((last.price - previous.price) / previous.price) * 1000) / 10 };
+}
 
 /** "unit" = count (5 cucumbers), "kg" = weight (1.5 kg cucumbers). */
 export type Unit = "unit" | "kg";
@@ -76,9 +90,21 @@ export function quantityOf(item: { quantity?: string; unit?: string }): number {
   return item.unit === "kg" ? 1 : 1;
 }
 
-export function rememberPurchase(title: string, quantity: number, department?: string, unit?: Unit) {
+export function rememberPurchase(
+  title: string,
+  quantity: number,
+  department?: string,
+  unit?: Unit,
+  price?: { lineTotal: number; date?: string; store?: string }
+) {
   const clean = title.trim();
   if (!clean) return;
+  const unitPrice =
+    price && price.lineTotal > 0 && quantity > 0 ? Math.round((price.lineTotal / quantity) * 100) / 100 : null;
+  const addPrice = (list: ShoppingRegular["prices"]) =>
+    unitPrice === null
+      ? list
+      : [...(list ?? []), { price: unitPrice, date: price?.date || todayIso(), store: price?.store }].slice(-8);
   mutate<ShoppingRegular>(storageKeys.shoppingRegulars, isShoppingRegular, (current) => {
     const existing = current.find((item) => item.title === clean);
     const now = new Date().toISOString();
@@ -92,6 +118,7 @@ export function rememberPurchase(title: string, quantity: number, department?: s
               usualUnit: unit ?? item.usualUnit,
               lastBoughtAt: now,
               department: item.department ?? normalizeDepartment(department, clean),
+              prices: addPrice(item.prices),
             }
           : item
       );
@@ -106,6 +133,7 @@ export function rememberPurchase(title: string, quantity: number, department?: s
         usualUnit: unit,
         lastBoughtAt: now,
         department: normalizeDepartment(department, clean),
+        prices: addPrice(undefined),
       },
     ];
   });

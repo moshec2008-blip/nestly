@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import {
   formatQuantity,
+  priceTrend,
   quantityOf,
   setDepartment,
   unitOf,
@@ -85,6 +86,31 @@ function Stepper({
         </button>
       </div>
     </div>
+  );
+}
+
+const money = new Intl.NumberFormat("he-IL", { style: "currency", currency: "ILS", maximumFractionDigits: 2 });
+const wholeMoney = new Intl.NumberFormat("he-IL", { style: "currency", currency: "ILS", maximumFractionDigits: 0 });
+
+/** Price trend badge: red ▲ up, green ▼ down, grey = unchanged. */
+function Trend({ change }: { change: number | null }) {
+  if (change === null) return null;
+  if (Math.abs(change) < 1) {
+    return (
+      <span className="s-trend" data-dir="same" aria-label="המחיר לא השתנה">
+        =
+      </span>
+    );
+  }
+  const up = change > 0;
+  return (
+    <span
+      className="s-trend"
+      data-dir={up ? "up" : "down"}
+      aria-label={`המחיר ${up ? "עלה" : "ירד"} ב-${Math.abs(change)} אחוז`}
+    >
+      {up ? "▲" : "▼"} {Math.abs(change).toLocaleString("he-IL", { maximumFractionDigits: 1 })}%
+    </span>
   );
 }
 
@@ -173,6 +199,13 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
     .sort((a, b) => (b.purchasedAt ?? "").localeCompare(a.purchasedAt ?? ""));
 
   const groupedToBuy = groupByDepartment(toBuy, (item) => normalizeDepartment(item.department, item.title));
+  const regularByTitle = new Map(regulars.map((regular) => [regular.title, regular]));
+  const estimates = toBuy.map((item) => {
+    const trend = priceTrend(regularByTitle.get(item.title.trim()));
+    return trend ? trend.price * quantityOf(item) : null;
+  });
+  const estimateTotal = estimates.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  const unknownPrices = estimates.filter((value) => value === null).length;
   const onList = new Set(toBuy.map((item) => item.title.trim()));
   const suggestions = (regulars.length > 0 ? regulars.map((r) => r.title) : items.length === 0 ? STARTERS : [])
     .filter((title) => !onList.has(title))
@@ -211,6 +244,15 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
           <h2>לקנות</h2>
           <span className="s-count">{toBuy.length}</span>
         </header>
+        {toBuy.length > 0 && estimateTotal > 0 && (
+          <div className="s-estimate">
+            <span>צפי לקנייה</span>
+            <strong>{wholeMoney.format(Math.round(estimateTotal))}</strong>
+            {unknownPrices > 0 && (
+              <small>{unknownPrices === 1 ? "מוצר אחד בלי מחיר ידוע" : `${unknownPrices} מוצרים בלי מחיר ידוע`}</small>
+            )}
+          </div>
+        )}
         {toBuy.length === 0 ? (
           <Empty icon="🧺" title="הרשימה ריקה" text="כתבו למעלה מה חסר, או בחרו מ״הקבועים שלנו״." />
         ) : (
@@ -223,7 +265,18 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
                     <CheckCircle checked={false} onToggle={() => toggle(item.id)} label={`סימון ${item.title} כנקנה`} />
                     <button type="button" className="s-row-main" onClick={() => toggle(item.id)}>
                       <span className="s-row-title">{item.title}</span>
-                      {item.buyer && <span className="s-row-sub">נוסף ע״י {item.buyer}</span>}
+                      {(() => {
+                        const trend = priceTrend(regularByTitle.get(item.title.trim()));
+                        if (!trend) {
+                          return item.buyer ? <span className="s-row-sub">נוסף ע״י {item.buyer}</span> : null;
+                        }
+                        return (
+                          <span className="s-row-sub s-price-line">
+                            {money.format(trend.price * quantityOf(item))}
+                            <Trend change={trend.change} />
+                          </span>
+                        );
+                      })()}
                     </button>
                     <Stepper
                       value={quantityOf(item)}
@@ -383,11 +436,29 @@ function RegularsView() {
                     aria-label={`שינוי מחלקה של ${regular.title}`}
                   >
                     <span className="s-row-title">{regular.title}</span>
-                    {regular.timesBought > 0 && (
-                      <span className="s-row-sub">
-                        {regular.timesBought === 1 ? "נקנה פעם אחת" : `נקנה ${regular.timesBought} פעמים`}
-                      </span>
-                    )}
+                    {(() => {
+                      const trend = priceTrend(regular);
+                      const bought =
+                        regular.timesBought > 0
+                          ? regular.timesBought === 1
+                            ? "נקנה פעם אחת"
+                            : `נקנה ${regular.timesBought} פעמים`
+                          : "";
+                      if (!trend && !bought) return null;
+                      return (
+                        <span className="s-row-sub s-price-line">
+                          {trend && (
+                            <>
+                              {money.format(trend.price)}
+                              {regular.usualUnit === "kg" ? " לק״ג" : ""}
+                              <Trend change={trend.change} />
+                            </>
+                          )}
+                          {trend && bought ? <span aria-hidden="true">·</span> : null}
+                          {bought}
+                        </span>
+                      );
+                    })()}
                   </button>
                   {editing ? (
                     <button

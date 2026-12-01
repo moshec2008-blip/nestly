@@ -12,7 +12,7 @@ import { formatMoney, todayIso } from "@/components/simple/format";
 import { Chips, Sheet } from "@/components/simple/ui";
 import { getSupabase } from "@/lib/supabase/client";
 
-type ScanItem = { name: string; quantity: number; price?: number; department?: string };
+type ScanItem = { name: string; quantity: number; price?: number; department?: string; unit?: "unit" | "kg" };
 
 type ScanResult = {
   isReceipt: boolean;
@@ -187,7 +187,15 @@ export default function ScanReceipt({
 
     (result.items ?? []).forEach((item, index) => {
       if (chosen[index]) {
-        rememberPurchase(item.name, Math.max(1, Math.round(item.quantity || 1)), item.department);
+        rememberPurchase(
+          item.name,
+          item.unit === "kg"
+            ? Math.max(0.1, Math.round((item.quantity || 1) * 100) / 100)
+            : Math.max(1, Math.round(item.quantity || 1)),
+          item.department,
+          item.unit === "kg" ? "kg" : "unit",
+          item.price ? { lineTotal: item.price, date, store: title } : undefined
+        );
       }
     });
 
@@ -383,7 +391,11 @@ export default function ScanReceipt({
                         />
                         <span className="s-row-title">{item.name}</span>
                         <span className="s-row-sub">
-                          {item.quantity > 1 ? `×${item.quantity}` : ""}
+                          {item.unit === "kg"
+                            ? `${item.quantity} ק״ג`
+                            : item.quantity > 1
+                              ? `×${item.quantity}`
+                              : ""}
                           {item.price ? ` · ${formatMoney(item.price)}` : ""}
                         </span>
                       </label>

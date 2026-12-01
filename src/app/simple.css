@@ -1757,3 +1757,66 @@
   line-height: 1.7;
   color: var(--s-ink);
 }
+
+/* ---- Prices ---- */
+.s-estimate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 4px 18px 6px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--s-fill);
+}
+
+.s-estimate span {
+  font-size: 15px;
+  color: var(--s-ink-soft);
+}
+
+.s-estimate strong {
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.s-estimate small {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--s-ink-faint);
+}
+
+.s-price-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.s-trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  direction: ltr;
+}
+
+.s-trend[data-dir="up"] {
+  background: var(--s-out-soft);
+  color: var(--s-out);
+}
+
+.s-trend[data-dir="down"] {
+  background: var(--s-in-soft);
+  color: var(--s-in);
+}
+
+.s-trend[data-dir="same"] {
+  background: var(--s-fill);
+  color: var(--s-ink-soft);
+}
