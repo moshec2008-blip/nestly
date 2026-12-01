@@ -1,0 +1,192 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import type { FinanceTransaction } from "@/data/finance";
+import { useMoney } from "@/components/simple/data";
+import { formatFriendlyDate, formatMoney, formatMonth } from "@/components/simple/format";
+import { MoneyForm } from "@/components/simple/QuickAdd";
+import { Empty, Sheet } from "@/components/simple/ui";
+
+function monthKey(year: number, month: number) {
+  return `${year}-${String(month + 1).padStart(2, "0")}`;
+}
+
+export default function MoneyScreen() {
+  const { transactions, remove } = useMoney();
+  const now = new Date();
+  const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() });
+  const [adding, setAdding] = useState<"income" | "expense" | null>(null);
+  const [selected, setSelected] = useState<FinanceTransaction | null>(null);
+
+  const key = monthKey(cursor.year, cursor.month);
+  const isCurrentMonth = cursor.year === now.getFullYear() && cursor.month === now.getMonth();
+
+  const monthItems = useMemo(
+    () =>
+      transactions
+        .filter((item) => item.date.startsWith(key))
+        .sort((a, b) => b.date.localeCompare(a.date)),
+    [key, transactions]
+  );
+
+  const income = monthItems.filter((i) => i.type === "income").reduce((sum, i) => sum + i.amount, 0);
+  const expense = monthItems.filter((i) => i.type === "expense").reduce((sum, i) => sum + i.amount, 0);
+  const left = income - expense;
+
+  const byCategory = useMemo(() => {
+    const totals = new Map<string, number>();
+    monthItems
+      .filter((i) => i.type === "expense")
+      .forEach((i) => totals.set(i.category, (totals.get(i.category) ?? 0) + i.amount));
+    return Array.from(totals.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  }, [monthItems]);
+
+  const byDay = useMemo(() => {
+    const groups = new Map<string, FinanceTransaction[]>();
+    monthItems.forEach((item) => {
+      const list = groups.get(item.date) ?? [];
+      list.push(item);
+      groups.set(item.date, list);
+    });
+    return Array.from(groups.entries());
+  }, [monthItems]);
+
+  function shiftMonth(delta: number) {
+    setCursor((current) => {
+      const date = new Date(current.year, current.month + delta, 1);
+      return { year: date.getFullYear(), month: date.getMonth() };
+    });
+  }
+
+  return (
+    <div className="s-stack">
+      <div className="s-month">
+        <button type="button" className="s-icon-button" onClick={() => shiftMonth(-1)} aria-label="החודש הקודם">
+          ›
+        </button>
+        <span className="s-month-label">{formatMonth(cursor.year, cursor.month)}</span>
+        <button
+          type="button"
+          className="s-icon-button"
+          onClick={() => shiftMonth(1)}
+          disabled={isCurrentMonth}
+          aria-label="החודש הבא"
+        >
+          ‹
+        </button>
+      </div>
+
+      <section className="s-hero-money">
+        <p className="s-hero-label">{left >= 0 ? "נשאר החודש" : "חריגה החודש"}</p>
+        <p className="s-hero-amount" data-negative={left < 0 ? "true" : undefined}>
+          {formatMoney(Math.abs(left))}
+        </p>
+        <div className="s-hero-split">
+          <div>
+            <span className="s-dot s-dot-in" aria-hidden="true" />
+            נכנס <strong>{formatMoney(income)}</strong>
+          </div>
+          <div>
+            <span className="s-dot s-dot-out" aria-hidden="true" />
+            יצא <strong>{formatMoney(expense)}</strong>
+          </div>
+        </div>
+      </section>
+
+      <div className="s-row-2">
+        <button type="button" className="s-big-action s-big-out" onClick={() => setAdding("expense")}>
+          <span aria-hidden="true">−</span> הוצאה
+        </button>
+        <button type="button" className="s-big-action s-big-in" onClick={() => setAdding("income")}>
+          <span aria-hidden="true">+</span> הכנסה
+        </button>
+      </div>
+
+      {byCategory.length > 0 && (
+        <section className="s-card">
+          <header className="s-card-header">
+            <h2>לאן הלך הכסף</h2>
+          </header>
+          <ul className="s-bars">
+            {byCategory.map(([category, total]) => (
+              <li key={category}>
+                <div className="s-bar-text">
+                  <span>{category}</span>
+                  <strong>{formatMoney(total)}</strong>
+                </div>
+                <div className="s-bar-track">
+                  <div className="s-bar-fill" style={{ width: `${Math.max(4, (total / expense) * 100)}%` }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="s-card">
+        <header className="s-card-header">
+          <h2>מה היה החודש</h2>
+          <span className="s-count">{monthItems.length}</span>
+        </header>
+        {byDay.length === 0 ? (
+          <Empty icon="📒" title="עוד אין כאן כלום" text="לחצו על ״הוצאה״ או ״הכנסה״ כדי לרשום את הראשונה." />
+        ) : (
+          byDay.map(([date, list]) => (
+            <div key={date}>
+              <p className="s-day">{formatFriendlyDate(date)}</p>
+              <ul className="s-list">
+                {list.map((item) => (
+                  <li key={item.id}>
+                    <button type="button" className="s-row s-row-button" onClick={() => setSelected(item)}>
+                      <span className="s-money-icon" data-type={item.type} aria-hidden="true">
+                        {item.type === "income" ? "+" : "−"}
+                      </span>
+                      <span className="s-row-main">
+                        <span className="s-row-title">{item.title}</span>
+                        {item.title !== item.category && <span className="s-row-sub">{item.category}</span>}
+                      </span>
+                      <span className="s-money-amount" data-type={item.type}>
+                        {item.type === "income" ? "+" : "−"}
+                        {formatMoney(item.amount)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
+        )}
+      </section>
+
+      <Sheet
+        open={adding !== null}
+        title={adding === "income" ? "הכנסה חדשה" : "הוצאה חדשה"}
+        onClose={() => setAdding(null)}
+      >
+        {adding && <MoneyForm type={adding} onDone={() => setAdding(null)} />}
+      </Sheet>
+
+      <Sheet open={selected !== null} title={selected?.title ?? ""} onClose={() => setSelected(null)}>
+        {selected && (
+          <div className="s-form">
+            <p className="s-detail">
+              {selected.type === "income" ? "הכנסה" : "הוצאה"} של <strong>{formatMoney(selected.amount)}</strong>
+              <br />
+              {selected.category} · {formatFriendlyDate(selected.date)}
+            </p>
+            <button
+              type="button"
+              className="s-danger"
+              onClick={() => {
+                remove(selected.id);
+                setSelected(null);
+              }}
+            >
+              מחיקה
+            </button>
+          </div>
+        )}
+      </Sheet>
+    </div>
+  );
+}

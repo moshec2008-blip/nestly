@@ -8,6 +8,11 @@ export type FamilyTask = {
   status: "open" | "done";
   dueDate: string;
   completedAt?: string;
+  /** "appointment" = a תור with a time and place; default is a household task. */
+  kind?: "task" | "appointment";
+  time?: string;
+  place?: string;
+  createdBy?: string;
 };
 
 export function isFamilyTask(value: unknown): value is FamilyTask {

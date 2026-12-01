@@ -1,0 +1,303 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import {
+  EXPENSE_CATEGORIES,
+  INCOME_CATEGORIES,
+  useMoney,
+  useMyName,
+  useShopping,
+  useTasks,
+} from "@/components/simple/data";
+import { addDays, todayIso } from "@/components/simple/format";
+import { Chips, Sheet } from "@/components/simple/ui";
+
+export type QuickAddKind = "shopping" | "expense" | "income" | "task" | "appointment";
+
+const CHOICES: Array<{ id: QuickAddKind; icon: string; label: string; hint: string }> = [
+  { id: "shopping", icon: "🛒", label: "מוצר לקנייה", hint: "לרשימת הקניות" },
+  { id: "expense", icon: "💳", label: "הוצאה", hint: "כסף שיצא" },
+  { id: "income", icon: "💰", label: "הכנסה", hint: "כסף שנכנס" },
+  { id: "task", icon: "✅", label: "משימה", hint: "משהו לעשות בבית" },
+  { id: "appointment", icon: "📅", label: "תור", hint: "עם תאריך ושעה" },
+];
+
+const TITLES: Record<QuickAddKind, string> = {
+  shopping: "מה צריך לקנות?",
+  expense: "הוצאה חדשה",
+  income: "הכנסה חדשה",
+  task: "משימה חדשה",
+  appointment: "תור חדש",
+};
+
+export function ShoppingForm({ onDone }: { onDone: () => void }) {
+  const { add } = useShopping();
+  const [text, setText] = useState("");
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    // Several items at once: "חלב, לחם, ביצים"
+    text
+      .split(/[,\n،]+/)
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .forEach(add);
+    setText("");
+    onDone();
+  }
+
+  return (
+    <form onSubmit={submit} className="s-form">
+      <input
+        id="quick-shopping"
+        className="s-input s-input-big"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        placeholder="למשל: חלב, לחם, ביצים"
+        autoFocus
+        enterKeyHint="done"
+      />
+      <p className="s-hint">אפשר לכתוב כמה מוצרים עם פסיק ביניהם.</p>
+      <button type="submit" className="s-primary" disabled={!text.trim()}>
+        הוספה לרשימה
+      </button>
+    </form>
+  );
+}
+
+export function MoneyForm({
+  type,
+  onDone,
+}: {
+  type: "income" | "expense";
+  onDone: () => void;
+}) {
+  const { add } = useMoney();
+  const categories = type === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
+  const [amount, setAmount] = useState("");
+  const [category, setCategory] = useState<string>(categories[0]);
+  const [title, setTitle] = useState("");
+  const [when, setWhen] = useState<"today" | "yesterday" | "other">("today");
+  const [date, setDate] = useState(todayIso());
+  const value = Number(amount.replace(/[^\d.]/g, ""));
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!(value > 0)) return;
+    add({
+      type,
+      amount: value,
+      title,
+      category,
+      date: when === "today" ? todayIso() : when === "yesterday" ? addDays(todayIso(), -1) : date,
+    });
+    onDone();
+  }
+
+  return (
+    <form onSubmit={submit} className="s-form">
+      <label className="s-amount" data-type={type}>
+        <span aria-hidden="true">₪</span>
+        <input
+          id="quick-amount"
+          inputMode="decimal"
+          value={amount}
+          onChange={(event) => setAmount(event.target.value)}
+          placeholder="0"
+          autoFocus
+          aria-label="סכום"
+        />
+      </label>
+
+      <p className="s-label">על מה?</p>
+      <Chips
+        options={categories.map((item) => ({ id: item, label: item }))}
+        value={category}
+        onChange={setCategory}
+      />
+
+      <input
+        id="quick-money-title"
+        className="s-input"
+        value={title}
+        onChange={(event) => setTitle(event.target.value)}
+        placeholder="פירוט (לא חובה) — למשל: חשמל"
+      />
+
+      <p className="s-label">מתי?</p>
+      <Chips
+        options={[
+          { id: "today", label: "היום" },
+          { id: "yesterday", label: "אתמול" },
+          { id: "other", label: "תאריך אחר" },
+        ]}
+        value={when}
+        onChange={setWhen}
+      />
+      {when === "other" && (
+        <input
+          id="quick-money-date"
+          type="date"
+          className="s-input"
+          value={date}
+          onChange={(event) => setDate(event.target.value)}
+        />
+      )}
+
+      <button type="submit" className="s-primary" disabled={!(value > 0)}>
+        {type === "expense" ? "שמירת ההוצאה" : "שמירת ההכנסה"}
+      </button>
+    </form>
+  );
+}
+
+export function TaskForm({
+  kind,
+  onDone,
+}: {
+  kind: "task" | "appointment";
+  onDone: () => void;
+}) {
+  const { add } = useTasks();
+  const me = useMyName();
+  const [title, setTitle] = useState("");
+  const [when, setWhen] = useState<"none" | "today" | "tomorrow" | "other">(
+    kind === "appointment" ? "other" : "none"
+  );
+  const [date, setDate] = useState(todayIso());
+  const [time, setTime] = useState("");
+  const [place, setPlace] = useState("");
+  const [owner, setOwner] = useState<"me" | "all">("all");
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!title.trim()) return;
+    const dueDate =
+      when === "none" ? "" : when === "today" ? todayIso() : when === "tomorrow" ? addDays(todayIso(), 1) : date;
+    add({ kind, title, dueDate, time, place, owner: owner === "me" ? me : "" });
+    onDone();
+  }
+
+  return (
+    <form onSubmit={submit} className="s-form">
+      <input
+        id="quick-task-title"
+        className="s-input s-input-big"
+        value={title}
+        onChange={(event) => setTitle(event.target.value)}
+        placeholder={kind === "appointment" ? "למשל: רופא שיניים" : "למשל: להחליף נורה במטבח"}
+        autoFocus
+      />
+
+      <p className="s-label">מתי?</p>
+      <Chips
+        options={[
+          ...(kind === "task" ? [{ id: "none" as const, label: "בלי תאריך" }] : []),
+          { id: "today" as const, label: "היום" },
+          { id: "tomorrow" as const, label: "מחר" },
+          { id: "other" as const, label: "תאריך" },
+        ]}
+        value={when}
+        onChange={setWhen}
+      />
+      {when === "other" && (
+        <input
+          id="quick-task-date"
+          type="date"
+          className="s-input"
+          value={date}
+          onChange={(event) => setDate(event.target.value)}
+        />
+      )}
+
+      {kind === "appointment" && (
+        <div className="s-row-2">
+          <label className="s-field">
+            <span className="s-label">שעה</span>
+            <input
+              id="quick-task-time"
+              type="time"
+              className="s-input"
+              value={time}
+              onChange={(event) => setTime(event.target.value)}
+            />
+          </label>
+          <label className="s-field">
+            <span className="s-label">איפה (לא חובה)</span>
+            <input
+              id="quick-task-place"
+              className="s-input"
+              value={place}
+              onChange={(event) => setPlace(event.target.value)}
+              placeholder="מרפאה, כתובת…"
+            />
+          </label>
+        </div>
+      )}
+
+      <p className="s-label">של מי?</p>
+      <Chips
+        options={[
+          { id: "all", label: "של כולנו" },
+          { id: "me", label: "שלי" },
+        ]}
+        value={owner}
+        onChange={setOwner}
+      />
+
+      <button type="submit" className="s-primary" disabled={!title.trim()}>
+        {kind === "appointment" ? "שמירת התור" : "שמירת המשימה"}
+      </button>
+    </form>
+  );
+}
+
+export default function QuickAdd({
+  mode,
+  onClose,
+  onChoose,
+}: {
+  mode: QuickAddKind | "choose" | null;
+  onClose: () => void;
+  onChoose: (kind: QuickAddKind) => void;
+}) {
+  const router = useRouter();
+
+  function done(target: string) {
+    onClose();
+    router.push(target);
+  }
+
+  return (
+    <Sheet
+      open={mode !== null}
+      title={mode && mode !== "choose" ? TITLES[mode] : "מה להוסיף?"}
+      onClose={onClose}
+    >
+      {mode === "choose" && (
+        <div className="s-choice-grid">
+          {CHOICES.map((choice) => (
+            <button
+              key={choice.id}
+              type="button"
+              className="s-choice"
+              onClick={() => onChoose(choice.id)}
+            >
+              <span className="s-choice-icon" aria-hidden="true">{choice.icon}</span>
+              <span className="s-choice-label">{choice.label}</span>
+              <span className="s-choice-hint">{choice.hint}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {mode === "shopping" && <ShoppingForm onDone={() => done("/shopping")} />}
+      {(mode === "expense" || mode === "income") && (
+        <MoneyForm type={mode} onDone={() => done("/finance")} />
+      )}
+      {(mode === "task" || mode === "appointment") && (
+        <TaskForm kind={mode} onDone={() => done("/tasks")} />
+      )}
+    </Sheet>
+  );
+}

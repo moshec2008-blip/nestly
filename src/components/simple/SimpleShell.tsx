@@ -1,0 +1,172 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useState, type ReactNode } from "react";
+import { useFamily } from "@/components/auth/AuthSessionProvider";
+import QuickAdd, { type QuickAddKind } from "@/components/simple/QuickAdd";
+import { signOutEverywhere } from "@/lib/supabase/client";
+
+const TABS: Array<{ href: string; label: string; icon: ReactNode }> = [
+  {
+    href: "/",
+    label: "בית",
+    icon: (
+      <path d="M4 10.5L12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" />
+    ),
+  },
+  {
+    href: "/shopping",
+    label: "קניות",
+    icon: (
+      <>
+        <path d="M5 7h14l-1.4 11.2a2 2 0 0 1-2 1.8H8.4a2 2 0 0 1-2-1.8z" />
+        <path d="M9 7V6a3 3 0 0 1 6 0v1" />
+      </>
+    ),
+  },
+  {
+    href: "/finance",
+    label: "כספים",
+    icon: (
+      <>
+        <rect x="3.5" y="6" width="17" height="13" rx="2.5" />
+        <path d="M3.5 10h17M15.5 14.5h2" />
+      </>
+    ),
+  },
+  {
+    href: "/tasks",
+    label: "משימות",
+    icon: (
+      <>
+        <rect x="4" y="5" width="16" height="15" rx="2.5" />
+        <path d="M8 3.5v3M16 3.5v3M8.5 13l2.3 2.3L15.5 11" />
+      </>
+    ),
+  },
+];
+
+function TabIcon({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="25"
+      height="25"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+export default function SimpleShell({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  const pathname = usePathname();
+  const { session, membership } = useFamily();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [quickAdd, setQuickAdd] = useState<QuickAddKind | "choose" | null>(null);
+  const name =
+    (session?.user.user_metadata?.full_name as string | undefined) ||
+    session?.user.email?.split("@")[0] ||
+    "";
+  const initial = name.trim().charAt(0).toUpperCase() || "•";
+
+  return (
+    <div className="s-app" dir="rtl" lang="he">
+      <header className="s-topbar">
+        <div className="s-topbar-inner">
+          <h1 className="s-title">{title}</h1>
+          <div className="s-topbar-actions">
+            {action}
+            <button
+              type="button"
+              className="s-avatar"
+              onClick={() => setMenuOpen((value) => !value)}
+              aria-label="תפריט"
+              aria-expanded={menuOpen}
+            >
+              {initial}
+            </button>
+          </div>
+        </div>
+        {menuOpen && (
+          <div className="s-menu" role="menu">
+            <p className="s-menu-name">{session?.user.email}</p>
+            {membership?.role === "owner" && (
+              <Link href="/permissions" className="s-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}>
+                בני המשפחה והרשאות
+              </Link>
+            )}
+            <button
+              type="button"
+              className="s-menu-item s-menu-danger"
+              role="menuitem"
+              onClick={() => void signOutEverywhere()}
+            >
+              יציאה מהחשבון
+            </button>
+          </div>
+        )}
+      </header>
+
+      <main className="s-main" id="main-content">
+        {children}
+      </main>
+
+      <nav className="s-tabbar" aria-label="ניווט ראשי">
+        <div className="s-tabbar-inner">
+          {TABS.slice(0, 2).map((tab) => (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              className="s-tab"
+              aria-current={pathname === tab.href ? "page" : undefined}
+            >
+              <TabIcon>{tab.icon}</TabIcon>
+              <span>{tab.label}</span>
+            </Link>
+          ))}
+          <button
+            type="button"
+            className="s-tab s-tab-add"
+            onClick={() => setQuickAdd("choose")}
+            aria-label="הוספה"
+          >
+            <span className="s-tab-add-orb" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="28" height="28">
+                <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+              </svg>
+            </span>
+            <span>הוספה</span>
+          </button>
+          {TABS.slice(2).map((tab) => (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              className="s-tab"
+              aria-current={pathname === tab.href ? "page" : undefined}
+            >
+              <TabIcon>{tab.icon}</TabIcon>
+              <span>{tab.label}</span>
+            </Link>
+          ))}
+        </div>
+      </nav>
+
+      <QuickAdd mode={quickAdd} onClose={() => setQuickAdd(null)} onChoose={setQuickAdd} />
+    </div>
+  );
+}
