@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { quantityOf, useRegulars, useShopping } from "@/components/simple/data";
+import { quantityOf, setDepartment, useRegulars, useShopping, type ShoppingRegular } from "@/components/simple/data";
+import { DEPARTMENTS, groupByDepartment, normalizeDepartment } from "@/components/simple/departments";
 import ScanReceipt from "@/components/simple/ScanReceipt";
-import { CheckCircle, Chips, Empty } from "@/components/simple/ui";
+import { CheckCircle, Chips, Empty, Sheet } from "@/components/simple/ui";
 
 const STARTERS = ["חלב", "לחם", "ביצים", "עגבניות", "מלפפונים", "גבינה", "פירות", "נייר טואלט"];
 
@@ -39,9 +40,37 @@ function Stepper({
   );
 }
 
-function whatsappLink(lines: string[]) {
-  const text = ["🛒 רשימת קניות", ...lines.map((line) => `• ${line}`)].join("\n");
-  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+function whatsappLink(groups: Array<[string, string[]]>) {
+  const lines = ["🛒 רשימת קניות"];
+  for (const [department, items] of groups) {
+    lines.push("", `*${department}*`, ...items.map((item) => `• ${item}`));
+  }
+  return `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
+}
+
+function DepartmentSheet({ regular, onClose }: { regular: ShoppingRegular | null; onClose: () => void }) {
+  return (
+    <Sheet open={regular !== null} title={regular ? `מחלקה: ${regular.title}` : ""} onClose={onClose}>
+      {regular && (
+        <div className="s-chips">
+          {DEPARTMENTS.map((department) => (
+            <button
+              key={department}
+              type="button"
+              className="s-chip"
+              data-active={normalizeDepartment(regular.department, regular.title) === department ? "true" : undefined}
+              onClick={() => {
+                setDepartment(regular.title, department);
+                onClose();
+              }}
+            >
+              {department}
+            </button>
+          ))}
+        </div>
+      )}
+    </Sheet>
+  );
 }
 
 function AddBar({ placeholder, onAdd }: { placeholder: string; onAdd: (title: string) => void }) {
@@ -87,6 +116,7 @@ function ListView() {
     .filter((item) => item.purchased)
     .sort((a, b) => (b.purchasedAt ?? "").localeCompare(a.purchasedAt ?? ""));
 
+  const groupedToBuy = groupByDepartment(toBuy, (item) => normalizeDepartment(item.department, item.title));
   const onList = new Set(toBuy.map((item) => item.title.trim()));
   const suggestions = (regulars.length > 0 ? regulars.map((r) => r.title) : items.length === 0 ? STARTERS : [])
     .filter((title) => !onList.has(title))
@@ -117,28 +147,36 @@ function ListView() {
         {toBuy.length === 0 ? (
           <Empty icon="🧺" title="הרשימה ריקה" text="כתבו למעלה מה חסר, או בחרו מ״הקבועים שלנו״." />
         ) : (
-          <ul className="s-list">
-            {toBuy.map((item) => (
-              <li key={item.id} className="s-row">
-                <CheckCircle checked={false} onToggle={() => toggle(item.id)} label={`סימון ${item.title} כנקנה`} />
-                <button type="button" className="s-row-main" onClick={() => toggle(item.id)}>
-                  <span className="s-row-title">{item.title}</span>
-                  {item.buyer && <span className="s-row-sub">נוסף ע״י {item.buyer}</span>}
-                </button>
-                <Stepper
-                  value={quantityOf(item)}
-                  onChange={(value) => setQuantity(item.id, value)}
-                  label={item.title}
-                />
-              </li>
-            ))}
-          </ul>
+          groupedToBuy.map(([department, list]) => (
+            <div key={department}>
+              <p className="s-dept">{department}</p>
+              <ul className="s-list">
+                {list.map((item) => (
+                  <li key={item.id} className="s-row">
+                    <CheckCircle checked={false} onToggle={() => toggle(item.id)} label={`סימון ${item.title} כנקנה`} />
+                    <button type="button" className="s-row-main" onClick={() => toggle(item.id)}>
+                      <span className="s-row-title">{item.title}</span>
+                      {item.buyer && <span className="s-row-sub">נוסף ע״י {item.buyer}</span>}
+                    </button>
+                    <Stepper
+                      value={quantityOf(item)}
+                      onChange={(value) => setQuantity(item.id, value)}
+                      label={item.title}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
         )}
         {toBuy.length > 0 && (
           <a
             className="s-card-link s-whatsapp"
             href={whatsappLink(
-              toBuy.map((item) => (quantityOf(item) > 1 ? `${item.title} ×${quantityOf(item)}` : item.title))
+              groupedToBuy.map(([department, list]) => [
+                department,
+                list.map((item) => (quantityOf(item) > 1 ? `${item.title} ×${quantityOf(item)}` : item.title)),
+              ])
             )}
             target="_blank"
             rel="noreferrer"
@@ -185,6 +223,13 @@ function RegularsView() {
   const { items, add, setQuantity } = useShopping();
   const { regulars, addRegular, removeRegular } = useRegulars();
   const [editing, setEditing] = useState(false);
+  const [query, setQuery] = useState("");
+  const [picking, setPicking] = useState<ShoppingRegular | null>(null);
+
+  const visible = query.trim()
+    ? regulars.filter((regular) => regular.title.includes(query.trim()))
+    : regulars;
+  const grouped = groupByDepartment(visible, (regular) => normalizeDepartment(regular.department, regular.title));
 
   const onListByTitle = new Map(
     items.filter((item) => !item.purchased).map((item) => [item.title.trim(), item])
@@ -220,8 +265,23 @@ function RegularsView() {
             text="כל מוצר שתסמנו כ״נקנה״ ייכנס לכאן לבד. אפשר גם להוסיף ידנית למעלה."
           />
         ) : (
+          <>
+          {regulars.length > 10 && (
+            <div className="s-pad-x">
+              <input
+                id="regulars-search"
+                className="s-input"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="חיפוש בקבועים"
+              />
+            </div>
+          )}
+          {grouped.map(([department, list]) => (
+          <div key={department}>
+          <p className="s-dept">{department}</p>
           <ul className="s-list">
-            {regulars.map((regular) => {
+            {list.map((regular) => {
               const onList = onListByTitle.get(regular.title);
 
               return (
@@ -233,14 +293,19 @@ function RegularsView() {
                     }
                     label={onList ? `הסרת ${regular.title} מהרשימה` : `הוספת ${regular.title} לרשימה`}
                   />
-                  <span className="s-row-main">
+                  <button
+                    type="button"
+                    className="s-row-main"
+                    onClick={() => setPicking(regular)}
+                    aria-label={`שינוי מחלקה של ${regular.title}`}
+                  >
                     <span className="s-row-title">{regular.title}</span>
                     {regular.timesBought > 0 && (
                       <span className="s-row-sub">
                         {regular.timesBought === 1 ? "נקנה פעם אחת" : `נקנה ${regular.timesBought} פעמים`}
                       </span>
                     )}
-                  </span>
+                  </button>
                   {editing ? (
                     <button
                       type="button"
@@ -260,8 +325,16 @@ function RegularsView() {
               );
             })}
           </ul>
+          </div>
+          ))}
+          {visible.length === 0 && <p className="s-calm">לא נמצא מוצר בשם הזה.</p>}
+          </>
         )}
       </section>
+
+      <p className="s-hint s-center">לחיצה על שם מוצר מאפשרת לשנות את המחלקה שלו.</p>
+
+      <DepartmentSheet regular={picking} onClose={() => setPicking(null)} />
 
       {selected > 0 && (
         <p className="s-hint s-center">

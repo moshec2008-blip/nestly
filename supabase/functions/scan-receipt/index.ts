@@ -21,6 +21,10 @@ const MODELS = [
   "gemini-3.5-flash",
 ].filter(Boolean) as string[];
 const MAX_BYTES = 9_000_000;
+const DEPARTMENTS = [
+  "ירקות ופירות", "לחם ומאפים", "מוצרי חלב וביצים", "בשר עוף ודגים", "יבשים", "קפואים",
+  "שתייה", "חטיפים ומתוקים", "ניקיון", "טיפוח ותינוקות", "אחר",
+];
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -45,6 +49,7 @@ const schema = {
           name: { type: "STRING", description: "Short everyday product name in Hebrew, e.g. חלב 3%" },
           quantity: { type: "NUMBER" },
           price: { type: "NUMBER", description: "Line total in ILS" },
+          department: { type: "STRING", enum: DEPARTMENTS, description: "Supermarket department" },
         },
         required: ["name", "quantity"],
       },
@@ -57,7 +62,8 @@ const prompt = `You read Israeli receipts, invoices and household bills.
 Return the merchant, the date, the final total in shekels, the best matching category,
 and the purchased line items. Use short, everyday Hebrew product names a family would
 write on a shopping list (no barcodes, no weights unless meaningful). Merge duplicate
-lines and sum their quantities. Ignore discounts, deposits (פיקדון), bags and payment lines.
+lines and sum their quantities. Put every item in its supermarket department
+(dairy and eggs, fruit and vegetables, frozen, dry goods, etc.). Ignore discounts, deposits (פיקדון), bags and payment lines.
 The photo may show only part of a long supermarket receipt: still return every
 item you can read. If the final total is not visible, return the sum of the
 visible line items. If the image is not a receipt or bill, set isReceipt to false.`;
@@ -67,7 +73,7 @@ function thinkingFor(model: string) {
   return model.startsWith("gemini-3") ? { thinkingLevel: "minimal" } : { thinkingBudget: 0 };
 }
 
-type Item = { name: string; quantity: number; price?: number };
+type Item = { name: string; quantity: number; price?: number; department?: string };
 
 /** Merge lines with the same product name (overlapping photos, repeated scans). */
 function mergeItems(items: Item[]): Item[] {
@@ -82,7 +88,7 @@ function mergeItems(items: Item[]): Item[] {
       existing.quantity += quantity;
       if (item.price) existing.price = Math.round(((existing.price ?? 0) + item.price) * 100) / 100;
     } else {
-      byName.set(key, { name, quantity, price: item.price });
+      byName.set(key, { name, quantity, price: item.price, department: item.department });
     }
   }
   return Array.from(byName.values());

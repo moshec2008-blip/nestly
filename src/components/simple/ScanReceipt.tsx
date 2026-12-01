@@ -12,7 +12,7 @@ import { formatMoney, todayIso } from "@/components/simple/format";
 import { Chips, Sheet } from "@/components/simple/ui";
 import { getSupabase } from "@/lib/supabase/client";
 
-type ScanItem = { name: string; quantity: number; price?: number };
+type ScanItem = { name: string; quantity: number; price?: number; department?: string };
 
 type ScanResult = {
   isReceipt: boolean;
@@ -185,7 +185,7 @@ export default function ScanReceipt({
 
     (result.items ?? []).forEach((item, index) => {
       if (chosen[index]) {
-        rememberPurchase(item.name, Math.max(1, Math.round(item.quantity || 1)));
+        rememberPurchase(item.name, Math.max(1, Math.round(item.quantity || 1)), item.department);
       }
     });
 

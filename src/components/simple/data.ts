@@ -10,6 +10,7 @@ import { isShoppingItem, type ShoppingItem } from "@/types/shopping";
 import { createUuid } from "@/utils/ids";
 import { readStorageArray, writeStorage, type StorageValidator } from "@/utils/storage";
 import { todayIso } from "@/components/simple/format";
+import { guessDepartment, normalizeDepartment } from "@/components/simple/departments";
 
 /**
  * Read-modify-write straight to storage. Forms live in sheets that close
@@ -43,6 +44,7 @@ export type ShoppingRegular = {
   /** Usual quantity, learned from the last purchase. */
   usualQuantity: number;
   lastBoughtAt?: string;
+  department?: string;
 };
 
 function isShoppingRegular(value: unknown): value is ShoppingRegular {
@@ -58,7 +60,7 @@ export function quantityOf(item: { quantity?: string }): number {
   return Number.isFinite(value) && value > 0 ? value : 1;
 }
 
-export function rememberPurchase(title: string, quantity: number) {
+export function rememberPurchase(title: string, quantity: number, department?: string) {
   const clean = title.trim();
   if (!clean) return;
   mutate<ShoppingRegular>(storageKeys.shoppingRegulars, isShoppingRegular, (current) => {
@@ -67,12 +69,48 @@ export function rememberPurchase(title: string, quantity: number) {
     if (existing) {
       return current.map((item) =>
         item.id === existing.id
-          ? { ...item, timesBought: item.timesBought + 1, usualQuantity: quantity, lastBoughtAt: now }
+          ? {
+              ...item,
+              timesBought: item.timesBought + 1,
+              usualQuantity: quantity,
+              lastBoughtAt: now,
+              department: item.department ?? normalizeDepartment(department, clean),
+            }
           : item
       );
     }
-    return [...current, { id: createUuid(), title: clean, timesBought: 1, usualQuantity: quantity, lastBoughtAt: now }];
+    return [
+      ...current,
+      {
+        id: createUuid(),
+        title: clean,
+        timesBought: 1,
+        usualQuantity: quantity,
+        lastBoughtAt: now,
+        department: normalizeDepartment(department, clean),
+      },
+    ];
   });
+}
+
+/** The department we already know for a product, or a guess from its name. */
+export function departmentFor(title: string): string {
+  const clean = title.trim();
+  const known = readStorageArray<ShoppingRegular>(storageKeys.shoppingRegulars, [], isShoppingRegular).find(
+    (item) => item.title === clean
+  );
+  return known?.department ?? guessDepartment(clean);
+}
+
+/** Move a product to another department everywhere (regulars and the list). */
+export function setDepartment(title: string, department: string) {
+  const clean = title.trim();
+  mutate<ShoppingRegular>(storageKeys.shoppingRegulars, isShoppingRegular, (current) =>
+    current.map((item) => (item.title === clean ? { ...item, department } : item))
+  );
+  mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) =>
+    current.map((item) => (item.title.trim() === clean ? { ...item, department } : item))
+  );
 }
 
 export function useRegulars() {
@@ -88,7 +126,10 @@ export function useRegulars() {
     mutate<ShoppingRegular>(storageKeys.shoppingRegulars, isShoppingRegular, (current) =>
       current.some((item) => item.title === clean)
         ? current
-        : [...current, { id: createUuid(), title: clean, timesBought: 0, usualQuantity: 1 }]
+        : [
+            ...current,
+            { id: createUuid(), title: clean, timesBought: 0, usualQuantity: 1, department: guessDepartment(clean) },
+          ]
     );
   }, []);
 
@@ -142,7 +183,7 @@ export function useShopping() {
             listName: "סופר",
             title: clean,
             quantity: String(quantity),
-            department: "",
+            department: departmentFor(clean),
             estimatedPrice: 0,
             buyer: me,
             notes: "",
