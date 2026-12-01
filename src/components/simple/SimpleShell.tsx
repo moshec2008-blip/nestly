@@ -120,7 +120,7 @@ export default function SimpleShell({
                 setNotificationsOpen(true);
               }}
             >
-              🔔 התראות לטלפון
+              🔔 התראות (טלפון ומחשב)
             </button>
             {membership?.role === "owner" && (
               <Link href="/permissions" className="s-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}>

@@ -189,7 +189,8 @@ function AddBar({
 }
 
 function ListView({ openRegulars }: { openRegulars: () => void }) {
-  const { items, add, toggle, setQuantity, setUnit, clearBought } = useShopping();
+  const { items, add, toggle, setQuantity, setUnit, clearBought, clearAll } = useShopping();
+  const [clearing, setClearing] = useState(false);
   const { regulars } = useRegulars();
   const [showBought, setShowBought] = useState(false);
 
@@ -349,6 +350,45 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
           )}
         </section>
       )}
+      {items.length > 0 && (
+        <button type="button" className="s-big-action s-wide s-newlist" onClick={() => setClearing(true)}>
+          🧹 רשימה חדשה לשבוע
+        </button>
+      )}
+
+      <Sheet open={clearing} title="רשימה חדשה" onClose={() => setClearing(false)}>
+        <div className="s-form">
+          <p className="s-detail">
+            מה לעשות עם הרשימה הנוכחית? ״הקבועים שלנו״ נשארים כמו שהם בכל מקרה.
+          </p>
+          {bought.length > 0 && toBuy.length > 0 && (
+            <button
+              type="button"
+              className="s-primary"
+              onClick={() => {
+                clearBought();
+                setClearing(false);
+              }}
+            >
+              לנקות רק מה שנקנה ({bought.length})
+              <span className="s-button-note">מה שלא נקנה ({toBuy.length}) יישאר לשבוע הבא</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className={bought.length > 0 && toBuy.length > 0 ? "s-danger" : "s-primary"}
+            onClick={() => {
+              clearAll();
+              setClearing(false);
+            }}
+          >
+            לנקות את כל הרשימה ({items.length})
+          </button>
+          <button type="button" className="s-text-button" onClick={() => setClearing(false)}>
+            ביטול
+          </button>
+        </div>
+      </Sheet>
     </>
   );
 }

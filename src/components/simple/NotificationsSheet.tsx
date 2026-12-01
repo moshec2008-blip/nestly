@@ -157,7 +157,7 @@ export default function NotificationsSheet({ open, onClose }: { open: boolean; o
   }
 
   return (
-    <Sheet open={open} title="🔔 התראות" onClose={onClose}>
+    <Sheet open={open} title="🔔 התראות במכשיר הזה" onClose={onClose}>
       <div className="s-form">
         {status === "checking" && <p className="s-detail">בודקים…</p>}
 
@@ -174,18 +174,26 @@ export default function NotificationsSheet({ open, onClose }: { open: boolean; o
         )}
 
         {status === "unsupported" && (
-          <p className="s-detail">הדפדפן הזה לא תומך בהתראות. נסו מהטלפון, מתוך האפליקציה שבמסך הבית.</p>
+          <p className="s-detail">
+            הדפדפן הזה לא תומך בהתראות. במחשב אפשר להשתמש בכרום, אדג׳, פיירפוקס או ספארי. בטלפון, מתוך
+            האפליקציה שבמסך הבית.
+          </p>
         )}
 
         {status === "blocked" && (
           <p className="s-detail">
-            ההתראות חסומות במכשיר. כדי לאפשר: הגדרות הטלפון ← התראות ← Nestly ← אפשר התראות.
+            {isIos() || /android/i.test(navigator.userAgent)
+              ? "ההתראות חסומות במכשיר. כדי לאפשר: הגדרות הטלפון ← התראות ← Nestly ← אפשר התראות."
+              : "ההתראות חסומות בדפדפן. כדי לאפשר: לוחצים על סמל המנעול שליד כתובת האתר ← התראות ← אפשר. אחר כך חוזרים לכאן."}
           </p>
         )}
 
         {status === "off" && (
           <>
-            <p className="s-detail">קבלו תזכורת לפני כל תור, סיכום בוקר, ותזכורת שבועית לסרוק קבלות.</p>
+            <p className="s-detail">
+              קבלו תזכורת לפני כל תור, סיכום בוקר, ותזכורת שבועית לסרוק קבלות. אפשר להפעיל בכל מכשיר:
+              טלפון, טאבלט או מחשב. כל מכשיר מופעל בנפרד.
+            </p>
             <button type="button" className="s-primary" onClick={() => void enable()} disabled={busy}>
               {busy ? "רגע…" : "הפעלת התראות במכשיר הזה"}
             </button>

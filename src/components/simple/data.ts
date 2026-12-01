@@ -295,7 +295,10 @@ export function useShopping() {
     []
   );
 
-  return { items, add, toggle, setQuantity, setUnit, remove, clearBought };
+  /** Start a new week's list. Regulars are never touched. */
+  const clearAll = useCallback(() => mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, () => []), []);
+
+  return { items, add, toggle, setQuantity, setUnit, remove, clearBought, clearAll };
 }
 
 export type MoneyInput = {

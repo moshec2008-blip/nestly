@@ -1820,3 +1820,26 @@
   background: var(--s-fill);
   color: var(--s-ink-soft);
 }
+
+.s-newlist {
+  color: var(--s-ink-soft);
+  font-size: 17px;
+}
+
+.s-button-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+/* Desktop: keep the phone-width layout centred and comfortable. */
+@media (min-width: 900px) {
+  .s-main {
+    padding-top: 18px;
+  }
+  .s-tabbar {
+    border-top: 1px solid var(--s-line);
+  }
+}
