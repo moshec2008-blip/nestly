@@ -14,6 +14,7 @@ import {
   todayIso,
 } from "@/components/simple/format";
 import { FeedbackInvite, FeedbackSheet } from "@/components/simple/Feedback";
+import ScanReceipt from "@/components/simple/ScanReceipt";
 import { AddBar } from "@/components/simple/ShoppingScreen";
 import { CheckCircle } from "@/components/simple/ui";
 import { formatHebrewDate } from "@/utils/hebrewDate";
@@ -21,52 +22,38 @@ import { formatHebrewDate } from "@/utils/hebrewDate";
 const MONTH_NAME = new Intl.DateTimeFormat("he-IL", { month: "long" });
 const START_DISMISSED = "nestly-start-dismissed";
 
-type StartStep = { id: string; done: boolean; title: string; action: () => void; href?: string };
+type StartStep = { id: string; done: boolean; icon: string; title: string; button: string; action?: () => void; href?: string };
 
-/** First days: three small steps that get the family to a first shared action. */
+/**
+ * First days: only what is still open, as short rows. Adding a first product
+ * is not a step here — the shopping card below already does it in place.
+ */
 function GettingStarted({ steps, onDismiss }: { steps: StartStep[]; onDismiss: () => void }) {
-  const left = steps.filter((step) => !step.done).length;
+  const open = steps.filter((step) => !step.done);
+  if (open.length === 0) return null;
 
   return (
-    <section className="h-start" aria-labelledby="h-start-title">
-      <div className="h-start-head">
-        <div>
-          <h3 id="h-start-title">מתחילים יחד</h3>
-          <p>{left === steps.length ? "כמה צעדים קטנים, והבית מתחיל לעבוד בשבילכם." : `עוד ${left === 1 ? "צעד אחד" : `${left} צעדים`}.`}</p>
-        </div>
-        <button type="button" className="h-start-hide" onClick={onDismiss}>
-          הסתרה
-        </button>
-      </div>
-      <ol className="h-steps">
-        {steps.map((step) => {
-          const content = (
-            <>
-              <span className="h-step-mark" aria-hidden="true">{step.done ? "✓" : ""}</span>
-              <span className="h-step-title">{step.title}</span>
-              {!step.done && <span className="h-step-go" aria-hidden="true">‹</span>}
-            </>
-          );
-          return (
-            <li key={step.id} data-done={step.done ? "true" : undefined}>
-              {step.done ? (
-                <span className="h-step">
-                  {content}
-                  <span className="sr-only"> (בוצע)</span>
-                </span>
-              ) : step.href ? (
-                <Link href={step.href} className="h-step">
-                  {content}
-                </Link>
-              ) : (
-                <button type="button" className="h-step" onClick={step.action}>
-                  {content}
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ol>
+    <section className="h-start" aria-label="מתחילים יחד">
+      <ul className="h-start-rows">
+        {open.map((step) => (
+          <li key={step.id} className="h-start-row">
+            <span className="h-start-icon" aria-hidden="true">{step.icon}</span>
+            <span className="h-start-title">{step.title}</span>
+            {step.href ? (
+              <Link href={step.href} className="h-start-go">
+                {step.button}
+              </Link>
+            ) : (
+              <button type="button" className="h-start-go" onClick={step.action}>
+                {step.button}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="h-start-hide" onClick={onDismiss} aria-label="הסתרת הצעדים הראשונים">
+        <span aria-hidden="true">✕</span>
+      </button>
     </section>
   );
 }
@@ -119,23 +106,14 @@ export default function HomeScreen() {
 
   const isOwner = membership?.role === "owner";
   const steps: StartStep[] = [
-    {
-      id: "shopping",
-      done: items.length > 0,
-      title: "להוסיף מוצר ראשון לרשימת הקניות",
-      action: () => {
-        const input = document.getElementById("home-add");
-        input?.scrollIntoView({ block: "center", behavior: "smooth" });
-        input?.focus();
-      },
-    },
     ...(isOwner
       ? [
           {
             id: "family",
             done: familySize !== null && familySize > 1,
-            title: "לצרף בן משפחה — וכל מה שתוסיפו יופיע גם אצלו",
-            action: () => undefined,
+            icon: "👥",
+            title: "לצרף בן משפחה, שיראה את מה שתוסיפו",
+            button: "הזמנה",
             href: "/permissions?invite=1",
           },
         ]
@@ -143,7 +121,9 @@ export default function HomeScreen() {
     {
       id: "task",
       done: tasks.length > 0,
-      title: "לרשום תור או משימה, ולקבל תזכורת",
+      icon: "⏰",
+      title: "תור או משימה ראשונים, עם תזכורת",
+      button: "הוספה",
       action: () => openQuickAdd("appointment"),
     },
   ];
@@ -226,18 +206,23 @@ export default function HomeScreen() {
 
       <section className="h-section h-shop" data-tour="home-shopping">
         <div className="h-section-head">
-          <h3>🛒 קניות</h3>
-          {toBuy.length > 0 && <span className="h-count">{toBuy.length}</span>}
+          <h3>
+            🛒 קניות{toBuy.length > 0 && <span className="h-count">{toBuy.length}</span>}
+          </h3>
+          <Link href="/shopping" className="h-head-link">
+            לרשימה המלאה <span aria-hidden="true">‹</span>
+          </Link>
         </div>
         <div className="h-shop-add">
           <AddBar
             id="home-add"
             placeholder={toBuy.length === 0 ? "מה חסר בבית?" : "עוד משהו לרשימה?"}
             label="הוספה לרשימת הקניות"
+            hint="אפשר כמה מוצרים יחד, עם פסיק"
             onAdd={(title) => add(title)}
           />
         </div>
-        {toBuy.length > 0 ? (
+        {toBuy.length > 0 && (
           <p className="h-shop-items">
             {toBuy
               .slice(0, 5)
@@ -245,61 +230,48 @@ export default function HomeScreen() {
               .join(" · ")}
             {toBuy.length > 5 ? ` ועוד ${toBuy.length - 5}` : ""}
           </p>
-        ) : (
-          <p className="h-calm">אפשר כמה מוצרים יחד, עם פסיק. הרשימה משותפת — מה שתוסיפו יופיע מיד אצל כל המשפחה.</p>
         )}
-        <Link href="/shopping" className="h-more">
-          לרשימה המלאה
-        </Link>
       </section>
 
-      {monthItems.length === 0 ? (
-        <section className="h-section">
-          <div className="h-section-head">
-            <h3>כספים · {MONTH_NAME.format(new Date())}</h3>
-          </div>
-          <div className="h-empty-row">
-            <p className="h-calm">עוד אין תנועות החודש.</p>
-            <div className="h-money-actions">
-              <button type="button" className="h-small-action" onClick={() => openQuickAdd("expense")}>
-                − הוצאה
-              </button>
-              <button type="button" className="h-small-action" onClick={() => openQuickAdd("income")}>
-                + הכנסה
-              </button>
-            </div>
-          </div>
-          <Link href="/finance" className="h-more">
-            לכספים, לסריקת קבלה ולייבוא תדפיס
+      <section className="h-money" data-tour="money" aria-labelledby="h-money-title">
+        <div className="h-money-top">
+          <h3 id="h-money-title">כספים · {MONTH_NAME.format(new Date())}</h3>
+          <Link href="/finance" className="h-money-link">
+            לפרטים <span aria-hidden="true">‹</span>
           </Link>
-        </section>
-      ) : (
-        <Link href="/finance" className="h-money" aria-label="לפרטי הכספים" data-tour="money">
-          <div className="h-money-top">
-            <span>{MONTH_NAME.format(new Date())}</span>
-            <span aria-hidden="true">‹</span>
-          </div>
-          <p className="h-money-label">{left >= 0 ? "נשאר החודש" : "חריגה החודש"}</p>
-          <p className="h-money-amount" data-negative={left < 0 ? "true" : undefined}>
-            {formatMoney(Math.abs(left))}
-          </p>
-          <div
-            className="h-meter"
-            role="img"
-            aria-label={`יצא ${Math.round(spentShare * 100)} אחוז מההכנסה`}
-          >
-            <div className="h-meter-fill" style={{ width: `${spentShare * 100}%` }} />
-          </div>
-          <div className="h-money-split">
-            <span>
-              נכנס <strong>{formatMoney(income)}</strong>
-            </span>
-            <span>
-              יצא <strong>{formatMoney(expense)}</strong>
-            </span>
-          </div>
-        </Link>
-      )}
+        </div>
+        {monthItems.length === 0 ? (
+          <p className="h-money-empty">עוד אין תנועות החודש</p>
+        ) : (
+          <>
+            <div className="h-money-row">
+              <div>
+                <p className="h-money-label">{income === 0 ? "יצא החודש" : left >= 0 ? "נשאר החודש" : "חריגה החודש"}</p>
+                <p className="h-money-amount" data-negative={income > 0 && left < 0 ? "true" : undefined}>
+                  {formatMoney(income === 0 ? expense : Math.abs(left))}
+                </p>
+              </div>
+              <div className="h-money-split">
+                <span>
+                  נכנס <strong>{formatMoney(income)}</strong>
+                </span>
+                <span>
+                  יצא <strong>{formatMoney(expense)}</strong>
+                </span>
+              </div>
+            </div>
+            <div className="h-meter" role="img" aria-label={`יצא ${Math.round(spentShare * 100)} אחוז מההכנסה`}>
+              <div className="h-meter-fill" style={{ width: `${spentShare * 100}%` }} />
+            </div>
+          </>
+        )}
+        <div className="h-money-actions">
+          <ScanReceipt className="h-dark-action h-dark-primary" />
+          <button type="button" className="h-dark-action" onClick={() => openQuickAdd("expense")}>
+            − הוצאה
+          </button>
+        </div>
+      </section>
 
       {reminders.length === 0 && reminderSection}
 

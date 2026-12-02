@@ -153,14 +153,18 @@ export function AddBar({
   dataTour,
   id = "shopping-add",
   label,
+  hint,
 }: {
   placeholder: string;
   onAdd: (title: string) => void;
   dataTour?: string;
   id?: string;
   label?: string;
+  /** A short tip shown only while typing (and gone once it was used). */
+  hint?: string;
 }) {
   const [text, setText] = useState("");
+  const showHint = Boolean(hint) && text.trim().length > 0 && !/[,،]/.test(text);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -174,11 +178,12 @@ export function AddBar({
     setText("");
   }
 
-  return (
+  const form = (
     <form onSubmit={submit} className="s-addbar" data-tour={dataTour}>
       <input
         id={id}
         aria-label={label ?? placeholder}
+        aria-describedby={hint ? `${id}-hint` : undefined}
         className="s-addbar-input"
         value={text}
         onChange={(event) => setText(event.target.value)}
@@ -192,6 +197,16 @@ export function AddBar({
         </svg>
       </button>
     </form>
+  );
+
+  if (!hint) return form;
+  return (
+    <>
+      {form}
+      <p id={`${id}-hint`} className="s-addbar-hint" data-show={showHint ? "true" : undefined}>
+        {showHint ? hint : ""}
+      </p>
+    </>
   );
 }
 
