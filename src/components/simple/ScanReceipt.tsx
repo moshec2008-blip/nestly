@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { onDroppedFiles } from "@/components/simple/FileDrop";
 import {
   EXPENSE_CATEGORIES,
@@ -10,8 +10,11 @@ import {
   archiveReceipt,
   findSimilarReceipt,
   rememberPurchase,
+  useMoney,
+  useReceipts,
 } from "@/components/simple/data";
-import { formatMoney, todayIso } from "@/components/simple/format";
+import { formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
+import { findMatchingExpense } from "@/components/simple/statementImport";
 import { Chips, Sheet } from "@/components/simple/ui";
 import { getSupabase } from "@/lib/supabase/client";
 
@@ -84,6 +87,15 @@ export default function ScanReceipt({
   const [date, setDate] = useState(todayIso());
   const [saveExpense, setSaveExpense] = useState(true);
   const [duplicate, setDuplicate] = useState(false);
+  /** When the expense is already recorded: attach the receipt to it (default) or add a new one. */
+  const [useExisting, setUseExisting] = useState(true);
+  const [linkedOnSave, setLinkedOnSave] = useState(false);
+  const { transactions } = useMoney();
+  const receipts = useReceipts();
+  const linkedIds = useMemo(
+    () => new Set(receipts.map((receipt) => receipt.expenseId).filter((id): id is string => Boolean(id))),
+    [receipts]
+  );
   const [chosen, setChosen] = useState<boolean[]>([]);
   const [slow, setSlow] = useState(false);
   const [pages, setPages] = useState<Page[]>([]);
@@ -187,6 +199,7 @@ export default function ScanReceipt({
       const seenBefore = Boolean(findSimilarReceipt(analysis.merchant ?? "", reviewDate, analysis.total ?? 0));
       setDuplicate(seenBefore);
       setSaveExpense(!seenBefore);
+      setUseExisting(true);
       setPhase("review");
     } catch {
       setError("אין חיבור כרגע. בדקו את האינטרנט ונסו שוב.");
@@ -194,14 +207,22 @@ export default function ScanReceipt({
     }
   }
 
+  const value = Number(amount.replace(/[^\d.]/g, ""));
+  const match =
+    phase === "review" && saveExpense ? findMatchingExpense({ amount: value, date, title }, transactions, linkedIds) : undefined;
+  const linking = Boolean(match) && useExisting;
+
   function save() {
     if (!result) return;
-    const value = Number(amount.replace(/[^\d.]/g, ""));
 
     let expenseId: string | undefined;
     if (saveExpense && value > 0) {
-      expenseId = addExpenseNow({ type: "expense", amount: value, title: title || category, category, date });
+      expenseId =
+        linking && match
+          ? match.id
+          : addExpenseNow({ type: "expense", amount: value, title: title || category, category, date });
     }
+    setLinkedOnSave(Boolean(saveExpense && linking));
 
     archiveReceipt({
       merchant: title,
@@ -336,7 +357,11 @@ export default function ScanReceipt({
         {phase === "saved" && (
           <div className="s-form">
             {!saveExpense && chosenCount === 0 && <p className="s-detail">לא נבחר מה לשמור.</p>}
-            {saveExpense && <p className="s-saved-line">✓ ההוצאה נרשמה בכספים</p>}
+            {saveExpense && (
+              <p className="s-saved-line">
+                {linkedOnSave ? "✓ הקבלה צורפה להוצאה שכבר רשומה — לא נספרה פעמיים" : "✓ ההוצאה נרשמה בכספים"}
+              </p>
+            )}
             {chosenCount > 0 && (
               <div className="s-saved-regulars">
                 <p className="s-saved-line">
@@ -382,7 +407,26 @@ export default function ScanReceipt({
               <span>לשמור כהוצאה בכספים</span>
             </label>
 
-            {saveExpense && (
+            {match && (
+              <div className="s-match" role="group" aria-labelledby="scan-match-title">
+                <p id="scan-match-title" className="s-match-title">נראה שההוצאה הזו כבר רשומה</p>
+                <p className="s-match-item">
+                  {match.title} · {formatMoney(match.amount)} · {formatFriendlyDate(match.date)}
+                  {" · "}
+                  {match.source === "statement" ? "מהתדפיס" : match.source === "receipt_scan" ? "מקבלה" : "נרשמה ידנית"}
+                </p>
+                <label className="s-match-choice">
+                  <input type="radio" name="scan-match" checked={useExisting} onChange={() => setUseExisting(true)} />
+                  <span>זו אותה קנייה — לצרף את הקבלה להוצאה הקיימת</span>
+                </label>
+                <label className="s-match-choice">
+                  <input type="radio" name="scan-match" checked={!useExisting} onChange={() => setUseExisting(false)} />
+                  <span>זו קנייה אחרת — לרשום הוצאה חדשה</span>
+                </label>
+              </div>
+            )}
+
+            {saveExpense && !linking && (
               <>
                 <label className="s-amount" data-type="expense">
                   <span aria-hidden="true">₪</span>
@@ -400,6 +444,7 @@ export default function ScanReceipt({
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
                   placeholder="שם החנות"
+                  aria-label="שם החנות"
                 />
                 <Chips
                   options={EXPENSE_CATEGORIES.map((item) => ({ id: item, label: item }))}
@@ -409,6 +454,7 @@ export default function ScanReceipt({
                 <input
                   id="scan-date"
                   type="date"
+                  aria-label="תאריך"
                   className="s-input"
                   value={date}
                   onChange={(event) => setDate(event.target.value)}

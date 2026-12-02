@@ -84,9 +84,9 @@ export default function MoneyScreen() {
       </div>
 
       <section className="s-hero-money">
-        <p className="s-hero-label">{left >= 0 ? "נשאר החודש" : "חריגה החודש"}</p>
-        <p className="s-hero-amount" data-negative={left < 0 ? "true" : undefined}>
-          {formatMoney(Math.abs(left))}
+        <p className="s-hero-label">{income === 0 ? "יצא החודש" : left >= 0 ? "נשאר החודש" : "חריגה החודש"}</p>
+        <p className="s-hero-amount" data-negative={income > 0 && left < 0 ? "true" : undefined}>
+          {formatMoney(income === 0 ? expense : Math.abs(left))}
         </p>
         <div className="s-hero-split">
           <div>

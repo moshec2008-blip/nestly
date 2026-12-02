@@ -141,3 +141,35 @@ export function dedupeLines(lines: StatementLine[]): StatementLine[] {
     return true;
   });
 }
+
+/**
+ * Is a scanned receipt already recorded as an expense (from a statement, by
+ * hand, or from another receipt)? Same amount within three days; expenses that
+ * already belong to another receipt are skipped. The closest match wins, and a
+ * matching store name breaks ties.
+ */
+export function findMatchingExpense(
+  receipt: { amount: number; date: string; title: string },
+  existing: FinanceTransaction[],
+  linkedIds: ReadonlySet<string> = new Set()
+): FinanceTransaction | undefined {
+  if (!(receipt.amount > 0)) return undefined;
+  const name = normalize(receipt.title);
+  const nameMatches = (item: FinanceTransaction) => {
+    const title = normalize(item.title);
+    return Boolean(title && name && (title.includes(name) || name.includes(title)));
+  };
+  return existing
+    .filter(
+      (item) =>
+        item.type === "expense" &&
+        !linkedIds.has(item.id) &&
+        Math.abs(item.amount - receipt.amount) < 0.01 &&
+        daysBetween(item.date, receipt.date) <= 3
+    )
+    .sort(
+      (a, b) =>
+        Number(nameMatches(b)) - Number(nameMatches(a)) ||
+        daysBetween(a.date, receipt.date) - daysBetween(b.date, receipt.date)
+    )[0];
+}

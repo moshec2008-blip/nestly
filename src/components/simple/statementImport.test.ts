@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FinanceTransaction } from "@/data/finance";
-import { dedupeLines, findExisting, parseCsv, rowsToText, selectedByDefault, type StatementLine } from "./statementImport";
+import { dedupeLines, findExisting, findMatchingExpense, parseCsv, rowsToText, selectedByDefault, type StatementLine } from "./statementImport";
 
 const tx = (over: Partial<FinanceTransaction>): FinanceTransaction => ({
   id: "1", title: "שופרסל", category: "סופר", amount: 245.9, type: "expense", date: "2026-11-20", status: "done", ...over,
@@ -37,5 +37,24 @@ describe("statement import", () => {
 
   it("removes repeated lines from overlapping screenshots", () => {
     expect(dedupeLines([line({}), line({ description: "שופרסל-דיל" }), line({ amount: 3 })])).toHaveLength(2);
+  });
+
+  it("finds the expense a scanned receipt already has", () => {
+    const receipt = { amount: 245.9, date: "2026-11-22", title: "שופרסל" };
+    expect(findMatchingExpense(receipt, [tx({ source: "statement" })])?.id).toBe("1");
+    expect(findMatchingExpense({ ...receipt, amount: 245 }, [tx({})])).toBeUndefined();
+    expect(findMatchingExpense({ ...receipt, date: "2026-11-30" }, [tx({})])).toBeUndefined();
+    expect(findMatchingExpense(receipt, [tx({ type: "income" })])).toBeUndefined();
+    // already linked to another receipt
+    expect(findMatchingExpense(receipt, [tx({})], new Set(["1"]))).toBeUndefined();
+    // the same store wins, then the closest date
+    const picked = findMatchingExpense(receipt, [
+      tx({ id: "far", title: "פז", date: "2026-11-22" }),
+      tx({ id: "store", date: "2026-11-20" }),
+    ]);
+    expect(picked?.id).toBe("store");
+    expect(
+      findMatchingExpense(receipt, [tx({ id: "a", title: "x", date: "2026-11-19" }), tx({ id: "b", title: "y", date: "2026-11-21" })])?.id
+    ).toBe("b");
   });
 });

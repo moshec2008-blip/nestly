@@ -2603,3 +2603,41 @@
   background: #f0d29a;
   color: #1d2028;
 }
+
+/* ── Receipt: the expense is already recorded ────────────── */
+.s-match {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--s-warn-soft);
+  border: 1px solid color-mix(in srgb, #d79a2b 35%, transparent);
+}
+
+.s-match-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.s-match-item {
+  margin: 0 0 4px;
+  font-size: 15px;
+  color: var(--s-ink-soft);
+}
+
+.s-match-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.s-match-choice input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--s-accent);
+}
