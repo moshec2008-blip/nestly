@@ -5,6 +5,7 @@ import type { FinanceTransaction } from "@/data/finance";
 import { useMoney, useReceipts, type ScannedReceipt } from "@/components/simple/data";
 import { formatFriendlyDate, formatMoney, formatMonth } from "@/components/simple/format";
 import { MoneyForm } from "@/components/simple/QuickAdd";
+import BudgetCard from "@/components/simple/BudgetCard";
 import FileDrop from "@/components/simple/FileDrop";
 import WealthCard from "@/components/simple/WealthCard";
 import ImportStatement from "@/components/simple/ImportStatement";
@@ -99,6 +100,8 @@ export default function MoneyScreen() {
           </div>
         </div>
       </section>
+
+      <BudgetCard month={key} isCurrentMonth={isCurrentMonth} />
 
       <div className="s-row-2" data-tour="money-buttons">
         <button type="button" className="s-big-action s-big-out" onClick={() => setAdding("expense")}>

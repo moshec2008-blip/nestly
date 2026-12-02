@@ -6,6 +6,7 @@ export const storageKeys = {
   financeSavingsBalance: "beit-cohen-shor-finance-savings-balance",
   financeLoansBalance: "beit-cohen-shor-finance-loans-balance",
   financeMortgageBalance: "beit-cohen-shor-finance-mortgage-balance",
+  financeBudget: "beit-cohen-shor-finance-budget",
   health: "beit-cohen-shor-health-records",
   documents: "beit-cohen-shor-documents",
   receiptDocuments: "beit-cohen-shor-receipt-documents",

@@ -2641,3 +2641,92 @@
   flex-shrink: 0;
   accent-color: var(--s-accent);
 }
+
+/* ── Monthly budget (optional) ───────────────────────────── */
+.s-budget-link {
+  justify-self: center;
+  align-self: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: var(--s-ink-soft);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.s-budget {
+  padding: 6px 18px 16px;
+}
+
+.s-budget-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.s-budget-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.s-budget-line {
+  margin: 0 0 10px;
+  font-size: 16px;
+  color: var(--s-ink-soft);
+}
+
+.s-budget-line strong {
+  color: var(--s-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.s-budget-track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--s-fill);
+  overflow: hidden;
+}
+
+.s-budget-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--s-in);
+}
+
+.s-budget[data-over="true"] .s-budget-fill {
+  background: var(--s-out);
+}
+
+.s-budget-status {
+  margin: 10px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.s-budget-status strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.s-budget[data-over="true"] .s-budget-status strong {
+  color: var(--s-out);
+}
+
+.s-budget-days {
+  display: block;
+  margin-top: 2px;
+  color: var(--s-ink-soft);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.s-chip-suggest {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: var(--s-accent-soft);
+  color: var(--s-ink);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: right;
+}

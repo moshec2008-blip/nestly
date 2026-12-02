@@ -16,6 +16,7 @@ const userScopedStorageKeys = new Set([
   "beit-cohen-shor-finance-savings-balance",
   "beit-cohen-shor-finance-loans-balance",
   "beit-cohen-shor-finance-mortgage-balance",
+  "beit-cohen-shor-finance-budget",
   "beit-cohen-shor-health-records",
   "beit-cohen-shor-documents",
   "beit-cohen-shor-receipt-documents",
