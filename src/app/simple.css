@@ -2016,3 +2016,64 @@
   font: inherit;
   font-size: 15px;
 }
+
+/* ── Drag files in (computer) ────────────────────────────── */
+.s-drop-hint {
+  display: none;
+  margin-top: -4px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--s-ink-soft);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .s-drop-hint {
+    display: block;
+  }
+}
+
+.s-drop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  padding: 32px;
+  background: color-mix(in srgb, var(--s-canvas) 88%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.s-drop-target {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 2px dashed color-mix(in srgb, var(--s-ink) 22%, transparent);
+  border-radius: 28px;
+  background: var(--s-surface);
+  color: var(--s-ink-soft);
+  font-size: 16px;
+  text-align: center;
+  transition: border-color 120ms ease, transform 120ms ease, background 120ms ease;
+}
+
+.s-drop-target strong {
+  color: var(--s-ink);
+  font-size: 22px;
+}
+
+.s-drop-icon {
+  font-size: 44px;
+}
+
+.s-drop-target[data-over="true"] {
+  border-color: var(--s-accent);
+  background: var(--s-accent-soft);
+  transform: scale(1.01);
+}
+
+.s-drop-target * {
+  pointer-events: none;
+}

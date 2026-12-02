@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
 import {
   getSupabase,
@@ -13,6 +13,7 @@ import {
 function Frame({ children }: { children: ReactNode }) {
   return (
     <main
+      id="main-content"
       dir="rtl"
       lang="he"
       className="nestly-gate relative grid min-h-[100dvh] place-items-center overflow-hidden px-5 py-10"
@@ -24,7 +25,7 @@ function Frame({ children }: { children: ReactNode }) {
           alt="Nestly"
           width={192}
           height={192}
-          className="nestly-mark mx-auto mb-5 h-24 w-24"
+          className="nestly-mark mx-auto mb-4 h-20 w-20"
           priority
         />
         {children}
@@ -83,15 +84,19 @@ function GoogleButton() {
       <button
         type="button"
         disabled={busy}
+        aria-describedby="nestly-google-hint"
         onClick={() => {
           setBusy(true);
           void signInWithGoogle().catch(() => setBusy(false));
         }}
-        className="nestly-google-white mt-7 flex min-h-[56px] w-full items-center justify-center gap-3 rounded-2xl text-[16px] font-bold"
+        className="nestly-google-white mt-6 flex min-h-[56px] w-full items-center justify-center gap-3 rounded-2xl text-[16px] font-bold"
       >
         <GoogleGlyph />
-        {busy ? "פותחים את גוגל…" : "כניסה עם Google"}
+        {busy ? "פותחים את Google…" : "המשך עם Google"}
       </button>
+      <p id="nestly-google-hint" className="mt-2 text-[13px] font-medium text-[#676d7b]">
+        גם לכניסה וגם לפתיחת חשבון חדש, בלי סיסמה.
+      </p>
       <div className="mt-5 flex items-center gap-3 text-[13px] font-semibold text-[#676d7b]">
         <span className="h-px flex-1 bg-black/10" />
         או עם מייל וסיסמה
@@ -148,7 +153,7 @@ function translateAuthError(message: string): string {
   const text = message.toLowerCase();
 
   if (text.includes("invalid login credentials")) {
-    return "המייל או הסיסמה לא נכונים. אם זו הפעם הראשונה שלך, לחץ למטה על \"פעם ראשונה כאן?\".";
+    return "המייל או הסיסמה לא נכונים. אם זו הפעם הראשונה שלך, בחר למעלה ״חשבון חדש״.";
   }
   if (text.includes("email not confirmed")) {
     return "עוד לא אישרת את המייל. פתח את המייל שקיבלת ולחץ על הכפתור שבו, ואז נסה שוב.";
@@ -171,12 +176,18 @@ function translateAuthError(message: string): string {
   return "משהו לא הצליח. נסה שוב בעוד רגע.";
 }
 
+type FieldError = { field: "email" | "password" | "form"; text: string };
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 function SignIn() {
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<FieldError | null>(null);
+  const emailRef = useRef<HTMLInputElement | null>(null);
+  const passwordRef = useRef<HTMLInputElement | null>(null);
   const [notice] = useState<string | null>(() => {
     if (typeof window === "undefined") {
       return null;
@@ -187,18 +198,29 @@ function SignIn() {
       : null;
   });
 
+  /** Show the message next to the field it is about, and move the cursor there. */
+  function fail(field: FieldError["field"], text: string) {
+    setProblem({ field, text });
+    if (field === "email") emailRef.current?.focus();
+    if (field === "password") passwordRef.current?.focus();
+  }
+
+  function setError(text: string) {
+    setProblem({ field: "form", text });
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    setError(null);
+    setProblem(null);
     const cleanEmail = email.trim().toLowerCase();
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setError("כדאי לבדוק שכתובת המייל נכונה.");
+    if (!EMAIL_PATTERN.test(cleanEmail)) {
+      fail("email", cleanEmail ? "כדאי לבדוק שכתובת המייל נכונה." : "כתבו כאן את כתובת המייל.");
       return;
     }
 
     if (password.length < 8) {
-      setError("הסיסמה צריכה להיות באורך 8 תווים לפחות.");
+      fail("password", "הסיסמה צריכה להיות באורך 8 תווים לפחות.");
       return;
     }
 
@@ -243,11 +265,16 @@ function SignIn() {
   }
 
   async function handleForgot() {
-    setError(null);
+    setProblem(null);
     const cleanEmail = email.trim().toLowerCase();
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setError("כתוב קודם את כתובת המייל שלך בשדה למעלה.");
+    if (!EMAIL_PATTERN.test(cleanEmail)) {
+      fail(
+        "email",
+        cleanEmail
+          ? "כדאי לבדוק את כתובת המייל וללחוץ שוב ״שכחתי סיסמה״."
+          : "כתבו כאן את המייל שלכם ולחצו שוב ״שכחתי סיסמה״."
+      );
       return;
     }
 
@@ -298,22 +325,24 @@ function SignIn() {
   }
 
   const isSignup = mode === "signup";
+  const emailError = problem?.field === "email" ? problem.text : null;
+  const passwordError = problem?.field === "password" ? problem.text : null;
+  const formError = problem?.field === "form" ? problem.text : null;
 
   return (
     <Frame>
-      <p className="text-[13px] font-bold tracking-wide text-[#8a5c10]">
-        Nestly
-      </p>
-      <h1 className="mt-2 text-[30px] font-extrabold leading-tight tracking-tight text-[#14161c]">
-        {isSignup ? "הרשמה" : "כל המשפחה. במקום אחד."}
+      <p className="text-[13px] font-bold tracking-wide text-[#8a5c10]">Nestly</p>
+      <h1 className="mt-1.5 text-[30px] font-extrabold leading-tight tracking-tight text-[#14161c]">
+        כל המשפחה. במקום אחד.
       </h1>
-      <p className="mx-auto mt-2 max-w-[300px] text-[15px] font-medium leading-6 text-[#5b6170]">
-        {isSignup
-          ? "כתבו מייל ובחרו סיסמה שתזכרו."
-          : "קניות, משימות, כספים ומסמכים — משותפים ומסונכרנים."}
+      <p className="mx-auto mt-2 max-w-[310px] text-[16px] font-medium leading-6 text-[#4b5160]">
+        אחד מוסיף חלב לרשימה — השני כבר רואה אותו בדרך הביתה.
+      </p>
+      <p className="mt-1.5 text-[13px] font-semibold text-[#676d7b]">
+        קניות · משימות ותורים · כספים
       </p>
 
-      {notice && !error && (
+      {notice && !problem && (
         <p className="mt-5 rounded-2xl bg-[#e3f3ea] px-4 py-3 text-[14px] font-semibold text-[#1f7a4d]" role="status">
           {notice}
         </p>
@@ -321,10 +350,36 @@ function SignIn() {
 
       <GoogleButton />
 
-      <form onSubmit={handleSubmit} className="mt-5 space-y-3 text-right">
-        <label className="block">
-          <span className="mb-1.5 block text-[13px] font-bold text-[#5b6170]">מייל</span>
+      <div className="nestly-gate-switch mt-4" role="group" aria-label="כניסה או חשבון חדש">
+        <button
+          type="button"
+          aria-pressed={!isSignup}
+          onClick={() => {
+            setMode("signin");
+            setProblem(null);
+          }}
+        >
+          יש לי חשבון
+        </button>
+        <button
+          type="button"
+          aria-pressed={isSignup}
+          onClick={() => {
+            setMode("signup");
+            setProblem(null);
+          }}
+        >
+          חשבון חדש
+        </button>
+      </div>
+
+      <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-3 text-right">
+        <div>
+          <label htmlFor="nestly-email" className="mb-1.5 block text-[13px] font-bold text-[#5b6170]">
+            מייל
+          </label>
           <input
+            ref={emailRef}
             id="nestly-email"
             type="email"
             inputMode="email"
@@ -332,31 +387,62 @@ function SignIn() {
             autoCapitalize="none"
             dir="ltr"
             value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              if (emailError) setProblem(null);
+            }}
             className="nestly-gate-input"
             placeholder="name@gmail.com"
-            required
+            aria-invalid={emailError ? true : undefined}
+            aria-describedby={emailError ? "nestly-email-error" : undefined}
           />
-        </label>
-        <label className="block">
-          <span className="mb-1.5 block text-[13px] font-bold text-[#5b6170]">
-            {isSignup ? "סיסמה חדשה (8 תווים לפחות)" : "סיסמה"}
-          </span>
+          {emailError && (
+            <p id="nestly-email-error" className="nestly-field-error" role="alert">
+              {emailError}
+            </p>
+          )}
+        </div>
+        <div>
+          <div className="mb-1.5 flex items-baseline justify-between gap-3">
+            <label htmlFor="nestly-password" className="text-[13px] font-bold text-[#5b6170]">
+              {isSignup ? "סיסמה חדשה (8 תווים לפחות)" : "סיסמה"}
+            </label>
+            {!isSignup && (
+              <button
+                type="button"
+                onClick={() => void handleForgot()}
+                disabled={busy}
+                className="nestly-gate-link text-[13px]"
+              >
+                שכחתי סיסמה
+              </button>
+            )}
+          </div>
           <input
+            ref={passwordRef}
             id="nestly-password"
             type="password"
             autoComplete={isSignup ? "new-password" : "current-password"}
             dir="ltr"
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              if (passwordError) setProblem(null);
+            }}
             className="nestly-gate-input"
-            required
+            aria-invalid={passwordError ? true : undefined}
+            aria-describedby={passwordError ? "nestly-password-error" : undefined}
           />
-        </label>
+          {passwordError && (
+            <p id="nestly-password-error" className="nestly-field-error" role="alert">
+              {passwordError}
+            </p>
+          )}
+        </div>
 
-        {error && (
-          <p className="text-[14px] font-semibold leading-6 text-[#b42318]" role="alert">
-            {error}
+        {formError && (
+          <p className="nestly-field-error" role="alert">
+            {formError}
           </p>
         )}
 
@@ -365,31 +451,9 @@ function SignIn() {
           disabled={busy}
           className="nestly-google-button mt-2 flex min-h-[56px] w-full items-center justify-center rounded-2xl text-[16px] font-bold"
         >
-          {busy ? "רגע…" : isSignup ? "הרשמה" : "כניסה"}
+          {busy ? "רגע…" : isSignup ? "פתיחת חשבון" : "כניסה"}
         </button>
       </form>
-
-      <div className="mt-5 flex flex-col items-center gap-2 text-[14px] font-semibold">
-        <button
-          type="button"
-          onClick={() => {
-            setMode(isSignup ? "signin" : "signup");
-            setError(null);
-          }}
-          className="text-[#7a5212] underline-offset-4 hover:underline"
-        >
-          {isSignup ? "כבר רשומים? לכניסה" : "פעם ראשונה כאן? להרשמה עם מייל"}
-        </button>
-        {!isSignup && (
-          <button
-            type="button"
-            onClick={() => void handleForgot()}
-            className="text-[#676d7b] underline-offset-4 hover:underline"
-          >
-            שכחתי סיסמה
-          </button>
-        )}
-      </div>
 
       <p className="mx-auto mt-6 max-w-[290px] text-[12.5px] font-medium leading-5 text-[#676d7b]">
         כל משפחה מקבלת מרחב פרטי משלה. רק מי שתזמינו יוכל לראות את המידע שלכם.

@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { onDroppedFiles } from "@/components/simple/FileDrop";
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, addStatementLines, useMoney } from "@/components/simple/data";
 import { formatMoney } from "@/components/simple/format";
 import { toJpegBase64 } from "@/components/simple/ScanReceipt";
@@ -80,8 +81,16 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
   const [savedCount, setSavedCount] = useState(0);
 
   async function onFiles(event: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.target.files ?? []).slice(0, MAX_FILES);
+    const files = Array.from(event.target.files ?? []);
     event.target.value = "";
+    await importFiles(files);
+  }
+
+  const importRef = useRef<(files: File[]) => Promise<void>>(async () => {});
+  useEffect(() => onDroppedFiles("statement", (files) => void importRef.current(files)), []);
+
+  async function importFiles(all: File[]) {
+    const files = all.slice(0, MAX_FILES);
     if (files.length === 0) return;
     setPhase("reading");
     setError("");
@@ -156,6 +165,10 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
       setPhase("error");
     }
   }
+
+  useEffect(() => {
+    importRef.current = importFiles;
+  });
 
   const status = useMemo(
     () =>

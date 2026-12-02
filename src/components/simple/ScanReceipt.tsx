@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { onDroppedFiles } from "@/components/simple/FileDrop";
 import {
   EXPENSE_CATEGORIES,
   addExpenseNow,
@@ -62,10 +63,13 @@ export default function ScanReceipt({
   label = "📷 סריקת קבלה",
   className = "s-big-action",
   dataTour,
+  acceptDrops = false,
 }: {
   label?: string;
   className?: string;
   dataTour?: string;
+  /** Receive files dragged onto the screen (computer). */
+  acceptDrops?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const galleryRef = useRef<HTMLInputElement | null>(null);
@@ -92,17 +96,36 @@ export default function ScanReceipt({
   async function onFile(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
+    await addFiles(files, false);
+  }
+
+  // Photos, PDFs, or files dragged in on a computer, all join the current receipt.
+  async function addFiles(files: File[], fresh: boolean) {
     if (files.length === 0) return;
 
     try {
       const added = await Promise.all(files.map((file) => toJpegBase64(file)));
-      setPages((current) => [...current, ...added].slice(0, MAX_PAGES));
+      setPages((current) => [...(fresh ? [] : current), ...added].slice(0, MAX_PAGES));
       setPhase("collect");
     } catch {
       setError("לא הצלחנו לפתוח את התמונה. נסו שוב.");
       setPhase("error");
     }
   }
+
+  const addFilesRef = useRef(addFiles);
+  const phaseRef = useRef(phase);
+  useEffect(() => {
+    addFilesRef.current = addFiles;
+    phaseRef.current = phase;
+  });
+  useEffect(() => {
+    if (!acceptDrops) return;
+    return onDroppedFiles("receipt", (files) => {
+      setError("");
+      void addFilesRef.current(files, phaseRef.current !== "collect");
+    });
+  }, [acceptDrops]);
 
   async function read() {
     if (pages.length === 0) return;
