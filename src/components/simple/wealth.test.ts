@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import { debtLeft, dueRepayments, isStale, isWealthItem, summarize, type Debt, type Loan, type WealthItem } from "./wealth";
+
+const loan = (over: Partial<Loan> = {}): Loan => ({
+  id: "l1", kind: "loan", title: "משכנתא", amount: 400000, monthlyPayment: 3200, paymentDay: 10, autoExpense: true, updatedAt: "2026-11-01", ...over,
+});
+const debt = (over: Partial<Debt> = {}): Debt => ({
+  id: "d1", kind: "debt", direction: "owed-to-us", person: "דוד", amount: 1000, since: "2026-10-01", payments: [], updatedAt: "2026-10-01", ...over,
+});
+
+describe("the full picture", () => {
+  it("adds up what we have and what we owe", () => {
+    const items: WealthItem[] = [
+      { id: "a", kind: "asset", title: "עו״ש", assetType: "bank", amount: 12000, updatedAt: "2026-12-01" },
+      loan(),
+      debt({ payments: [{ date: "2026-11-01", amount: 300 }] }),
+      debt({ id: "d2", direction: "we-owe", amount: 500 }),
+    ];
+    expect(summarize(items, "2026-12-02")).toEqual({
+      assets: 12000, loans: 400000, owedToUs: 700, weOwe: 500, net: 12000 + 700 - 400000 - 500, monthlyRepayments: 3200,
+    });
+  });
+
+  it("a fully repaid debt is closed", () => {
+    expect(debtLeft(debt({ payments: [{ date: "2026-11-01", amount: 600 }, { date: "2026-11-20", amount: 400 }] }))).toBe(0);
+  });
+
+  it("records a repayment once a month, after its day, with a stable id", () => {
+    expect(dueRepayments([loan()], new Set(), "2026-12-09")).toHaveLength(0);
+    const due = dueRepayments([loan()], new Set(), "2026-12-10");
+    expect(due).toHaveLength(1);
+    expect(due[0]).toMatchObject({ id: "loan-l1-2026-12", amount: 3200, category: "הלוואות", date: "2026-12-10", type: "expense" });
+    expect(dueRepayments([loan()], new Set(["loan-l1-2026-12"]), "2026-12-20")).toHaveLength(0);
+  });
+
+  it("stops after the last month and when turned off", () => {
+    expect(dueRepayments([loan({ endMonth: "2026-11" })], new Set(), "2026-12-15")).toHaveLength(0);
+    expect(dueRepayments([loan({ autoExpense: false })], new Set(), "2026-12-15")).toHaveLength(0);
+  });
+
+  it("validates stored items and spots old numbers", () => {
+    expect(isWealthItem(loan())).toBe(true);
+    expect(isWealthItem({ ...debt(), payments: undefined })).toBe(false);
+    expect(isStale("2026-10-01T10:00:00Z", "2026-12-02")).toBe(true);
+    expect(isStale("2026-11-20T10:00:00Z", "2026-12-02")).toBe(false);
+  });
+});

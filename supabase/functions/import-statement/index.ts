@@ -9,7 +9,7 @@ const CORS = {
 };
 
 const CATEGORIES = [
-  "סופר", "חשבונות", "דירה", "רכב", "בריאות", "ילדים", "ביגוד", "מתנות", "אחר",
+  "סופר", "חשבונות", "דירה", "הלוואות", "רכב", "בריאות", "ילדים", "ביגוד", "מתנות", "אחר",
   "משכורת", "קצבה", "החזר", "מתנה",
 ];
 
@@ -62,7 +62,7 @@ the merchant or payee in Hebrew, the amount in shekels as a positive number, and
 direction: "out" for money paid (debit/חובה/charge), "in" for money received
 (credit/זכות, salary, refunds, transfers in). Pick the best category: expenses use
 סופר, חשבונות (electricity, water, arnona, phone, internet, insurance), דירה (rent,
-mortgage, building fees), רכב (fuel, parking, car), בריאות, ילדים (school, kindergarten),
+building fees), הלוואות (mortgage and loan repayments), רכב (fuel, parking, car), בריאות, ילדים (school, kindergarten),
 ביגוד, מתנות, אחר; income uses משכורת, קצבה (national insurance), החזר, מתנה, אחר.
 On a BANK statement, a line that is the monthly total charge of a credit card (e.g.
 "ישראכרט", "כאל", "מקס", "לאומי קארד" with one large amount) must have isCardTotal = true,

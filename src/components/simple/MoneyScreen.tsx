@@ -6,6 +6,7 @@ import { useMoney, useReceipts, type ScannedReceipt } from "@/components/simple/
 import { formatFriendlyDate, formatMoney, formatMonth } from "@/components/simple/format";
 import { MoneyForm } from "@/components/simple/QuickAdd";
 import FileDrop from "@/components/simple/FileDrop";
+import WealthCard from "@/components/simple/WealthCard";
 import ImportStatement from "@/components/simple/ImportStatement";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import { Empty, Sheet } from "@/components/simple/ui";
@@ -114,6 +115,7 @@ export default function MoneyScreen() {
       </div>
       <p className="s-drop-hint">אפשר גם לגרור לכאן קבלות, תדפיסים וקובצי Excel מהמחשב.</p>
       <FileDrop />
+      <WealthCard />
 
       {byCategory.length > 0 && (
         <section className="s-card">

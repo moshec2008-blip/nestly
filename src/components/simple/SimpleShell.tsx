@@ -8,6 +8,7 @@ import { FeedbackInbox, FeedbackSheet, useIsAppAdmin } from "@/components/simple
 import NotificationsSheet from "@/components/simple/NotificationsSheet";
 import QuickAdd, { type QuickAddKind } from "@/components/simple/QuickAdd";
 import Tour, { resetTours, type TourId } from "@/components/simple/Tour";
+import { LoanAutopay } from "@/components/simple/WealthCard";
 import { signOutEverywhere } from "@/lib/supabase/client";
 
 const TABS: Array<{ href: string; label: string; icon: ReactNode }> = [
@@ -209,7 +210,7 @@ export default function SimpleShell({
               key={tab.href}
               href={tab.href}
               className="s-tab"
-              aria-current={pathname === tab.href ? "page" : undefined}
+              aria-current={pathname === tab.href || (tab.href === "/finance" && pathname === "/wealth") ? "page" : undefined}
             >
               <TabIcon>{tab.icon}</TabIcon>
               <span>{tab.label}</span>
@@ -234,7 +235,7 @@ export default function SimpleShell({
               key={tab.href}
               href={tab.href}
               className="s-tab"
-              aria-current={pathname === tab.href ? "page" : undefined}
+              aria-current={pathname === tab.href || (tab.href === "/finance" && pathname === "/wealth") ? "page" : undefined}
             >
               <TabIcon>{tab.icon}</TabIcon>
               <span>{tab.label}</span>
@@ -244,6 +245,7 @@ export default function SimpleShell({
       </nav>
 
       {tour && <Tour id={tour} />}
+      <LoanAutopay />
       <NotificationsSheet open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
       <FeedbackSheet open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       {isAdmin && <FeedbackInbox open={inboxOpen} onClose={() => setInboxOpen(false)} />}

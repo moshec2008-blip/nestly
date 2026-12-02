@@ -2316,3 +2316,189 @@
   place-items: center;
   text-decoration: none;
 }
+
+/* ── The full picture (balances, loans, private debts) ───── */
+.w-entry .h-line-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.w-entry-sub {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--s-ink-soft);
+}
+
+.w-hero {
+  padding: 20px 22px;
+  border-radius: 28px;
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(224, 184, 103, 0.22), transparent 55%),
+    linear-gradient(160deg, #1d2028 0%, #121419 100%);
+  color: #f6f3ec;
+}
+
+.w-hero-label {
+  margin: 0;
+  font-size: 15px;
+  color: rgba(246, 243, 236, 0.75);
+}
+
+.w-hero-amount {
+  margin: 4px 0 0;
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.w-hero-amount[data-negative="true"] {
+  color: #ffb3a6;
+}
+
+.w-hero-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+  margin: 18px 0 0;
+}
+
+.w-hero-grid dt {
+  font-size: 14px;
+  color: rgba(246, 243, 236, 0.75);
+}
+
+.w-hero-grid dd {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.w-hero-note {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid rgba(246, 243, 236, 0.14);
+  font-size: 15px;
+  color: rgba(246, 243, 236, 0.85);
+}
+
+.w-nudge {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--s-warn-soft);
+  font-size: 15px;
+}
+
+.w-icon {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  width: 40px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--s-fill);
+  font-size: 19px;
+}
+
+.w-value {
+  flex-shrink: 0;
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.w-value-in {
+  color: var(--s-in);
+}
+
+.w-value-out {
+  color: var(--s-out);
+}
+
+.s-row-sub[data-stale="true"] {
+  color: #8a5c10;
+}
+
+.w-progress {
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--s-fill);
+  overflow: hidden;
+}
+
+.w-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--s-in);
+}
+
+.w-debt {
+  padding-bottom: 10px;
+}
+
+.w-repaid {
+  min-height: 40px;
+  margin-inline-start: 70px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--s-fill);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--s-ink);
+}
+
+.w-closed-toggle {
+  width: 100%;
+  text-align: right;
+}
+
+.w-field {
+  display: block;
+}
+
+.w-amount {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 58px;
+  padding: 0 16px;
+  border: 1px solid var(--s-line);
+  border-radius: 16px;
+  background: var(--s-surface);
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.w-amount input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--s-ink);
+  outline: none;
+}
+
+.w-amount:focus-within {
+  border-color: var(--s-accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  .w-hero {
+    background:
+      radial-gradient(120% 90% at 100% 0%, rgba(224, 184, 103, 0.2), transparent 55%),
+      linear-gradient(160deg, #23262f 0%, #191b21 100%);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .s-row-sub[data-stale="true"] {
+    color: #e0b867;
+  }
+}

@@ -17,10 +17,12 @@ type Member = {
 };
 
 // The areas the app has today. Other stored permissions are kept as they are.
-const MODULES: Array<{ id: string; label: string }> = [
-  { id: "shopping", label: "קניות" },
-  { id: "tasks", label: "משימות ותורים" },
-  { id: "finance", label: "כספים" },
+const MODULES: Array<{ id: string; label: string; fallback: Access }> = [
+  { id: "shopping", label: "קניות", fallback: "edit" },
+  { id: "tasks", label: "משימות ותורים", fallback: "edit" },
+  { id: "finance", label: "כספים", fallback: "edit" },
+  // Balances, loans and private debts stay private until the owner opens them.
+  { id: "wealth", label: "התמונה המלאה", fallback: "none" },
 ];
 
 const ACCESS_OPTIONS: Array<{ id: Access; label: string }> = [
@@ -255,7 +257,7 @@ export default function FamilyMembersManager() {
                   {open && canEditThis && (
                     <div className="mt-3 space-y-2 border-t border-black/5 pt-3">
                       {MODULES.map((module) => {
-                        const current = member.permissions[module.id] ?? "edit";
+                        const current = member.permissions[module.id] ?? module.fallback;
 
                         return (
                           <div key={module.id} className="flex items-center justify-between gap-3">

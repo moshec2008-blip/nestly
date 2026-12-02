@@ -17,7 +17,7 @@ import { guessDepartment, normalizeDepartment } from "@/components/simple/depart
  * (unmount) right after saving, so relying on component state would drop the
  * change. Writing here notifies every screen, which then reloads.
  */
-function mutate<T>(key: string, validator: StorageValidator<T>, change: (current: T[]) => T[]) {
+export function mutate<T>(key: string, validator: StorageValidator<T>, change: (current: T[]) => T[]) {
   writeStorage(key, change(readStorageArray<T>(key, [], validator)));
 }
 
@@ -414,6 +414,7 @@ export const EXPENSE_CATEGORIES = [
   "סופר",
   "חשבונות",
   "דירה",
+  "הלוואות",
   "רכב",
   "בריאות",
   "ילדים",

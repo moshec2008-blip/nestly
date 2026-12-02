@@ -1,0 +1,267 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useFamily } from "@/components/auth/AuthSessionProvider";
+import { mutate } from "@/components/simple/data";
+import { todayIso } from "@/components/simple/format";
+import { isFinanceTransaction, type FinanceTransaction } from "@/data/finance";
+import { isFamilyTask, type FamilyTask } from "@/data/tasks";
+import { usePersistentArrayState } from "@/hooks/usePersistentArrayState";
+import { getSupabase } from "@/lib/supabase/client";
+import { storageKeys } from "@/lib/storageKeys";
+import { createUuid } from "@/utils/ids";
+import { readStorageArray } from "@/utils/storage";
+
+/** What the family has: a number updated by hand from time to time. */
+export type Asset = {
+  id: string;
+  kind: "asset";
+  title: string;
+  assetType: "bank" | "savings" | "investment" | "property" | "other";
+  amount: number;
+  updatedAt: string;
+};
+
+/** A loan or mortgage: what is left, and the monthly repayment. */
+export type Loan = {
+  id: string;
+  kind: "loan";
+  title: string;
+  /** What is still owed, as last updated. */
+  amount: number;
+  originalAmount?: number;
+  monthlyPayment?: number;
+  /** Day of the month the repayment is charged (1–28). */
+  paymentDay?: number;
+  /** YYYY-MM of the last repayment. */
+  endMonth?: string;
+  /** Record the repayment as an expense every month. */
+  autoExpense?: boolean;
+  updatedAt: string;
+};
+
+export type DebtPayment = { date: string; amount: number };
+
+/** Money between the family and a private person. */
+export type Debt = {
+  id: string;
+  kind: "debt";
+  direction: "owed-to-us" | "we-owe";
+  person: string;
+  amount: number;
+  since: string;
+  note?: string;
+  payments: DebtPayment[];
+  updatedAt: string;
+};
+
+export type WealthItem = Asset | Loan | Debt;
+
+export const ASSET_TYPES: Array<{ id: Asset["assetType"]; label: string; icon: string }> = [
+  { id: "bank", label: "עו״ש", icon: "🏦" },
+  { id: "savings", label: "חיסכון", icon: "🐷" },
+  { id: "investment", label: "השקעות", icon: "📈" },
+  { id: "property", label: "דירה או נכס", icon: "🏡" },
+  { id: "other", label: "אחר", icon: "💼" },
+];
+
+const positive = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0;
+const text = (value: unknown) => typeof value === "string";
+
+export function isWealthItem(value: unknown): value is WealthItem {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Partial<WealthItem> & Record<string, unknown>;
+  if (!text(item.id) || !positive(item.amount) || !text(item.updatedAt)) return false;
+  if (item.kind === "asset") return text(item.title) && ["bank", "savings", "investment", "property", "other"].includes(item.assetType as string);
+  if (item.kind === "loan") return text(item.title);
+  if (item.kind === "debt") {
+    return (
+      (item.direction === "owed-to-us" || item.direction === "we-owe") &&
+      text(item.person) &&
+      text(item.since) &&
+      Array.isArray(item.payments)
+    );
+  }
+  return false;
+}
+
+/** What is still open on a private debt. */
+export function debtLeft(debt: Debt): number {
+  const paid = debt.payments.reduce((sum, payment) => sum + payment.amount, 0);
+  return Math.max(0, Math.round((debt.amount - paid) * 100) / 100);
+}
+
+export type WealthSummary = {
+  assets: number;
+  loans: number;
+  owedToUs: number;
+  weOwe: number;
+  net: number;
+  monthlyRepayments: number;
+};
+
+export function summarize(items: WealthItem[], today = todayIso()): WealthSummary {
+  let assets = 0;
+  let loans = 0;
+  let owedToUs = 0;
+  let weOwe = 0;
+  let monthlyRepayments = 0;
+  for (const item of items) {
+    if (item.kind === "asset") assets += item.amount;
+    if (item.kind === "loan") {
+      loans += item.amount;
+      if (item.monthlyPayment && (!item.endMonth || item.endMonth >= today.slice(0, 7))) {
+        monthlyRepayments += item.monthlyPayment;
+      }
+    }
+    if (item.kind === "debt") {
+      const left = debtLeft(item);
+      if (item.direction === "owed-to-us") owedToUs += left;
+      else weOwe += left;
+    }
+  }
+  return { assets, loans, owedToUs, weOwe, net: assets + owedToUs - loans - weOwe, monthlyRepayments };
+}
+
+/** Months since a number was last updated (for the gentle "time to update" nudge). */
+export function isStale(updatedAt: string, today = todayIso()): boolean {
+  return Date.parse(today) - Date.parse(updatedAt.slice(0, 10)) > 31 * 86_400_000;
+}
+
+/**
+ * The repayments that should already be recorded as expenses: from the month
+ * the loan was added (or turned on), until its last month. One id per loan and
+ * month, so two phones never record the same repayment twice.
+ */
+export function dueRepayments(
+  loans: Loan[],
+  existingIds: Set<string>,
+  today = todayIso()
+): FinanceTransaction[] {
+  const month = today.slice(0, 7);
+  const day = Number(today.slice(8, 10));
+  const due: FinanceTransaction[] = [];
+  for (const loan of loans) {
+    if (!loan.autoExpense || !loan.monthlyPayment || loan.monthlyPayment <= 0) continue;
+    if (loan.endMonth && month > loan.endMonth) continue;
+    const paymentDay = Math.min(28, Math.max(1, loan.paymentDay ?? 1));
+    if (day < paymentDay) continue;
+    const id = `loan-${loan.id}-${month}`;
+    if (existingIds.has(id)) continue;
+    due.push({
+      id,
+      title: `החזר ${loan.title}`,
+      category: "הלוואות",
+      amount: loan.monthlyPayment,
+      type: "expense",
+      date: `${month}-${String(paymentDay).padStart(2, "0")}`,
+      status: "done",
+      source: "manual",
+    });
+  }
+  return due;
+}
+
+const NO_WEALTH: WealthItem[] = [];
+
+export function useWealth() {
+  const [items] = usePersistentArrayState<WealthItem>(storageKeys.wealth, NO_WEALTH, isWealthItem);
+
+  const save = useCallback((item: WealthItem) => {
+    mutate<WealthItem>(storageKeys.wealth, isWealthItem, (current) => {
+      const stamped = { ...item, updatedAt: new Date().toISOString() } as WealthItem;
+      return current.some((existing) => existing.id === item.id)
+        ? current.map((existing) => (existing.id === item.id ? stamped : existing))
+        : [stamped, ...current];
+    });
+  }, []);
+
+  const remove = useCallback((id: string) => {
+    mutate<WealthItem>(storageKeys.wealth, isWealthItem, (current) => current.filter((item) => item.id !== id));
+  }, []);
+
+  const addPayment = useCallback((id: string, payment: DebtPayment) => {
+    mutate<WealthItem>(storageKeys.wealth, isWealthItem, (current) =>
+      current.map((item) =>
+        item.id === id && item.kind === "debt"
+          ? { ...item, payments: [...item.payments, payment], updatedAt: new Date().toISOString() }
+          : item
+      )
+    );
+  }, []);
+
+  return { items, save, remove, addPayment };
+}
+
+/** Record this month's loan repayments as expenses (runs quietly when the area is open). */
+export function recordDueRepayments(items: WealthItem[]) {
+  const loans = items.filter((item): item is Loan => item.kind === "loan");
+  if (!loans.some((loan) => loan.autoExpense)) return 0;
+  const existing = readStorageArray<FinanceTransaction>(storageKeys.finance, [], isFinanceTransaction);
+  const due = dueRepayments(loans, new Set(existing.map((item) => item.id)));
+  if (due.length) {
+    mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => [...due, ...current]);
+  }
+  return due.length;
+}
+
+/** A reminder about a private debt, as a task (so it reaches the phone too). */
+export function addDebtReminder(debt: Debt, dueDate: string, me: string) {
+  const title =
+    debt.direction === "owed-to-us" ? `להזכיר ל${debt.person} על הכסף שהוא חייב` : `להחזיר ל${debt.person}`;
+  mutate<FamilyTask>(storageKeys.tasks, isFamilyTask, (current) => [
+    {
+      id: createUuid(),
+      title,
+      description: "",
+      owner: me,
+      category: "בית",
+      priority: "medium",
+      status: "open",
+      dueDate,
+      kind: "task",
+      createdBy: me,
+    } as FamilyTask,
+    ...current,
+  ]);
+}
+
+export type Access = "edit" | "view" | "none";
+
+/** What this person may do in an area. The owner may do everything. */
+export function useModuleAccess(moduleId: string, defaultAccess: Access): Access | null {
+  const { membership, session } = useFamily();
+  const [access, setAccess] = useState<Access | null>(null);
+  const familyId = membership?.familyId;
+  const isOwner = membership?.role === "owner";
+  const userId = session?.user.id;
+
+  useEffect(() => {
+    if (!familyId) return;
+    if (isOwner || process.env.NEXT_PUBLIC_NESTLY_PREVIEW === "1") {
+      const timer = window.setTimeout(() => setAccess("edit"), 0);
+      return () => window.clearTimeout(timer);
+    }
+    let active = true;
+    void getSupabase()
+      .from("family_members")
+      .select("permissions")
+      .eq("family_id", familyId)
+      .eq("user_id", userId ?? "")
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!active) return;
+        const value = (data?.permissions as Record<string, Access> | undefined)?.[moduleId];
+        setAccess(value === "edit" || value === "view" || value === "none" ? value : defaultAccess);
+      });
+    return () => {
+      active = false;
+    };
+  }, [defaultAccess, familyId, isOwner, moduleId, userId]);
+
+  return access;
+}
+
+export function newId() {
+  return createUuid();
+}
