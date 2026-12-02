@@ -153,6 +153,7 @@ export default function FamilyMembersManager() {
           >
             <input
               id="family-name"
+              aria-label="שם המשפחה"
               className="s-input"
               value={familyName}
               onChange={(event) => {

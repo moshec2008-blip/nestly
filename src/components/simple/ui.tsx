@@ -51,14 +51,14 @@ export function Sheet({
     >
       <section className="s-sheet" role="dialog" aria-modal="true" aria-label={title}>
         <div className="s-sheet-grip" aria-hidden="true" />
-        <header className="s-sheet-header">
+        <div className="s-sheet-header">
           <h2>{title}</h2>
           <button type="button" className="s-icon-button" onClick={onClose} aria-label="סגירה">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
             </svg>
           </button>
-        </header>
+        </div>
         <div className="s-sheet-body">{children}</div>
       </section>
     </div>

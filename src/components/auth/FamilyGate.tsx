@@ -92,7 +92,7 @@ function GoogleButton() {
         <GoogleGlyph />
         {busy ? "פותחים את גוגל…" : "כניסה עם Google"}
       </button>
-      <div className="mt-5 flex items-center gap-3 text-[13px] font-semibold text-[#8b909c]">
+      <div className="mt-5 flex items-center gap-3 text-[13px] font-semibold text-[#676d7b]">
         <span className="h-px flex-1 bg-black/10" />
         או עם מייל וסיסמה
         <span className="h-px flex-1 bg-black/10" />
@@ -114,7 +114,7 @@ function Onboarding() {
 
   return (
     <Frame>
-      <p className="text-[13px] font-bold tracking-wide text-[#b8862f]">ברוכים הבאים</p>
+      <p className="text-[13px] font-bold tracking-wide text-[#8a5c10]">ברוכים הבאים</p>
       <h1 className="mt-2 text-[28px] font-extrabold leading-tight tracking-tight text-[#14161c]">
         איך לקרוא למשפחה שלכם?
       </h1>
@@ -280,7 +280,7 @@ function SignIn() {
             ? "פתח אותו ולחץ על הכפתור שבו (הוא באנגלית — פשוט לוחצים עליו). אחר כך חזור לכאן והיכנס עם הסיסמה שבחרת."
             : "פתח אותו ולחץ על הכפתור שבו, ותוכל לבחור סיסמה חדשה."}
         </p>
-        <p className="mx-auto mt-3 max-w-[300px] text-[13px] font-medium leading-6 text-[#8b909c]">
+        <p className="mx-auto mt-3 max-w-[300px] text-[13px] font-medium leading-6 text-[#676d7b]">
           לא מוצא את המייל? כדאי לבדוק גם בתיקיית הספאם.
         </p>
         <button
@@ -301,7 +301,7 @@ function SignIn() {
 
   return (
     <Frame>
-      <p className="text-[13px] font-bold tracking-wide text-[#b8862f]">
+      <p className="text-[13px] font-bold tracking-wide text-[#8a5c10]">
         Nestly
       </p>
       <h1 className="mt-2 text-[30px] font-extrabold leading-tight tracking-tight text-[#14161c]">
@@ -384,14 +384,14 @@ function SignIn() {
           <button
             type="button"
             onClick={() => void handleForgot()}
-            className="text-[#8b909c] underline-offset-4 hover:underline"
+            className="text-[#676d7b] underline-offset-4 hover:underline"
           >
             שכחתי סיסמה
           </button>
         )}
       </div>
 
-      <p className="mx-auto mt-6 max-w-[290px] text-[12.5px] font-medium leading-5 text-[#8b909c]">
+      <p className="mx-auto mt-6 max-w-[290px] text-[12.5px] font-medium leading-5 text-[#676d7b]">
         כל משפחה מקבלת מרחב פרטי משלה. רק מי שתזמינו יוכל לראות את המידע שלכם.
       </p>
     </Frame>
