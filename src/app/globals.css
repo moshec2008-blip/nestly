@@ -2746,3 +2746,8 @@ html.nestly-dark .app-premium .nestly-surface {
 .nestly-google-white:active {
   transform: scale(0.98);
 }
+
+/* Brand mark sits directly on the page, softly lifted. */
+.nestly-mark {
+  filter: drop-shadow(0 10px 18px rgba(20, 22, 28, 0.14));
+}
