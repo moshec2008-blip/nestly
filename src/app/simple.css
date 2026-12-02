@@ -2730,3 +2730,176 @@
   font-weight: 700;
   text-align: right;
 }
+
+/* ── Monthly summary ─────────────────────────────────────── */
+.s-summary-total {
+  margin: 0;
+  padding: 0 18px 6px;
+  font-size: 16px;
+  color: var(--s-ink-soft);
+}
+
+.s-summary-total strong {
+  color: var(--s-ink);
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.s-summary-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px 10px;
+}
+
+.s-summary-row {
+  display: block;
+  width: 100%;
+  padding: 10px 10px 12px;
+  border-radius: 14px;
+  color: var(--s-ink);
+  text-align: right;
+}
+
+.s-summary-row:active {
+  background: var(--s-fill);
+}
+
+.s-summary-amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.s-summary-share {
+  min-width: 34px;
+  color: var(--s-ink-soft);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.s-summary-go {
+  color: var(--s-ink-soft);
+  font-size: 18px;
+}
+
+.s-summary-row .s-bar-track {
+  display: block;
+}
+
+.s-summary-row .s-bar-fill {
+  display: block;
+}
+
+.s-business-list .s-row {
+  min-height: 52px;
+}
+
+/* ── Slide a row to delete ───────────────────────────────── */
+.s-swipe {
+  position: relative;
+  overflow: hidden;
+}
+
+.s-swipe-content {
+  position: relative;
+  background: var(--s-surface);
+  touch-action: pan-y;
+  transition: transform 180ms ease;
+}
+
+.s-swipe-content[data-selected="true"] {
+  background: color-mix(in srgb, var(--s-in) 9%, var(--s-surface));
+}
+
+.s-swipe-content[data-dragging="true"] {
+  transition: none;
+}
+
+.s-swipe .s-swipe-delete {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 84px;
+  display: grid;
+  place-items: center;
+  background: var(--s-out);
+  color: #fff;
+}
+
+.s-swipe-delete[data-side="left"] {
+  left: 0;
+}
+
+.s-swipe-delete[data-side="right"] {
+  right: 0;
+}
+
+/* ── Our regulars: not bought in a while ─────────────────── */
+.s-stale {
+  border-top: 1px solid var(--s-line);
+}
+
+.s-stale > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 18px;
+  color: var(--s-ink-soft);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.s-stale > summary::-webkit-details-marker {
+  display: none;
+}
+
+.s-stale > summary::after {
+  content: "⌄";
+  font-size: 18px;
+}
+
+.s-stale[open] > summary::after {
+  content: "⌃";
+}
+
+.s-stale-hint {
+  margin: 0;
+  padding: 0 18px 8px;
+  color: var(--s-ink-soft);
+  font-size: 14px;
+}
+
+/* ── Undo after removing ─────────────────────────────────── */
+.s-undo {
+  position: fixed;
+  inset-inline: 16px;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  z-index: 40;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 6px;
+  padding-inline: 18px 8px;
+  border-radius: 16px;
+  background: #1d2028;
+  color: #f6f3ec;
+  box-shadow: 0 12px 30px rgba(18, 20, 25, 0.25);
+  font-size: 15px;
+}
+
+.s-undo button {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  color: #f0d29a;
+  font-weight: 800;
+}

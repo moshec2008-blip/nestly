@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   formatQuantity,
   priceTrend,
@@ -19,6 +19,7 @@ import {
   normalizeDepartment,
 } from "@/components/simple/departments";
 import ScanReceipt from "@/components/simple/ScanReceipt";
+import SwipeRow from "@/components/simple/SwipeRow";
 import { CheckCircle, Chips, Empty, Sheet } from "@/components/simple/ui";
 
 const STARTERS = ["חלב", "לחם", "ביצים", "עגבניות", "מלפפונים", "גבינה", "פירות", "נייר טואלט"];
@@ -416,22 +417,124 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
   );
 }
 
+const NOT_LATELY_DAYS = 60;
+
+/** Bought before, but not in the last two months. */
+export function isNotBoughtLately(regular: ShoppingRegular, now = Date.now()): boolean {
+  if (regular.timesBought < 1 || !regular.lastBoughtAt) return false;
+  const last = Date.parse(regular.lastBoughtAt);
+  return Number.isFinite(last) && now - last > NOT_LATELY_DAYS * 86_400_000;
+}
+
 function RegularsView() {
   const { items, add, setQuantity, setUnit } = useShopping();
-  const { regulars, addRegular, removeRegular } = useRegulars();
+  const { regulars, addRegular, removeRegular, restoreRegular } = useRegulars();
   const [editing, setEditing] = useState(false);
+  const [openRow, setOpenRow] = useState<{ id: string; side: -1 | 1 } | null>(null);
+  const [removed, setRemoved] = useState<ShoppingRegular | null>(null);
+  const undoTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(undoTimer.current), []);
+
+  function removeWithUndo(regular: ShoppingRegular) {
+    removeRegular(regular.id);
+    setOpenRow(null);
+    setRemoved(regular);
+    window.clearTimeout(undoTimer.current);
+    undoTimer.current = window.setTimeout(() => setRemoved(null), 6000);
+  }
   const [query, setQuery] = useState("");
   const [picking, setPicking] = useState<ShoppingRegular | null>(null);
-
-  const visible = query.trim()
-    ? regulars.filter((regular) => regular.title.includes(query.trim()))
-    : regulars;
-  const grouped = groupByDepartment(visible, (regular) => normalizeDepartment(regular.department, regular.title));
 
   const onListByTitle = new Map(
     items.filter((item) => !item.purchased).map((item) => [item.title.trim(), item])
   );
+
+  const searching = query.trim().length > 0;
+  const visible = searching ? regulars.filter((regular) => regular.title.includes(query.trim())) : regulars;
+  // Seasonal things (a menorah, matza) step aside after a while, without being deleted.
+  const stale = searching
+    ? []
+    : visible.filter((regular) => isNotBoughtLately(regular) && !onListByTitle.has(regular.title));
+  const staleIds = new Set(stale.map((regular) => regular.id));
+  const current = visible.filter((regular) => !staleIds.has(regular.id));
+  const grouped = groupByDepartment(current, (regular) => normalizeDepartment(regular.department, regular.title));
   const selected = regulars.filter((regular) => onListByTitle.has(regular.title)).length;
+
+  function renderRow(regular: ShoppingRegular, department: string) {
+    const onList = onListByTitle.get(regular.title);
+    const side = openRow?.id === regular.id ? openRow.side : 0;
+    return (
+      <SwipeRow
+        key={regular.id}
+        open={side}
+        onOpenChange={(next) => setOpenRow(next === 0 ? null : { id: regular.id, side: next })}
+        onDelete={() => removeWithUndo(regular)}
+        deleteLabel={`מחיקת ${regular.title} מהקבועים`}
+        selected={Boolean(onList)}
+      >
+          <CheckCircle
+            checked={Boolean(onList)}
+            onToggle={() =>
+              onList
+                ? setQuantity(onList.id, 0)
+                : add(regular.title, regular.usualQuantity || 1, regular.usualUnit ?? "unit")
+            }
+            label={onList ? `הסרת ${regular.title} מהרשימה` : `הוספת ${regular.title} לרשימה`}
+          />
+          <button
+            type="button"
+            className="s-row-main"
+            onClick={() => setPicking(regular)}
+            aria-label={`שינוי מחלקה של ${regular.title}`}
+          >
+            <span className="s-row-title">{regular.title}</span>
+            {(() => {
+              const trend = priceTrend(regular);
+              const bought =
+                regular.timesBought > 0
+                  ? regular.timesBought === 1
+                    ? "נקנה פעם אחת"
+                    : `נקנה ${regular.timesBought} פעמים`
+                  : "";
+              if (!trend && !bought) return null;
+              return (
+                <span className="s-row-sub s-price-line">
+                  {trend && (
+                    <>
+                      {money.format(trend.price)}
+                      {regular.usualUnit === "kg" ? " לק״ג" : ""}
+                      <Trend change={trend.change} />
+                    </>
+                  )}
+                  {trend && bought ? <span aria-hidden="true">·</span> : null}
+                  {bought}
+                </span>
+              );
+            })()}
+          </button>
+          {editing ? (
+            <button
+              type="button"
+              className="s-text-button s-text-danger"
+              onClick={() => removeWithUndo(regular)}
+            >
+              הסרה
+            </button>
+          ) : onList ? (
+            <Stepper
+              value={quantityOf(onList)}
+              unit={unitOf(onList)}
+              onChange={(value) => setQuantity(onList.id, value)}
+              onUnitChange={
+                WEIGHABLE_DEPARTMENTS.has(department) ? (unit) => setUnit(onList.id, unit) : undefined
+              }
+              label={regular.title}
+            />
+          ) : null}
+      </SwipeRow>
+    );
+  }
 
   return (
     <>
@@ -478,82 +581,43 @@ function RegularsView() {
           <div key={department}>
           <p className="s-dept">{department}</p>
           <ul className="s-list">
-            {list.map((regular) => {
-              const onList = onListByTitle.get(regular.title);
-
-              return (
-                <li key={regular.id} className="s-row" data-selected={onList ? "true" : undefined}>
-                  <CheckCircle
-                    checked={Boolean(onList)}
-                    onToggle={() =>
-                      onList
-                        ? setQuantity(onList.id, 0)
-                        : add(regular.title, regular.usualQuantity || 1, regular.usualUnit ?? "unit")
-                    }
-                    label={onList ? `הסרת ${regular.title} מהרשימה` : `הוספת ${regular.title} לרשימה`}
-                  />
-                  <button
-                    type="button"
-                    className="s-row-main"
-                    onClick={() => setPicking(regular)}
-                    aria-label={`שינוי מחלקה של ${regular.title}`}
-                  >
-                    <span className="s-row-title">{regular.title}</span>
-                    {(() => {
-                      const trend = priceTrend(regular);
-                      const bought =
-                        regular.timesBought > 0
-                          ? regular.timesBought === 1
-                            ? "נקנה פעם אחת"
-                            : `נקנה ${regular.timesBought} פעמים`
-                          : "";
-                      if (!trend && !bought) return null;
-                      return (
-                        <span className="s-row-sub s-price-line">
-                          {trend && (
-                            <>
-                              {money.format(trend.price)}
-                              {regular.usualUnit === "kg" ? " לק״ג" : ""}
-                              <Trend change={trend.change} />
-                            </>
-                          )}
-                          {trend && bought ? <span aria-hidden="true">·</span> : null}
-                          {bought}
-                        </span>
-                      );
-                    })()}
-                  </button>
-                  {editing ? (
-                    <button
-                      type="button"
-                      className="s-text-button s-text-danger"
-                      onClick={() => removeRegular(regular.id)}
-                    >
-                      הסרה
-                    </button>
-                  ) : onList ? (
-                    <Stepper
-                      value={quantityOf(onList)}
-                      unit={unitOf(onList)}
-                      onChange={(value) => setQuantity(onList.id, value)}
-                      onUnitChange={
-                        WEIGHABLE_DEPARTMENTS.has(department) ? (unit) => setUnit(onList.id, unit) : undefined
-                      }
-                      label={regular.title}
-                    />
-                  ) : null}
-                </li>
-              );
-            })}
+            {list.map((regular) => renderRow(regular, department))}
           </ul>
           </div>
           ))}
+          {stale.length > 0 && (
+            <details className="s-stale">
+              <summary>לא נקנו מזמן · {stale.length}</summary>
+              <p className="s-stale-hint">
+                מוצרים שלא קניתם יותר מחודשיים, כמו מוצרים לחג. הם לא נמחקו, וחוזרים למעלה כשקונים אותם שוב.
+              </p>
+              <ul className="s-list">
+                {stale.map((regular) => renderRow(regular, normalizeDepartment(regular.department, regular.title)))}
+              </ul>
+            </details>
+          )}
           {visible.length === 0 && <p className="s-calm">לא נמצא מוצר בשם הזה.</p>}
           </>
         )}
       </section>
 
-      <p className="s-hint s-center">לחיצה על שם מוצר מאפשרת לשנות את המחלקה שלו.</p>
+      <p className="s-hint s-center">לחיצה על שם מוצר משנה את המחלקה שלו. החלקה של שורה הצידה מציעה למחוק.</p>
+
+      {removed && (
+        <div className="s-undo" role="status">
+          <span>״{removed.title}״ נמחק מהקבועים</span>
+          <button
+            type="button"
+            onClick={() => {
+              restoreRegular(removed);
+              setRemoved(null);
+              window.clearTimeout(undoTimer.current);
+            }}
+          >
+            ביטול
+          </button>
+        </div>
+      )}
 
       <DepartmentSheet regular={picking} onClose={() => setPicking(null)} />
 

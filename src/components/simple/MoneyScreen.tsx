@@ -2,22 +2,30 @@
 
 import { useMemo, useState } from "react";
 import type { FinanceTransaction } from "@/data/finance";
-import { useMoney, useReceipts, type ScannedReceipt } from "@/components/simple/data";
+import {
+  EXPENSE_CATEGORIES,
+  INCOME_CATEGORIES,
+  categoryLabel,
+  useMoney,
+  useReceipts,
+  type ScannedReceipt,
+} from "@/components/simple/data";
 import { formatFriendlyDate, formatMoney, formatMonth } from "@/components/simple/format";
 import { MoneyForm } from "@/components/simple/QuickAdd";
 import BudgetCard from "@/components/simple/BudgetCard";
 import FileDrop from "@/components/simple/FileDrop";
+import MonthSummary from "@/components/simple/MonthSummary";
 import WealthCard from "@/components/simple/WealthCard";
 import ImportStatement from "@/components/simple/ImportStatement";
 import ScanReceipt from "@/components/simple/ScanReceipt";
-import { Empty, Sheet } from "@/components/simple/ui";
+import { Chips, Empty, Sheet } from "@/components/simple/ui";
 
 function monthKey(year: number, month: number) {
   return `${year}-${String(month + 1).padStart(2, "0")}`;
 }
 
 export default function MoneyScreen() {
-  const { transactions, remove } = useMoney();
+  const { transactions, remove, setCategory } = useMoney();
   const now = new Date();
   const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() });
   const [adding, setAdding] = useState<"income" | "expense" | null>(null);
@@ -40,14 +48,6 @@ export default function MoneyScreen() {
   const income = monthItems.filter((i) => i.type === "income").reduce((sum, i) => sum + i.amount, 0);
   const expense = monthItems.filter((i) => i.type === "expense").reduce((sum, i) => sum + i.amount, 0);
   const left = income - expense;
-
-  const byCategory = useMemo(() => {
-    const totals = new Map<string, number>();
-    monthItems
-      .filter((i) => i.type === "expense")
-      .forEach((i) => totals.set(i.category, (totals.get(i.category) ?? 0) + i.amount));
-    return Array.from(totals.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  }, [monthItems]);
 
   const byDay = useMemo(() => {
     const groups = new Map<string, FinanceTransaction[]>();
@@ -120,26 +120,7 @@ export default function MoneyScreen() {
       <FileDrop />
       <WealthCard />
 
-      {byCategory.length > 0 && (
-        <section className="s-card">
-          <header className="s-card-header">
-            <h2>לאן הלך הכסף</h2>
-          </header>
-          <ul className="s-bars">
-            {byCategory.map(([category, total]) => (
-              <li key={category}>
-                <div className="s-bar-text">
-                  <span>{category}</span>
-                  <strong>{formatMoney(total)}</strong>
-                </div>
-                <div className="s-bar-track">
-                  <div className="s-bar-fill" style={{ width: `${Math.max(4, (total / expense) * 100)}%` }} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <MonthSummary items={monthItems} hidden={selected !== null} onOpenTransaction={setSelected} />
 
       <section className="s-card">
         <header className="s-card-header">
@@ -161,7 +142,7 @@ export default function MoneyScreen() {
                       </span>
                       <span className="s-row-main">
                         <span className="s-row-title">{item.title}</span>
-                        {item.title !== item.category && <span className="s-row-sub">{item.category}</span>}
+                        {item.title !== item.category && <span className="s-row-sub">{categoryLabel(item.category)}</span>}
                       </span>
                       <span className="s-money-amount" data-type={item.type}>
                         {item.type === "income" ? "+" : "−"}
@@ -278,8 +259,31 @@ export default function MoneyScreen() {
             <p className="s-detail">
               {selected.type === "income" ? "הכנסה" : "הוצאה"} של <strong>{formatMoney(selected.amount)}</strong>
               <br />
-              {selected.category} · {formatFriendlyDate(selected.date)}
+              {formatFriendlyDate(selected.date)}
+              {selected.source === "statement"
+                ? " · מתדפיס"
+                : selected.source === "receipt_scan"
+                  ? " · מקבלה"
+                  : ""}
             </p>
+            <p className="s-label" id="tx-category-label">קטגוריה</p>
+            <div aria-labelledby="tx-category-label">
+              <Chips
+                options={(selected.type === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((item) => ({
+                  id: item as string,
+                  label: categoryLabel(item),
+                }))}
+                value={selected.category}
+                onChange={(category) => {
+                  setCategory(selected.id, category);
+                  setSelected({ ...selected, category });
+                }}
+              />
+            </div>
+            <p className="s-hint">שינוי הקטגוריה נשמר מיד, אצל כל המשפחה.</p>
+            <button type="button" className="s-secondary-button" onClick={() => setSelected(null)}>
+              סיום
+            </button>
             <button
               type="button"
               className="s-danger"

@@ -191,7 +191,16 @@ export function useRegulars() {
     (a, b) => b.timesBought - a.timesBought || a.title.localeCompare(b.title, "he")
   );
 
-  return { regulars: sorted, addRegular, removeRegular };
+  /** Put back a product that was just removed (undo). */
+  const restoreRegular = useCallback(
+    (regular: ShoppingRegular) =>
+      mutate<ShoppingRegular>(storageKeys.shoppingRegulars, isShoppingRegular, (current) =>
+        current.some((item) => item.id === regular.id || item.title === regular.title) ? current : [...current, regular]
+      ),
+    []
+  );
+
+  return { regulars: sorted, addRegular, removeRegular, restoreRegular };
 }
 
 export function useShopping() {
@@ -341,7 +350,15 @@ export function useMoney() {
     []
   );
 
-  return { transactions, add, remove };
+  const setCategory = useCallback(
+    (id: string, category: string) =>
+      mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) =>
+        current.map((item) => (item.id === id ? { ...item, category } : item))
+      ),
+    []
+  );
+
+  return { transactions, add, remove, setCategory };
 }
 
 export type TaskInput = {
@@ -424,6 +441,11 @@ export const EXPENSE_CATEGORIES = [
 ] as const;
 
 export const INCOME_CATEGORIES = ["משכורת", "קצבה", "החזר", "מתנה", "אחר"] as const;
+
+/** How a category is shown. The stored value stays short and stable. */
+export function categoryLabel(category: string): string {
+  return category === "רכב" ? "רכב ותחבורה" : category;
+}
 
 export type ScannedReceipt = {
   id: string;

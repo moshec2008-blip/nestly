@@ -61,7 +61,9 @@ const schema = {
 
 const prompt = `You read Israeli receipts, invoices and household bills.
 Return the merchant, the date, the final total in shekels, the best matching category,
-and the purchased line items. Use short, everyday Hebrew product names a family would
+and the purchased line items. The category "רכב" covers all transport: fuel, parking,
+car insurance, test and repairs, and also public transport, Rav-Kav (רב־קו), trains and taxis.
+Use short, everyday Hebrew product names a family would
 write on a shopping list (no barcodes, no weights unless meaningful). Merge duplicate
 lines and sum their quantities. Put every item in its supermarket department
 (dairy and eggs, fruit and vegetables, frozen, dry goods, etc.). For items sold by

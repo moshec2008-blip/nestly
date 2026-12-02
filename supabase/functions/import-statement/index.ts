@@ -62,7 +62,8 @@ the merchant or payee in Hebrew, the amount in shekels as a positive number, and
 direction: "out" for money paid (debit/חובה/charge), "in" for money received
 (credit/זכות, salary, refunds, transfers in). Pick the best category: expenses use
 סופר, חשבונות (electricity, water, arnona, phone, internet, insurance), דירה (rent,
-building fees), הלוואות (mortgage and loan repayments), רכב (fuel, parking, car), בריאות, ילדים (school, kindergarten),
+building fees), הלוואות (mortgage and loan repayments), רכב (all transport: fuel, parking, car insurance, test,
+repairs, public transport, Rav-Kav/רב־קו, trains, taxis), בריאות, ילדים (school, kindergarten),
 ביגוד, מתנות, אחר; income uses משכורת, קצבה (national insurance), החזר, מתנה, אחר.
 On a BANK statement, a line that is the monthly total charge of a credit card (e.g.
 "ישראכרט", "כאל", "מקס", "לאומי קארד" with one large amount) must have isCardTotal = true,

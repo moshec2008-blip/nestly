@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { onDroppedFiles } from "@/components/simple/FileDrop";
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, addStatementLines, useMoney } from "@/components/simple/data";
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, addStatementLines, categoryLabel, useMoney } from "@/components/simple/data";
 import { formatMoney } from "@/components/simple/format";
 import { toJpegBase64 } from "@/components/simple/ScanReceipt";
 import {
@@ -316,7 +316,7 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
                   >
                     {categoriesFor(line).map((category) => (
                       <option key={category} value={category}>
-                        {category}
+                        {categoryLabel(category)}
                       </option>
                     ))}
                   </select>

@@ -7,6 +7,7 @@ import { onDroppedFiles } from "@/components/simple/FileDrop";
 import {
   EXPENSE_CATEGORIES,
   addExpenseNow,
+  categoryLabel,
   archiveReceipt,
   findSimilarReceipt,
   rememberPurchase,
@@ -447,7 +448,7 @@ export default function ScanReceipt({
                   aria-label="שם החנות"
                 />
                 <Chips
-                  options={EXPENSE_CATEGORIES.map((item) => ({ id: item, label: item }))}
+                  options={EXPENSE_CATEGORIES.map((item) => ({ id: item, label: categoryLabel(item) }))}
                   value={category}
                   onChange={setCategory}
                 />

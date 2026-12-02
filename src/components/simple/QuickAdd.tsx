@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
   EXPENSE_CATEGORIES,
+  categoryLabel,
   INCOME_CATEGORIES,
   useMoney,
   useMyName,
@@ -112,7 +113,7 @@ export function MoneyForm({
 
       <p className="s-label">על מה?</p>
       <Chips
-        options={categories.map((item) => ({ id: item, label: item }))}
+        options={categories.map((item) => ({ id: item, label: categoryLabel(item) }))}
         value={category}
         onChange={setCategory}
       />
