@@ -2038,7 +2038,7 @@ html.nestly-dark .app-premium textarea::placeholder {
   opacity: 1 !important;
 }
 
-html.nestly-dark .app-premium img[src*="nestly-logo"] {
+html.nestly-dark .app-premium img[src*="nestly-icon"] {
   border-radius: 14px;
   background: transparent !important;
   box-shadow: none !important;
@@ -2340,7 +2340,7 @@ html.nestly-dark .app-premium :is(.nestly-card, .nestly-card-strong, .nestly-her
   color: #cbd5e1 !important;
 }
 
-html.nestly-dark .app-premium img[src*="nestly-logo"] {
+html.nestly-dark .app-premium img[src*="nestly-icon"] {
   filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.24));
 }
 

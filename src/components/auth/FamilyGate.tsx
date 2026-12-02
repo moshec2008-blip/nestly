@@ -19,13 +19,13 @@ function Frame({ children }: { children: ReactNode }) {
     >
       <div className="nestly-gate-glow" aria-hidden="true" />
       <section className="relative w-full max-w-[380px] text-center">
-        <div className="mx-auto mb-6 grid h-20 w-20 place-items-center rounded-[26px] bg-white shadow-[0_18px_40px_rgba(20,22,28,0.12)] ring-1 ring-black/5">
+        <div className="mx-auto mb-6 h-24 w-24 overflow-hidden rounded-[28px] shadow-[0_18px_40px_rgba(20,22,28,0.16)] ring-1 ring-black/5">
           <Image
-            src="/nestly-logo.png"
+            src="/nestly-icon.png"
             alt="Nestly"
-            width={64}
-            height={64}
-            className="h-14 w-14 object-contain"
+            width={192}
+            height={192}
+            className="h-full w-full object-cover"
             priority
           />
         </div>

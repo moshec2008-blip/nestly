@@ -215,7 +215,7 @@ export default function Sidebar({
             <div className="flex min-w-0 items-center gap-2 text-right">
               <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-2xl">
                 <Image
-                  src="/nestly-logo.png"
+                  src="/nestly-icon.png"
                   alt=""
                   width={96}
                   height={96}
@@ -247,7 +247,7 @@ export default function Sidebar({
               aria-label={`${brand.productName} - ${languageKey === "en" ? "Home" : "בית"}`}
             >
               <Image
-                src="/nestly-logo.png"
+                src="/nestly-icon.png"
                 alt=""
                 width={96}
                 height={96}

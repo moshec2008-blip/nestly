@@ -1,13 +1,13 @@
-const CACHE_VERSION = "nestly-offline-v5";
+const CACHE_VERSION = "nestly-offline-v6";
 let manualOffline = false;
 const APP_SHELL = [
   "/",
   "/offline",
   "/manifest.webmanifest",
   "/favicon.ico",
-  "/icon-192.png",
-  "/icon-512.png",
-  "/apple-touch-icon.png",
+  "/icon-192.png?v=2",
+  "/icon-512.png?v=2",
+  "/apple-touch-icon.png?v=2",
 ];
 
 self.addEventListener("install", (event) => {
@@ -114,8 +114,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: "/icon-192.png",
-      badge: "/icon-192.png",
+      icon: "/icon-192.png?v=2",
+      badge: "/icon-192.png?v=2",
       tag: payload.tag,
       dir: "rtl",
       lang: "he",

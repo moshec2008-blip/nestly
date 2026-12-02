@@ -133,7 +133,7 @@ export default function FirstRunWelcomePopup() {
 
           <span className="grid h-14 w-14 shrink-0 place-items-center rounded-[22px] border border-[#efe4d2] bg-white/82 shadow-[0_12px_26px_rgba(126,86,28,0.12)]">
             <Image
-              src="/nestly-logo.png"
+              src="/nestly-icon.png"
               alt="Nestly"
               width={34}
               height={34}

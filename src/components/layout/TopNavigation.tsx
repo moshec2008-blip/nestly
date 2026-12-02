@@ -262,7 +262,7 @@ function BrandMark({ compact = false }: { compact?: boolean }) {
       aria-hidden="true"
     >
       <Image
-        src="/nestly-logo.png"
+        src="/nestly-icon.png"
         alt=""
         width={96}
         height={96}

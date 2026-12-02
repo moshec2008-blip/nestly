@@ -79,7 +79,7 @@ export default function LoginClient({ setup }: LoginClientProps) {
             </div>
             <span className="grid h-14 w-14 place-items-center rounded-2xl bg-[#fff8eb] p-2 ring-1 ring-[#eadfcd]">
               <Image
-                src="/nestly-logo.png"
+                src="/nestly-icon.png"
                 alt=""
                 width={48}
                 height={48}
