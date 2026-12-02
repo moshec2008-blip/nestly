@@ -1925,3 +1925,94 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ── Statement import review ─────────────────────────────── */
+.s-import-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--s-line);
+  background: var(--s-surface);
+  font-size: 16px;
+}
+
+.s-import-in {
+  color: var(--s-in);
+  font-weight: 700;
+}
+
+.s-import-out {
+  color: var(--s-out);
+  font-weight: 700;
+}
+
+.s-import-bulk {
+  display: flex;
+  gap: 8px;
+}
+
+.s-import-list {
+  border-radius: 16px;
+  border: 1px solid var(--s-line);
+}
+
+.s-import-row {
+  padding: 8px 12px 12px;
+  border-bottom: 1px solid var(--s-line);
+}
+
+.s-import-row:last-child {
+  border-bottom: 0;
+}
+
+.s-import-row[data-off="true"] .s-import-amount {
+  color: var(--s-ink-soft);
+  font-weight: 600;
+}
+
+.s-import-check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+}
+
+.s-import-check input {
+  height: 24px;
+  width: 24px;
+  flex-shrink: 0;
+  accent-color: var(--s-in);
+}
+
+.s-import-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.s-import-main .s-row-title {
+  font-size: 17px;
+}
+
+.s-import-amount {
+  flex-shrink: 0;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.s-import-category {
+  display: block;
+  min-height: 44px;
+  margin-inline-start: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  background: var(--s-surface);
+  color: var(--s-ink);
+  font: inherit;
+  font-size: 15px;
+}

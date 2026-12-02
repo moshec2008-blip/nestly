@@ -25,12 +25,12 @@ type ScanResult = {
 
 type Phase = "idle" | "collect" | "reading" | "review" | "error" | "saved";
 
-type Page = { data: string; mimeType: string; preview: string };
+export type Page = { data: string; mimeType: string; preview: string };
 
 const MAX_PAGES = 6;
 
 /** Shrink a photo to a sensible size before upload (faster, cheaper, private). */
-async function toJpegBase64(file: File): Promise<Page> {
+export async function toJpegBase64(file: File): Promise<Page> {
   if (file.type === "application/pdf") {
     const buffer = new Uint8Array(await file.arrayBuffer());
     let binary = "";

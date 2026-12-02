@@ -8,7 +8,7 @@ export type FinanceTransaction = {
   status: "done" | "pending";
   reminderDate?: string;
   notes?: string;
-  source?: "manual" | "receipt_scan";
+  source?: "manual" | "receipt_scan" | "statement";
   receiptReference?: string;
   documentReference?: string;
   originalTotal?: number;
@@ -42,7 +42,8 @@ export function isFinanceTransaction(
     (transaction.notes === undefined || typeof transaction.notes === "string") &&
     (transaction.source === undefined ||
       transaction.source === "manual" ||
-      transaction.source === "receipt_scan") &&
+      transaction.source === "receipt_scan" ||
+      transaction.source === "statement") &&
     (transaction.receiptReference === undefined ||
       typeof transaction.receiptReference === "string") &&
     (transaction.documentReference === undefined ||

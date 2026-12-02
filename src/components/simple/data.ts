@@ -475,6 +475,26 @@ export function addExpenseNow(input: MoneyInput): string {
   return id;
 }
 
+/** Save several reviewed statement lines in one write. */
+export function addStatementLines(lines: MoneyInput[]): number {
+  const valid = lines.filter((line) => line.amount > 0);
+  if (valid.length === 0) return 0;
+  mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => [
+    ...valid.map((input) => ({
+      id: createUuid(),
+      title: input.title.trim() || input.category,
+      category: input.category,
+      amount: input.amount,
+      type: input.type,
+      date: input.date || todayIso(),
+      status: "done" as const,
+      source: "statement" as const,
+    })),
+    ...current,
+  ]);
+  return valid.length;
+}
+
 const NO_RECEIPTS: ScannedReceipt[] = [];
 
 export function useReceipts() {
