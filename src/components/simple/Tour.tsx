@@ -15,32 +15,17 @@ const TOURS: Record<TourId, Step[]> = {
   home: [
     {
       title: "ברוכים הבאים ל-Nestly 👋",
-      text: "כמה הסברים קצרים, ואתם מוכנים. אפשר לדלג בכל רגע, ולחזור להדרכה מהתפריט למעלה.",
-    },
-    {
-      target: "money",
-      title: "הכסף של החודש",
-      text: "כמה נכנס, כמה יצא וכמה נשאר. לחיצה על הכרטיס פותחת את כל הפרטים.",
-    },
-    {
-      target: "reminders",
-      title: "תזכורות קרובות",
-      text: "התורים והמשימות של השבוע. מסמנים וי כשמשהו בוצע.",
+      text: "שני דברים קטנים, ואפשר להתחיל. לחיצה בכל מקום אחר סוגרת את ההסבר.",
     },
     {
       target: "add",
       title: "כפתור ההוספה",
-      text: "מכאן מוסיפים הכול: מוצר לקנייה, הוצאה, הכנסה, משימה או תור.",
+      text: "מכאן מוסיפים הכול: מוצר לקנייה, הוצאה, הכנסה, משימה או תור. מה שמוסיפים מופיע מיד אצל כל המשפחה.",
     },
     {
       target: "menu",
-      title: "🔔 התראות ובני משפחה",
-      text: "בתפריט הזה מפעילים התראות על תורים, בטלפון או במחשב, מזמינים בני משפחה ובוחרים מה כל אחד רואה.",
-    },
-    {
-      target: "tabs",
-      title: "ארבעה מסכים, זה הכול",
-      text: "בית, קניות, כספים ומשימות. כל מה שתוסיפו מופיע מיד גם אצל בני המשפחה.",
+      title: "בני משפחה והתראות",
+      text: "בתפריט הזה מצרפים בני משפחה, מפעילים התראות על תורים, וחוזרים להסברים על כל מסך.",
     },
   ],
   shopping: [
@@ -103,9 +88,22 @@ const TOURS: Record<TourId, Step[]> = {
 
 const storageKey = (id: TourId) => `nestly-tour-${id}`;
 
+/**
+ * Only the short home welcome starts by itself. The other screens explain
+ * themselves in place; their tours run when someone asks to see them again.
+ */
+function shouldStart(id: TourId) {
+  try {
+    const value = window.localStorage.getItem(storageKey(id));
+    return id === "home" ? value !== "done" : value === "requested";
+  } catch {
+    return false;
+  }
+}
+
 export function resetTours() {
   try {
-    (Object.keys(TOURS) as TourId[]).forEach((id) => window.localStorage.removeItem(storageKey(id)));
+    (Object.keys(TOURS) as TourId[]).forEach((id) => window.localStorage.setItem(storageKey(id), "requested"));
   } catch {
     // ignore
   }
@@ -119,13 +117,7 @@ export default function Tour({ id }: { id: TourId }) {
   const [rect, setRect] = useState<Rect | null>(null);
 
   useEffect(() => {
-    let seen = true;
-    try {
-      seen = window.localStorage.getItem(storageKey(id)) === "done";
-    } catch {
-      seen = true;
-    }
-    if (seen) return;
+    if (!shouldStart(id)) return;
     // Let the screen render its data first.
     const timer = window.setTimeout(() => setIndex(0), 700);
     return () => window.clearTimeout(timer);
@@ -141,6 +133,26 @@ export default function Tour({ id }: { id: TourId }) {
   }, [id]);
 
   const step = index === null ? null : steps[index];
+  const open = index !== null;
+
+  // The tour never traps anyone: a tap outside the bubble (a tab, a button,
+  // the add bar) closes it and does what was tapped.
+  useEffect(() => {
+    if (!open) return;
+    function onPointer(event: PointerEvent) {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest(".t-bubble")) finish();
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") finish();
+    }
+    document.addEventListener("pointerdown", onPointer, true);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer, true);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [finish, open]);
 
   useLayoutEffect(() => {
     if (!step) return;
@@ -186,7 +198,7 @@ export default function Tour({ id }: { id: TourId }) {
     : { top: "50%", transform: "translateY(-50%)" };
 
   return (
-    <div className="t-layer" role="dialog" aria-modal="true" aria-label={step.title}>
+    <div className="t-layer" role="dialog" aria-modal="false" aria-label={step.title}>
       {rect ? (
         <div
           className="t-spot"

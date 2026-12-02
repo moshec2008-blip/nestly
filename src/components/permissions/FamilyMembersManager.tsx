@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
+import { copyText, inviteMessage, whatsappShareUrl } from "@/components/simple/family";
 import { getSupabase } from "@/lib/supabase/client";
 
 type Access = "none" | "view" | "edit";
@@ -15,15 +16,11 @@ type Member = {
   permissions: Record<string, Access>;
 };
 
+// The areas the app has today. Other stored permissions are kept as they are.
 const MODULES: Array<{ id: string; label: string }> = [
   { id: "shopping", label: "קניות" },
-  { id: "tasks", label: "משימות" },
+  { id: "tasks", label: "משימות ותורים" },
   { id: "finance", label: "כספים" },
-  { id: "documents", label: "מסמכים" },
-  { id: "health", label: "בריאות" },
-  { id: "vehicles", label: "רכבים" },
-  { id: "family", label: "משפחה ואירועים" },
-  { id: "general", label: "שאר האזורים" },
 ];
 
 const ACCESS_OPTIONS: Array<{ id: Access; label: string }> = [
@@ -35,6 +32,30 @@ const ACCESS_OPTIONS: Array<{ id: Access; label: string }> = [
 function initials(member: Member) {
   const source = member.display_name || member.email;
   return source.trim().charAt(0).toUpperCase();
+}
+
+/** Send the invitation: WhatsApp on the phone, or copy it anywhere. */
+function InviteShare({ email, familyName, compact = false }: { email: string; familyName: string; compact?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const text = inviteMessage(familyName, email, typeof window === "undefined" ? "" : window.location.origin);
+
+  return (
+    <div className={compact ? "s-invite-actions s-invite-compact" : "s-invite-actions"}>
+      <a className="s-whatsapp-button" href={whatsappShareUrl(text)} target="_blank" rel="noreferrer">
+        שליחה בוואטסאפ
+      </a>
+      <button
+        type="button"
+        className="s-secondary-button"
+        onClick={async () => {
+          setCopied(await copyText(text));
+          window.setTimeout(() => setCopied(false), 2500);
+        }}
+      >
+        {copied ? "הועתק ✓" : "העתקת ההזמנה"}
+      </button>
+    </div>
+  );
 }
 
 export default function FamilyMembersManager() {
@@ -49,6 +70,19 @@ export default function FamilyMembersManager() {
   const [name, setName] = useState("");
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [openMemberId, setOpenMemberId] = useState<string | null>(null);
+  const [invited, setInvited] = useState<string | null>(null);
+  const emailRef = useRef<HTMLInputElement | null>(null);
+
+  // "Add a family member" on the home screen lands here with ?invite=1.
+  useEffect(() => {
+    if (!isOwner || new URLSearchParams(window.location.search).get("invite") !== "1") return;
+    window.history.replaceState(null, "", window.location.pathname);
+    const timer = window.setTimeout(() => {
+      emailRef.current?.scrollIntoView({ block: "center" });
+      emailRef.current?.focus();
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [isOwner]);
 
   const load = useCallback(async () => {
     if (!familyId) {
@@ -98,10 +132,8 @@ export default function FamilyMembersManager() {
 
     setEmail("");
     setName("");
-    setMessage({
-      tone: "ok",
-      text: "נוסף בהצלחה. עכשיו אפשר להיכנס לאפליקציה עם חשבון ה-Google הזה.",
-    });
+    setMessage(null);
+    setInvited(cleanEmail);
     void load();
   }
 
@@ -198,9 +230,11 @@ export default function FamilyMembersManager() {
                       <span className="s-row-title">
                         {member.display_name || member.email}
                       </span>
-                      <span dir="ltr" className="s-row-sub">
-                        {member.email}
-                      </span>
+                      {member.display_name && (
+                        <span dir="ltr" className="s-row-sub">
+                          {member.email}
+                        </span>
+                      )}
                     </span>
                     <span
                       className={
@@ -210,6 +244,13 @@ export default function FamilyMembersManager() {
                       {member.role === "owner" ? "מנהל" : member.user_id ? "פעיל" : "הוזמן"}
                     </span>
                   </button>
+
+                  {isOwner && member.role !== "owner" && !member.user_id && (
+                    <div className="s-invite-pending">
+                      <p className="s-hint">עוד לא נכנס. שלחו לו את ההזמנה:</p>
+                      <InviteShare email={member.email} familyName={membership?.familyName ?? ""} compact />
+                    </div>
+                  )}
 
                   {open && canEditThis && (
                     <div className="mt-3 space-y-2 border-t border-black/5 pt-3">
@@ -254,22 +295,44 @@ export default function FamilyMembersManager() {
         )}
       </section>
 
+      {isOwner && invited && (
+        <section className="s-card s-invite-next" role="status" aria-labelledby="invite-next-title">
+          <header className="s-card-header s-card-header-stack">
+            <h2 id="invite-next-title">✓ נוסף. מה עכשיו?</h2>
+          </header>
+          <ol className="s-invite-steps">
+            <li>שלחו את ההזמנה בוואטסאפ, או העתיקו אותה לכל מקום אחר.</li>
+            <li>
+              בן המשפחה נכנס לאפליקציה עם הכתובת <strong dir="ltr">{invited}</strong> — בכפתור Google, או עם מייל
+              וסיסמה.
+            </li>
+            <li>זהו. מה שמוסיפים לרשימה מופיע מיד אצל שניכם. אפשר להתחיל להוסיף כבר עכשיו.</li>
+          </ol>
+          <div className="s-pad">
+            <InviteShare email={invited} familyName={membership?.familyName ?? ""} />
+          </div>
+        </section>
+      )}
+
       {isOwner && (
         <section className="s-card">
           <header className="s-card-header s-card-header-stack">
             <h2>הוספת בן משפחה</h2>
             <p className="s-hint">
-              מספיק כתובת מייל. כשהוא ייכנס לאפליקציה עם הכתובת הזו, הוא יצטרף למשפחה שלכם לפי ההרשאות שתקבעו.
+              מספיק כתובת מייל — זו שאיתה הוא נכנס ל-Google. כשהוא ייכנס עם הכתובת הזו, הוא יצטרף למשפחה שלכם לפי ההרשאות שתקבעו.
             </p>
           </header>
           <form onSubmit={invite} className="s-form s-pad">
             <input
+              aria-label="שם (לא חובה)"
               value={name}
               onChange={(event) => setName(event.target.value)}
               placeholder="שם (לא חובה)"
               className="s-input"
             />
             <input
+              ref={emailRef}
+              aria-label="כתובת המייל של בן המשפחה"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               placeholder="name@gmail.com"

@@ -98,6 +98,15 @@ export default function SimpleShell({
     }
   }, [isAdmin]);
   const [quickAdd, setQuickAdd] = useState<QuickAddKind | "choose" | null>(null);
+
+  // Screens can open the central add sheet on a specific form (e.g. from home).
+  useEffect(() => {
+    function onOpen(event: Event) {
+      setQuickAdd((event as CustomEvent<QuickAddKind | "choose">).detail);
+    }
+    window.addEventListener("nestly:quick-add", onOpen);
+    return () => window.removeEventListener("nestly:quick-add", onOpen);
+  }, []);
   const name =
     (session?.user.user_metadata?.full_name as string | undefined) ||
     session?.user.email?.split("@")[0] ||

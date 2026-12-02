@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   formatQuantity,
   priceTrend,
@@ -147,14 +147,18 @@ function DepartmentSheet({ regular, onClose }: { regular: ShoppingRegular | null
   );
 }
 
-function AddBar({
+export function AddBar({
   placeholder,
   onAdd,
   dataTour,
+  id = "shopping-add",
+  label,
 }: {
   placeholder: string;
   onAdd: (title: string) => void;
   dataTour?: string;
+  id?: string;
+  label?: string;
 }) {
   const [text, setText] = useState("");
 
@@ -164,6 +168,8 @@ function AddBar({
       .split(/[,\n،]+/)
       .map((part) => part.trim())
       .filter(Boolean)
+      // The list shows newest first, so add in reverse to keep the typed order.
+      .reverse()
       .forEach((part) => onAdd(part));
     setText("");
   }
@@ -171,7 +177,8 @@ function AddBar({
   return (
     <form onSubmit={submit} className="s-addbar" data-tour={dataTour}>
       <input
-        id="shopping-add"
+        id={id}
+        aria-label={label ?? placeholder}
         className="s-addbar-input"
         value={text}
         onChange={(event) => setText(event.target.value)}
@@ -215,6 +222,7 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
   return (
     <>
       <AddBar placeholder="מה צריך לקנות?" onAdd={(title) => add(title)} dataTour="shop-add" />
+      {toBuy.length < 3 && <p className="s-tip">אפשר כמה מוצרים יחד, עם פסיק: חלב, לחם, ביצים</p>}
 
       {regulars.length < 8 && (
         <button type="button" className="s-promo" onClick={openRegulars}>
@@ -545,6 +553,14 @@ function RegularsView() {
 
 export default function ShoppingScreen() {
   const [view, setView] = useState<"list" | "regulars">("list");
+
+  // After a receipt scan, "open our regulars" lands here with ?view=regulars.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("view") !== "regulars") return;
+    window.history.replaceState(null, "", window.location.pathname);
+    const timer = window.setTimeout(() => setView("regulars"), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   return (
     <div className="s-stack">

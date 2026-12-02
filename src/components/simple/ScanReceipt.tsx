@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { onDroppedFiles } from "@/components/simple/FileDrop";
 import {
@@ -85,6 +87,7 @@ export default function ScanReceipt({
   const [chosen, setChosen] = useState<boolean[]>([]);
   const [slow, setSlow] = useState(false);
   const [pages, setPages] = useState<Page[]>([]);
+  const onShopping = usePathname() === "/shopping";
 
   function start() {
     setPages([]);
@@ -227,6 +230,7 @@ export default function ScanReceipt({
 
   const items = result?.items ?? [];
   const chosenCount = chosen.filter(Boolean).length;
+  const pricedCount = items.filter((item, index) => chosen[index] && item.price).length;
 
   return (
     <>
@@ -331,15 +335,33 @@ export default function ScanReceipt({
 
         {phase === "saved" && (
           <div className="s-form">
-            <p className="s-detail">
-              {saveExpense ? "ההוצאה נשמרה" : ""}
-              {saveExpense && chosenCount > 0 ? " ו" : ""}
-              {chosenCount > 0 ? `${chosenCount} מוצרים נוספו ל״הקבועים שלנו״` : ""}
-              {!saveExpense && chosenCount === 0 ? "לא נבחר מה לשמור." : "."}
-            </p>
-            <button type="button" className="s-primary" onClick={() => setPhase("idle")}>
-              סגירה
-            </button>
+            {!saveExpense && chosenCount === 0 && <p className="s-detail">לא נבחר מה לשמור.</p>}
+            {saveExpense && <p className="s-saved-line">✓ ההוצאה נרשמה בכספים</p>}
+            {chosenCount > 0 && (
+              <div className="s-saved-regulars">
+                <p className="s-saved-line">
+                  ⭐ {chosenCount === 1 ? "מוצר אחד נשמר" : `${chosenCount} מוצרים נשמרו`} ב״הקבועים שלנו״
+                </p>
+                <p className="s-hint">
+                  עם מחלקה וכמות{pricedCount > 0 ? " ומחיר" : ""}. בקנייה הבאה בוחרים אותם בלחיצה
+                  {pricedCount > 0 ? ", ורואים מראש כמה הקנייה צפויה לעלות" : ""}.
+                </p>
+              </div>
+            )}
+            {chosenCount > 0 && !onShopping ? (
+              <>
+                <Link href="/shopping?view=regulars" className="s-primary s-link-button" onClick={() => setPhase("idle")}>
+                  לפתוח את ״הקבועים שלנו״
+                </Link>
+                <button type="button" className="s-text-button" onClick={() => setPhase("idle")}>
+                  סגירה
+                </button>
+              </>
+            ) : (
+              <button type="button" className="s-primary" onClick={() => setPhase("idle")}>
+                סגירה
+              </button>
+            )}
           </div>
         )}
 

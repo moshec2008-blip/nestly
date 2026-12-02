@@ -1679,6 +1679,7 @@
   position: fixed;
   inset: 0;
   z-index: 120;
+  pointer-events: none; /* the app stays usable; a tap outside closes the tour */
 }
 
 .t-dim {
@@ -1696,6 +1697,7 @@
 }
 
 .t-bubble {
+  pointer-events: auto;
   position: absolute;
   right: max(16px, env(safe-area-inset-right));
   left: max(16px, env(safe-area-inset-left));
@@ -2076,4 +2078,241 @@
 
 .s-drop-target * {
   pointer-events: none;
+}
+
+.s-tip {
+  margin: -6px 4px 0;
+  font-size: 14px;
+  color: var(--s-ink-soft);
+}
+
+/* ── Home: getting started ───────────────────────────────── */
+.h-start {
+  padding: 18px 18px 10px;
+  border-radius: 24px;
+  background: linear-gradient(160deg, var(--s-accent-soft), var(--s-surface) 70%);
+  border: 1px solid color-mix(in srgb, var(--s-accent) 22%, transparent);
+}
+
+.h-start-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.h-start-head h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.h-start-head p {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: var(--s-ink-soft);
+}
+
+.h-start-hide {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 6px;
+  color: var(--s-ink-soft);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.h-steps {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.h-steps li + li {
+  border-top: 1px solid var(--s-line);
+}
+
+.h-step {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  color: var(--s-ink);
+  text-align: right;
+  text-decoration: none;
+}
+
+.h-step-mark {
+  display: grid;
+  place-items: center;
+  height: 26px;
+  width: 26px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 2px solid color-mix(in srgb, var(--s-ink) 25%, transparent);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.h-steps li[data-done="true"] .h-step-mark {
+  border-color: var(--s-in);
+  background: var(--s-in);
+}
+
+.h-steps li[data-done="true"] .h-step-title {
+  color: var(--s-ink-soft);
+  text-decoration: line-through;
+}
+
+.h-step-title {
+  flex: 1;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.h-step-go {
+  font-size: 22px;
+  color: var(--s-accent);
+}
+
+/* ── Home: shopping card and quiet rows ──────────────────── */
+.h-count {
+  min-width: 28px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--s-fill);
+  color: var(--s-ink-soft);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.h-shop-add {
+  padding: 6px 14px 4px;
+}
+
+.h-shop-add .s-addbar {
+  box-shadow: none;
+  background: var(--s-fill);
+}
+
+.h-shop-items {
+  margin: 0;
+  padding: 8px 20px 16px;
+  font-size: 16px;
+  color: var(--s-ink);
+  overflow-wrap: anywhere;
+}
+
+.h-empty-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 0 20px 14px;
+}
+
+.h-empty-row .h-calm {
+  padding: 0;
+}
+
+.h-money-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.h-small-action {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--s-fill);
+  color: var(--s-ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* ── Invite a family member ──────────────────────────────── */
+.s-invite-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.s-whatsapp-button,
+.s-secondary-button {
+  display: grid;
+  place-items: center;
+  min-height: 52px;
+  padding: 0 12px;
+  border-radius: 16px;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+.s-whatsapp-button {
+  background: #107a41;
+  color: #ffffff;
+}
+
+.s-secondary-button {
+  background: var(--s-fill);
+  color: var(--s-ink);
+}
+
+.s-invite-compact .s-whatsapp-button,
+.s-invite-compact .s-secondary-button {
+  min-height: 44px;
+  font-size: 15px;
+}
+
+.s-invite-pending {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--s-line);
+}
+
+.s-invite-pending .s-hint {
+  margin: 0 0 8px;
+}
+
+.s-invite-next {
+  border: 1px solid color-mix(in srgb, var(--s-in) 30%, transparent);
+}
+
+.s-invite-steps {
+  margin: 0;
+  padding: 4px 40px 4px 20px;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.s-invite-steps li + li {
+  margin-top: 6px;
+}
+
+.s-saved-line {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.s-saved-regulars {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--s-accent-soft);
+}
+
+.s-saved-regulars .s-hint {
+  margin: 4px 0 0;
+}
+
+.s-link-button {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
 }

@@ -15,7 +15,7 @@ const heebo = Heebo({
 export const metadata: Metadata = {
   title: `${brand.productName} | ${brand.taglineHe}`,
   description:
-    "מערכת משפחתית פרימיום לניהול כספים, משימות, מסמכים, בריאות וכל מה שקורה בבית.",
+    "הבית המשפחתי במקום אחד: רשימת קניות משותפת, משימות ותורים עם תזכורות, וכספים.",
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },

@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: `${brand.productName} - ${brand.workspaceName}`,
     short_name: brand.productName,
-    description: "A smart family management app for home, finance, tasks, documents and reminders.",
+    description: "הבית המשפחתי במקום אחד: רשימת קניות משותפת, משימות ותורים עם תזכורות, וכספים.",
     start_url: "/",
     scope: "/",
     display: "standalone",
