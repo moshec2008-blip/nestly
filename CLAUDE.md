@@ -1,5 +1,7 @@
 # Nestly — Development Context
 
+> המשך עבודה: קרא קודם את `docs/SESSION_SUMMARY.md` — סיכום מצב עדכני של העבודה.
+
 Nestly is a **Family Operating System** — not another family management app. The
 goal is to reduce the family's mental load. Every feature must answer: *"Does
 this reduce mental effort for the family?"* If not, it doesn't belong.
