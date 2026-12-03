@@ -15,7 +15,7 @@ const rows = async (p) => (await p.locator('.s-setaside .s-row').allInnerTexts()
     localStorage.setItem(FIN, JSON.stringify([t('a','income',10000,'משכורת','2026-11-01'), t('b','income',12000,'משכורת','2026-12-01'), t('c','income',500,'החזר','2026-12-02'), t('d','expense',700,'צדקה','2026-11-20'), t('e','expense',900,'סופר','2026-12-02')])); }, [FIN]);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
-  await p.click('text=להפריש: מעשרות, חגים ושמחות'); await p.waitForTimeout(200);
+  await p.click('text=הפרשות: מעשרות, חגים ושמחות'); await p.waitForTimeout(200);
   await a11y(p, 'choose sheet');
   await p.click('.s-choice-row:has-text("מעשרות")');
   await p.fill('input[placeholder="למשל 10"]', '10'); await p.fill('input[type=month]', '2026-11');

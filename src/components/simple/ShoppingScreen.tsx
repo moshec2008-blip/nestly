@@ -308,7 +308,7 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
               <p className="s-dept">{department}</p>
               <ul className="s-list">
                 {list.map((item) => (
-                  <li key={item.id} className="s-row">
+                  <li key={item.id} className="s-row" data-long={item.title.length > 24 ? "true" : undefined}>
                     <CheckCircle checked={false} onToggle={() => toggle(item.id)} label={`סימון ${item.title} כנקנה`} />
                     <button type="button" className="s-row-main" onClick={() => toggle(item.id)}>
                       <span className="s-row-title">{item.title}</span>

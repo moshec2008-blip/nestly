@@ -39,6 +39,12 @@ export default function MoneyScreen() {
   const [adding, setAdding] = useState<"income" | "expense" | null>(null);
   const [selected, setSelected] = useState<FinanceTransaction | null>(null);
   const receipts = useReceipts();
+  // The receipt behind an expense, through the link the scan saved.
+  const receiptOf = useMemo(() => {
+    const map = new Map<string, ScannedReceipt>();
+    for (const receipt of receipts) if (receipt.expenseId) map.set(receipt.expenseId, receipt);
+    return map;
+  }, [receipts]);
   const { trips } = useTrips();
   const [receiptQuery, setReceiptQuery] = useState("");
   const [openReceipt, setOpenReceipt] = useState<ScannedReceipt | null>(null);
@@ -167,6 +173,11 @@ export default function MoneyScreen() {
         <ImportStatement className="s-big-action" />
       </div>
       <p className="s-drop-hint">אפשר גם לגרור לכאן קבלות, תדפיסים וקובצי Excel מהמחשב.</p>
+      {receipts.length > 0 && (
+        <a href="#receipts" className="s-receipts-jump">
+          <Icon name="receipt" size={16} /> הקבלות שלנו · {receipts.length} <span aria-hidden="true">‹</span>
+        </a>
+      )}
       <FileDrop />
       <FixedCard />
       <SetAsideCard />
@@ -197,7 +208,14 @@ export default function MoneyScreen() {
                   <li key={item.id}>
                     <button type="button" className="s-row s-row-button" onClick={() => setSelected(item)}>
                       <span className="s-row-main">
-                        <span className="s-row-title">{item.title}</span>
+                        <span className="s-row-title">
+                          {item.title}
+                          {receiptOf.has(item.id) && (
+                            <span className="s-has-receipt" role="img" aria-label="יש קבלה">
+                              <Icon name="receipt" size={14} />
+                            </span>
+                          )}
+                        </span>
                         {(item.title !== item.category || item.installment) && (
                           <span className="s-row-sub">
                             {item.title !== item.category ? categoryLabel(item.category) : ""}
@@ -220,7 +238,7 @@ export default function MoneyScreen() {
         )}
       </section>
 
-      <section className="s-card" data-tour="receipts">
+      <section className="s-card" data-tour="receipts" id="receipts">
         <header className="s-card-header">
           <h2>
             <Icon name="receipt" /> הקבלות שלנו
@@ -383,6 +401,26 @@ export default function MoneyScreen() {
                 </>
               )}
             </p>
+            {(() => {
+              const receipt = receiptOf.get(selected.id);
+              return receipt ? (
+                <button
+                  type="button"
+                  className="s-big-action s-wide"
+                  onClick={() => {
+                    setSelected(null);
+                    showReceipt(receipt);
+                  }}
+                >
+                  <Icon name="receipt" /> פתיחת הקבלה
+                  {receipt.photos?.length
+                    ? " · עם הצילום"
+                    : receipt.items.length === 1
+                      ? " · מוצר אחד"
+                      : ` · ${receipt.items.length} מוצרים`}
+                </button>
+              ) : null;
+            })()}
             {(() => {
               const trip = selected.tripId ? trips.find((item) => item.id === selected.tripId) : undefined;
               return trip ? (

@@ -6,7 +6,7 @@
 pkill -f "next start"; pkill -f next-server
 NEXT_PUBLIC_NESTLY_PREVIEW=1 npx next build && (npx next start -p 3100 &)
 mkdir -p e2e/out
-for f in receipt-fix flow trips paid review setaside import; do node e2e/$f.js; done
+for f in receipt-fix flow trips paid review setaside import refund installments fixed receipt-open; do node e2e/$f.js; done
 ```
 
 כל קובץ רץ באייפון 14 ובמחשב 1366 ומדפיס מה נמצא בפועל; `errors: none` בסוף כל מכשיר.
@@ -21,3 +21,7 @@ for f in receipt-fix flow trips paid review setaside import; do node e2e/$f.js; 
 | `review.js` | אותה שאלה גם מהבית; סריקה אחרי קנייה לא שואלת שוב; הוצאת סופר קיימת ⇐ ״זו הקנייה הזו״ |
 | `setaside.js` | מעשרות (אחוז, חודש התחלה, הכנסה שלא נספרת), רישום נתינה, פסח ושמחה עם סכום חודשי, ״הפרשנו״ נשמר אחרי רענון ולא יוצר הוצאה |
 | `import.js` | ייבוא תדפיס: תרומה ⇐ ״צדקה״ ונספרת במעשרות; עסק שהמשפחה סיווגה בעבר ⇐ אותה קטגוריה; ״אחר״ מושלם לפי מילים |
+| `refund.js` | החזר מוריד מהקטגוריה ולא נספר כהכנסה; ״לא על הוצאה״ ⇐ הכנסה |
+| `installments.js` | קנייה ב־6 תשלומים ⇐ 6 הוצאות חודשיות; מחיקה מוחקת את כולן |
+| `fixed.js` | תשלום קבוע שיורד לבד נרשם פעם אחת; ״משלמים בעצמנו״ ⇐ משימה ו״כמה שולם?״ עם הסכום |
+| `receipt-open.js` | סריקה ⇐ הוצאה אחת ⇐ סימן קבלה בשורה ⇐ ״פתיחת הקבלה״ ⇐ צילום אחרי רענון; קבלה ישנה בלי צילום; הוצאה בלי קבלה; קיצור לארכיון; פוקוס על הסכום |

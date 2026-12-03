@@ -120,7 +120,7 @@ export default function SetAsideCard() {
     return (
       <>
         <button type="button" className="s-budget-link" onClick={() => setEditing({ kind: "choose" })}>
-          <Icon name="coins" /> להפריש: מעשרות, חגים ושמחות
+          <Icon name="coins" /> הפרשות: מעשרות, חגים ושמחות
         </button>
         {sheet}
       </>
@@ -136,7 +136,10 @@ export default function SetAsideCard() {
   return (
     <section className="s-card s-setaside" aria-labelledby="setaside-title">
       <header className="s-card-header">
-        <h2 id="setaside-title">להפריש</h2>
+        <div>
+          <h2 id="setaside-title">הפרשות</h2>
+          <p className="s-card-caption">מעשרות, חגים ושמחות</p>
+        </div>
         {canEdit && (
           <button type="button" className="s-text-button" onClick={() => setEditing({ kind: "choose" })}>
             + הוספה

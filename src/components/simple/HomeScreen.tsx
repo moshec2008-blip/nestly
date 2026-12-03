@@ -241,7 +241,7 @@ export default function HomeScreen() {
         <div className="h-money-top">
           <h3 id="h-money-title">כספים · {MONTH_NAME.format(new Date())}</h3>
           <Link href="/finance" className="h-money-link">
-            לפרטים <span aria-hidden="true">‹</span>
+            לכל הכספים <span aria-hidden="true">‹</span>
           </Link>
         </div>
         {monthItems.length === 0 ? (

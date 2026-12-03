@@ -26,12 +26,8 @@ export function TaskRow({
 }) {
   const done = task.status === "done";
   const isAppointment = task.kind === "appointment";
-  const details = [
-    isAppointment ? "תור" : null,
-    task.time ? `בשעה ${task.time}` : null,
-    task.place || null,
-    task.owner ? `של ${task.owner}` : null,
-  ].filter(Boolean);
+  // A תור: the hour first and clear, the place on its own line.
+  const details = [task.time ? (isAppointment ? task.time : `בשעה ${task.time}`) : null, task.owner ? `של ${task.owner}` : null].filter(Boolean);
 
   return (
     <li className={done ? "s-row s-row-done" : "s-row"}>
@@ -41,7 +37,10 @@ export function TaskRow({
           {isAppointment && <Icon name="clock" size={16} className="s-icon-inline" />}
           {task.title}
         </span>
-        {details.length > 0 && <span className="s-row-sub">{details.join(" · ")}</span>}
+        {details.length > 0 && (
+          <span className={isAppointment && task.time ? "s-row-sub s-appt-when" : "s-row-sub"}>{details.join(" · ")}</span>
+        )}
+        {task.place && <span className="s-row-sub s-appt-place">{task.place}</span>}
       </button>
     </li>
   );
@@ -143,17 +142,27 @@ export default function TasksScreen() {
       <Sheet open={selected !== null} title={selected?.title ?? ""} onClose={() => setSelected(null)}>
         {selected && (
           <div className="s-form">
-            <p className="s-detail">
-              {selected.kind === "appointment" ? "תור" : "משימה"}
-              {selected.dueDate ? ` · ${formatFriendlyDate(selected.dueDate)}` : ""}
-              {selected.time ? ` · ${selected.time}` : ""}
-              {selected.place ? (
-                <>
-                  <br />
-                  {selected.place}
-                </>
-              ) : null}
-            </p>
+            <dl className="s-facts">
+              <div>
+                <dt>מתי</dt>
+                <dd>
+                  {selected.dueDate ? formatFriendlyDate(selected.dueDate) : "בלי תאריך"}
+                  {selected.time ? ` · ${selected.time}` : ""}
+                </dd>
+              </div>
+              {selected.place && (
+                <div>
+                  <dt>איפה</dt>
+                  <dd>{selected.place}</dd>
+                </div>
+              )}
+              {selected.owner && (
+                <div>
+                  <dt>של מי</dt>
+                  <dd>{selected.owner}</dd>
+                </div>
+              )}
+            </dl>
             <button
               type="button"
               className="s-primary"

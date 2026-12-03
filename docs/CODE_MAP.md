@@ -7,7 +7,7 @@
 |---|---|---|
 | בית | `HomeScreen.tsx` | צעד פתיחה אחד, קניות קומפקטי, כרטיס כספים כהה (`h-money`) עם סריקה/הוצאה, ״השבוע״ (משימות, `useTaskToggle`) |
 | קניות | `ShoppingScreen.tsx` | `ListView` (רשימה, צפי מחיר, ״כמה יצא?״ = `PaidPrompt` על מוצרים `settled!=true` מ־3 ימים), `RegularsView` (״הקבועים שלנו״, `SwipeRow`, ביטול 6 שנ׳, ״לא נקנו מזמן״) |
-| כספים | `MoneyScreen.tsx` | חודש, כרטיס כהה, `BudgetCard`, כפתורי הוצאה/הכנסה/סריקה/ייבוא, `SetAsideCard`, `WealthCard`, `MonthSummary`, שורת טיולים, ״מה היה החודש״ (שורות עם `s-chev`), ״הקבלות שלנו״ + גיליון קבלה (צילום), גיליון תנועה (קטגוריה, טיול) |
+| כספים | `MoneyScreen.tsx` | חודש, כרטיס כהה, `BudgetCard`, כפתורי הוצאה/הכנסה/סריקה/ייבוא, `SetAsideCard`, `WealthCard`, `MonthSummary`, שורת טיולים, ״מה היה החודש״ (שורות עם `s-chev`), ״הקבלות שלנו״ (`#receipts`, קיצור `s-receipts-jump`) + גיליון קבלה (צילום), גיליון תנועה (קטגוריה, טיול, ״פתיחת הקבלה״ דרך `receiptOf` = expenseId→קבלה; סימן `s-has-receipt` בשורה) |
 | משימות | `TasksScreen.tsx` | קבוצות לפי תאריך, `useTaskToggle` |
 | טיולים | `TripsScreen.tsx` + `trips.ts` | `/trips`, `?id=`; `useTrips`, `tripSummary`, `guessTripCategory(category,title)` |
 | מעטפת | `SimpleShell.tsx`, `QuickAdd.tsx` (פלוס: `MoneyForm` עם `category?`, `TaskForm`), `ui.tsx` (`Sheet`, `Chips`, `Empty`, `CheckCircle`), `icons.tsx` (`Icon`) |

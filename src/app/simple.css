@@ -3240,3 +3240,87 @@ h3 .s-icon {
 .s-choice-row strong {
   display: block;
 }
+
+/* Receipt reachable from its expense; appointment details; easier taps (iPhone polish) */
+.s-has-receipt {
+  display: inline-flex;
+  vertical-align: -2px;
+  margin-inline-start: 6px;
+  color: var(--s-accent);
+}
+.s-receipts-jump {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: -6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--s-ink-soft);
+  text-decoration: none;
+}
+#receipts {
+  scroll-margin-top: 16px;
+}
+.s-card-caption {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: var(--s-ink-soft);
+}
+.s-appt-when {
+  color: var(--s-ink);
+  font-weight: 600;
+}
+.s-appt-place {
+  overflow-wrap: anywhere;
+}
+.s-facts {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+.s-facts > div {
+  display: grid;
+  grid-template-columns: 4.5em 1fr;
+  gap: 8px;
+  align-items: baseline;
+}
+.s-facts dt {
+  font-size: 14px;
+  color: var(--s-ink-soft);
+}
+.s-facts dd {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+/* The circle stays 32px; the finger gets 44px. */
+.s-check {
+  position: relative;
+}
+.s-check::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.s-row-title {
+  overflow-wrap: anywhere;
+}
+.s-unit > button {
+  min-height: 34px;
+}
+/* A long product name keeps the whole width; its quantity moves under it. */
+@media (max-width: 480px) {
+  .s-row[data-long="true"] {
+    flex-wrap: wrap;
+  }
+  .s-row[data-long="true"] > .s-row-main {
+    flex: 1 1 calc(100% - 48px);
+  }
+  .s-row[data-long="true"] > .s-qty {
+    flex-direction: row;
+    margin-inline-start: 44px;
+  }
+}
