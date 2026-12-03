@@ -9,6 +9,7 @@ import NotificationsSheet from "@/components/simple/NotificationsSheet";
 import QuickAdd, { type QuickAddKind } from "@/components/simple/QuickAdd";
 import Tour, { resetTours, type TourId } from "@/components/simple/Tour";
 import { LoanAutopay } from "@/components/simple/WealthCard";
+import { FixedAutopay } from "@/components/simple/FixedCard";
 import { signOutEverywhere } from "@/lib/supabase/client";
 
 const TABS: Array<{ href: string; label: string; icon: ReactNode }> = [
@@ -246,6 +247,7 @@ export default function SimpleShell({
 
       {tour && <Tour id={tour} />}
       <LoanAutopay />
+      <FixedAutopay />
       <NotificationsSheet open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
       <FeedbackSheet open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       {isAdmin && <FeedbackInbox open={inboxOpen} onClose={() => setInboxOpen(false)} />}

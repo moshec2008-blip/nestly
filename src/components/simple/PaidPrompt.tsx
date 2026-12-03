@@ -12,6 +12,7 @@ export default function PaidPrompt({
   hint,
   withPlace = false,
   extra,
+  initialAmount,
   onSave,
   onSkip,
 }: {
@@ -19,10 +20,12 @@ export default function PaidPrompt({
   hint?: ReactNode;
   withPlace?: boolean;
   extra?: ReactNode;
+  /** The usual amount, ready to confirm (a fixed payment). */
+  initialAmount?: number;
   onSave: (amount: number, place: string) => void;
   onSkip: () => void;
 }) {
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(initialAmount ? String(initialAmount) : "");
   const [place, setPlace] = useState("");
   const value = Number(amount.replace(/[^\d.]/g, ""));
 

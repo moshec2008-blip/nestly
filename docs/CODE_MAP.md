@@ -23,6 +23,7 @@
 | להפריש | `setAside.ts`, `SetAsideCard.tsx` | מעשרות (`maaserStatus`), יעדים לחגים/שמחות (`goalStatus`, `nextHebrewDate`, `lastYearExtra`), `HOLIDAYS` |
 | סכומים (מקום אחד) | `moneyMath.ts` | `moneyTotals`, `spendingCategory`, `spendingAmount`: החזר (״החזר״ + `refundOf`) מוריד מהקטגוריה ולא נספר כהכנסה/מעשרות; בלי `refundOf` = הכנסה. בשימוש בבית, כספים, תקציב, סיכום חודש, מעשרות |
 | תשלומים | `installments.ts` + `InstallmentsPicker.tsx` | קנייה ב־N תשלומים = N הוצאות חודשיות עם `installment {group,index,count,total}`; נבנה רק ב־`toTransactions` (data.ts, משותף לידני/קבלה/תדפיס); `findExisting` מזהה תשלום בתדפיס (״2 מתוך 6״) או קנייה שנרשמה שלמה; מחיקה מוחקת את כל הקבוצה (לא `statement:`) |
+| תשלומים קבועים | `fixedPayments.ts` + `FixedCard.tsx` (`FixedAutopay` ב־SimpleShell) | ״יורד לבד״ ⇐ הוצאה `fixed-<id>-<YYYY-MM>` ביום שלה; ״משלמים בעצמנו״ ⇐ משימה ״לשלם …״ (אותו id) 3 ימים לפני, וסימון ⇐ `PaidPrompt` עם הסכום הרגיל (`fixedOfTask` ב־taskPayment). `lastMonth` מונע יצירה חוזרת (גם אחרי מחיקה); חדש שיומו עבר ⇐ מתחיל בפעם הבאה |
 | תקציב / סיכום | `budget.ts`+`BudgetCard.tsx`; `monthSummary.ts`+`MonthSummary.tsx` (`businessKey`, `groupByBusiness`) |
 | תדפיסים | `statementImport.ts` (`findExisting`, `findMatchingExpense`, `isCardTotal`), `ImportStatement.tsx` |
 | סנכרון | `src/lib/familySync/syncEngine.ts` | shadow לכל מפתח; אין דחיפה לפני קריאה ראשונה (`pulled`); ריק שלא סונכרן לא נדחף; `flushFamilySync`, `getSyncedFamilyId` |
@@ -30,7 +31,7 @@
 | עברית | `src/utils/hebrewDate.ts` (`formatHebrewDate`) |
 
 ## מפתחות אחסון (finance = הרשאת כספים ב־RLS)
-`beit-cohen-shor-finance-transactions`, `-budget`, `-trips`, `-setaside`, `nestly-receipts`, `beit-cohen-shor-shopping-items`, `nestly-shopping-regulars`, `beit-cohen-shor-family-tasks`, `nestly-wealth`.
+`beit-cohen-shor-finance-transactions`, `-budget`, `-trips`, `-setaside`, `-fixed`, `nestly-receipts`, `beit-cohen-shor-shopping-items`, `nestly-shopping-regulars`, `beit-cohen-shor-family-tasks`, `nestly-wealth`.
 
 ## CSS
 הכול ב־`src/app/simple.css` (משתנים `--s-*` בראש הקובץ; חדש — מוסיפים בסוף עם הערה). בית: `h-*`. לא להריץ prettier על קבצים שלמים.

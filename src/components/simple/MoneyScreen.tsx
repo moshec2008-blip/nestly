@@ -15,6 +15,7 @@ import { formatFriendlyDate, formatMoney, formatMonth } from "@/components/simpl
 import { MoneyForm } from "@/components/simple/QuickAdd";
 import BudgetCard from "@/components/simple/BudgetCard";
 import SetAsideCard from "@/components/simple/SetAsideCard";
+import FixedCard from "@/components/simple/FixedCard";
 import FileDrop from "@/components/simple/FileDrop";
 import MonthSummary from "@/components/simple/MonthSummary";
 import WealthCard from "@/components/simple/WealthCard";
@@ -167,6 +168,7 @@ export default function MoneyScreen() {
       </div>
       <p className="s-drop-hint">אפשר גם לגרור לכאן קבלות, תדפיסים וקובצי Excel מהמחשב.</p>
       <FileDrop />
+      <FixedCard />
       <SetAsideCard />
       <WealthCard />
 
