@@ -267,6 +267,7 @@ export function useShopping() {
                 ...item,
                 purchased: !item.purchased,
                 purchasedAt: item.purchased ? undefined : new Date().toISOString(),
+                settled: undefined,
               }
             : item
         );
@@ -282,6 +283,15 @@ export function useShopping() {
           : current.map((item) =>
               item.id === id ? { ...item, quantity: String(Math.round(quantity * 100) / 100) } : item
             )
+      ),
+    []
+  );
+
+  /** The bought items were accounted for: the "כמה יצא?" prompt is done with them. */
+  const settle = useCallback(
+    (ids: string[]) =>
+      mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) =>
+        current.map((item) => (ids.includes(item.id) ? { ...item, settled: true } : item))
       ),
     []
   );
@@ -308,7 +318,7 @@ export function useShopping() {
   /** Start a new week's list. Regulars are never touched. */
   const clearAll = useCallback(() => mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, () => []), []);
 
-  return { items, add, toggle, setQuantity, setUnit, remove, clearBought, clearAll };
+  return { items, add, toggle, setQuantity, setUnit, remove, clearBought, clearAll, settle };
 }
 
 export type MoneyInput = {

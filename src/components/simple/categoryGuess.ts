@@ -41,3 +41,18 @@ export function splitAmountLine(line: string): { amount: string; title: string }
   const title = (line.slice(0, match.index) + " " + line.slice((match.index ?? 0) + match[0].length)).replace(/\s+/g, " ").trim();
   return { amount, title };
 }
+
+const PAYMENT = /לשלם|תשלום|לחדש|חשבון|ארנונה|ועד בית|שכר לימוד|ביטוח|קנס|אגרה|טסט|מנוי/;
+
+/**
+ * A task that is really a payment ("לשלם ארנונה", "חשבון חשמל", "לחדש ביטוח"):
+ * returns the name to record it under, or null for an ordinary task.
+ */
+export function paymentFromTask(title: string): string | null {
+  if (!PAYMENT.test(title)) return null;
+  const name = title
+    .replace(/^(?:ל?שלם|תשלום|לחדש|חידוש)\s+(?:את\s+|על\s+)?/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return name || title.trim();
+}

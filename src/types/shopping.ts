@@ -11,6 +11,8 @@ export type ShoppingItem = {
   purchasedAt?: string;
   /** "kg" when bought by weight; count otherwise. */
   unit?: "unit" | "kg";
+  /** Bought and already accounted for ("כמה יצא?" answered or skipped). */
+  settled?: boolean;
 };
 
 export function isShoppingItem(value: unknown): value is ShoppingItem {

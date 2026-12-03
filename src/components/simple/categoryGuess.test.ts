@@ -33,3 +33,17 @@ describe("splitAmountLine", () => {
     expect(splitAmountLine("חשמל")).toBeNull();
   });
 });
+
+import { paymentFromTask } from "./categoryGuess";
+
+describe("paymentFromTask", () => {
+  it("recognises payment tasks and keeps what was paid for", () => {
+    expect(paymentFromTask("לשלם ארנונה")).toBe("ארנונה");
+    expect(paymentFromTask("לשלם את חשבון החשמל")).toBe("חשבון החשמל");
+    expect(paymentFromTask("לחדש ביטוח רכב")).toBe("ביטוח רכב");
+  });
+  it("ignores ordinary tasks", () => {
+    expect(paymentFromTask("לקנות מתנה לסבתא")).toBeNull();
+    expect(paymentFromTask("רופא שיניים")).toBeNull();
+  });
+});

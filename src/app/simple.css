@@ -3125,3 +3125,59 @@ h3 .s-icon {
 .s-warn p {
   margin: 0 0 4px;
 }
+
+/* "כמה יצא?" after shopping or paying a bill */
+.s-paid {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--s-accent-soft);
+  background: linear-gradient(180deg, var(--s-accent-soft), var(--s-surface) 70%);
+}
+.s-paid-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+.s-paid .s-hint {
+  margin: 0;
+}
+.s-paid-fields {
+  display: grid;
+  gap: 8px;
+}
+.s-amount.s-amount-small {
+  font-size: 28px;
+  border: 1px solid var(--s-line);
+}
+.s-paid-actions {
+  display: grid;
+  gap: 6px;
+}
+
+.s-finish {
+  border-top: 0;
+}
+.s-paid-done {
+  margin: 0;
+}
+.s-paid > *,
+.s-paid-fields > *,
+.s-paid-actions > * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.s-paid .s-input,
+.s-paid .s-amount {
+  width: 100%;
+  margin: 0;
+}
+.s-paid .s-secondary-button {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}

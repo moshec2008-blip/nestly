@@ -99,7 +99,10 @@ export default function ScanReceipt({
   dataTour,
   acceptDrops = false,
   tripId,
+  onSaved,
 }: {
+  /** Called once the receipt (and its expense) were saved. */
+  onSaved?: () => void;
   /** Scanned from inside a trip: the expense belongs to it from the start. */
   tripId?: string;
   label?: ReactNode;
@@ -334,6 +337,7 @@ export default function ScanReceipt({
 
     setSavedInfo({ receiptId: saved.receiptId, hasPhoto: Boolean(saved.photos?.length) });
     setPhase("saved");
+    onSaved?.();
   }
 
   async function retryPhoto() {

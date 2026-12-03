@@ -2,8 +2,10 @@
 
 import { useMemo, useState } from "react";
 import type { FamilyTask } from "@/data/tasks";
-import { useTasks } from "@/components/simple/data";
-import { addDays, formatFriendlyDate, todayIso } from "@/components/simple/format";
+import { categoryLabel, useMoney, useTasks } from "@/components/simple/data";
+import { guessExpenseCategory, paymentFromTask } from "@/components/simple/categoryGuess";
+import PaidPrompt from "@/components/simple/PaidPrompt";
+import { addDays, formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
 import { TaskForm } from "@/components/simple/QuickAdd";
 import { CheckCircle, Empty, Sheet } from "@/components/simple/ui";
 import { Icon } from "@/components/simple/icons";
@@ -47,7 +49,21 @@ export function TaskRow({
 }
 
 export default function TasksScreen() {
-  const { tasks, toggle, remove } = useTasks();
+  const { tasks, toggle: toggleTask, remove } = useTasks();
+  const { add: addMoney, transactions } = useMoney();
+  const [paying, setPaying] = useState<{ task: FamilyTask; name: string } | null>(null);
+  const [paidNote, setPaidNote] = useState("");
+
+  // Done with "לשלם ארנונה"? One quiet question turns it into an expense.
+  function toggle(id: string) {
+    const task = tasks.find((item) => item.id === id);
+    toggleTask(id);
+    const name = task && task.status === "open" ? paymentFromTask(task.title) : null;
+    if (task && name) {
+      setPaidNote("");
+      setPaying({ task, name });
+    }
+  }
   const [adding, setAdding] = useState<"task" | "appointment" | null>(null);
   const [selected, setSelected] = useState<FamilyTask | null>(null);
   const [showDone, setShowDone] = useState(false);
@@ -76,6 +92,29 @@ export default function TasksScreen() {
 
   return (
     <div className="s-stack">
+      {paidNote && (
+        <p className="s-saved-line s-paid-done" role="status">
+          {paidNote}
+        </p>
+      )}
+      {paying && (
+        <PaidPrompt
+          title={`״${paying.task.title}״ בוצע. כמה שולם?`}
+          hint={`נרשם בכספים בקטגוריית ״${categoryLabel(guessExpenseCategory(paying.name, transactions) ?? "חשבונות")}״.`}
+          onSave={(amount) => {
+            addMoney({
+              type: "expense",
+              amount,
+              title: paying.name,
+              category: guessExpenseCategory(paying.name, transactions) ?? "חשבונות",
+              date: todayIso(),
+            });
+            setPaidNote(`✓ ${formatMoney(amount)} על ${paying.name} נרשמו בכספים`);
+            setPaying(null);
+          }}
+          onSkip={() => setPaying(null)}
+        />
+      )}
       <div className="s-row-2" data-tour="task-buttons">
         <button type="button" className="s-big-action" onClick={() => setAdding("task")}>
           <Icon name="check" /> משימה

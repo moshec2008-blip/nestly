@@ -8,6 +8,7 @@ import {
   setDepartment,
   unitOf,
   useRegulars,
+  useMoney,
   useShopping,
   type ShoppingRegular,
   type Unit,
@@ -19,6 +20,8 @@ import {
   normalizeDepartment,
 } from "@/components/simple/departments";
 import ScanReceipt from "@/components/simple/ScanReceipt";
+import PaidPrompt from "@/components/simple/PaidPrompt";
+import { addDays, todayIso } from "@/components/simple/format";
 import SwipeRow from "@/components/simple/SwipeRow";
 import { Icon } from "@/components/simple/icons";
 import { CheckCircle, Chips, Empty, Sheet } from "@/components/simple/ui";
@@ -213,7 +216,10 @@ export function AddBar({
 }
 
 function ListView({ openRegulars }: { openRegulars: () => void }) {
-  const { items, add, toggle, setQuantity, setUnit, clearBought, clearAll } = useShopping();
+  const { items, add, toggle, setQuantity, setUnit, clearBought, clearAll, settle } = useShopping();
+  const { add: addMoney } = useMoney();
+  const [recorded, setRecorded] = useState<number | null>(null);
+  const [finishing, setFinishing] = useState(false);
   const [clearing, setClearing] = useState(false);
   const { regulars } = useRegulars();
   const [showBought, setShowBought] = useState(false);
@@ -232,6 +238,14 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
   const estimateTotal = estimates.reduce<number>((sum, value) => sum + (value ?? 0), 0);
   const unknownPrices = estimates.filter((value) => value === null).length;
   const onList = new Set(toBuy.map((item) => item.title.trim()));
+
+  // Bought in the last days and not yet accounted for: ask once "כמה יצא?".
+  const since = addDays(todayIso(), -3);
+  const unsettled = bought.filter((item) => !item.settled && (item.purchasedAt ?? "").slice(0, 10) >= since);
+  const unsettledEstimate = unsettled.reduce((sum, item) => {
+    const trend = priceTrend(regularByTitle.get(item.title.trim()));
+    return sum + (trend ? trend.price * quantityOf(item) : 0);
+  }, 0);
   const suggestions = (regulars.length > 0 ? regulars.map((r) => r.title) : items.length === 0 ? STARTERS : [])
     .filter((title) => !onList.has(title))
     .slice(0, 6);
@@ -343,6 +357,52 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
           </a>
         )}
       </section>
+
+      {recorded !== null && (
+        <p className="s-saved-line s-paid-done" role="status">
+          ✓ {money.format(recorded)} נרשמו בכספים כהוצאה על הקנייה
+        </p>
+      )}
+
+      {unsettled.length > 0 && toBuy.length > 0 && !finishing && (
+        <button type="button" className="s-link-row s-card s-finish" onClick={() => setFinishing(true)}>
+          <span>סיימנו לקנות — לרשום כמה יצא</span>
+          <span aria-hidden="true">‹</span>
+        </button>
+      )}
+
+      {unsettled.length > 0 && (toBuy.length === 0 || finishing) && (
+        <PaidPrompt
+          title={`סיימתם לקנות? כמה יצא על ${unsettled.length === 1 ? "המוצר" : `${unsettled.length} המוצרים`}?`}
+          hint={
+            unsettledEstimate > 0
+              ? `לפי המחירים שאנחנו מכירים — בערך ${wholeMoney.format(Math.round(unsettledEstimate))}.`
+              : "ההוצאה תירשם בכספים בקטגוריית ״סופר״."
+          }
+          withPlace
+          extra={
+            <ScanReceipt
+              className="s-secondary-button"
+              label={
+                <>
+                  <Icon name="camera" /> יש קבלה? לסרוק אותה במקום
+                </>
+              }
+              onSaved={() => settle(unsettled.map((item) => item.id))}
+            />
+          }
+          onSave={(amount, place) => {
+            addMoney({ type: "expense", amount, title: place || "קנייה מהרשימה", category: "סופר", date: todayIso() });
+            settle(unsettled.map((item) => item.id));
+            setRecorded(amount);
+            setFinishing(false);
+          }}
+          onSkip={() => {
+            settle(unsettled.map((item) => item.id));
+            setFinishing(false);
+          }}
+        />
+      )}
 
       {bought.length > 0 && (
         <section className="s-card s-card-quiet">
