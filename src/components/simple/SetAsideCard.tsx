@@ -1,0 +1,389 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { INCOME_CATEGORIES, useMoney } from "@/components/simple/data";
+import { formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
+import { Icon } from "@/components/simple/icons";
+import { MoneyForm } from "@/components/simple/QuickAdd";
+import {
+  GIVING_CATEGORY,
+  HOLIDAYS,
+  goalStatus,
+  lastYearExtra,
+  maaserStatus,
+  useSetAside,
+  type Maaser,
+  type SavingGoal,
+} from "@/components/simple/setAside";
+import type { FinanceTransaction } from "@/data/finance";
+import { Sheet } from "@/components/simple/ui";
+import { useModuleAccess } from "@/components/simple/wealth";
+import { formatHebrewDate } from "@/utils/hebrewDate";
+
+type Editing =
+  | { kind: "choose" }
+  | { kind: "maaser" }
+  | { kind: "goal"; goal?: SavingGoal; holiday?: (typeof HOLIDAYS)[number]; simcha?: boolean }
+  | { kind: "give" };
+
+const toNumber = (text: string) => Number(text.replace(/[^\d.]/g, ""));
+
+function monthName(month: string) {
+  const [year, number] = month.split("-").map(Number);
+  return new Intl.DateTimeFormat("he-IL", { month: "long" }).format(new Date(year, number - 1, 1));
+}
+
+/**
+ * "להפריש": maaser from income and savings toward holidays and simchas, in one
+ * quiet card. Families that use none of it see only a small link.
+ */
+export default function SetAsideCard() {
+  const { transactions } = useMoney();
+  const { maaser, goals, saveMaaser, saveGoal, putAside, removeGoal } = useSetAside();
+  const canEdit = useModuleAccess("finance", "edit") === "edit";
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const today = todayIso();
+
+  const close = () => setEditing(null);
+  const empty = !maaser && goals.length === 0;
+
+  const sheet = (
+    <Sheet
+      open={editing !== null}
+      title={
+        editing?.kind === "maaser"
+          ? "מעשרות"
+          : editing?.kind === "give"
+            ? "רישום נתינה"
+            : editing?.kind === "goal"
+              ? editing.goal?.name ?? editing.holiday?.name ?? "שמחה"
+              : "מה להפריש?"
+      }
+      onClose={close}
+    >
+      {editing?.kind === "choose" && (
+        <div className="s-form">
+          {!maaser && (
+            <button type="button" className="s-link-row s-choice-row" onClick={() => setEditing({ kind: "maaser" })}>
+              <span>
+                <strong>מעשרות</strong>
+                <span className="s-row-sub">חלק מההכנסות, ומה כבר ניתן</span>
+              </span>
+              <span aria-hidden="true">‹</span>
+            </button>
+          )}
+          <p className="s-label">לחג</p>
+          <div className="s-chips">
+            {HOLIDAYS.filter((holiday) => !goals.some((goal) => goal.name === holiday.name)).map((holiday) => (
+              <button key={holiday.name} type="button" className="s-chip" onClick={() => setEditing({ kind: "goal", holiday })}>
+                {holiday.name}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="s-link-row s-choice-row" onClick={() => setEditing({ kind: "goal", simcha: true })}>
+            <span>
+              <strong>שמחה או הוצאה גדולה</strong>
+              <span className="s-row-sub">חתונה, בר מצווה, ברית — עם תאריך</span>
+            </span>
+            <span aria-hidden="true">‹</span>
+          </button>
+        </div>
+      )}
+      {editing?.kind === "maaser" && <MaaserForm maaser={maaser} today={today} saveMaaser={saveMaaser} onDone={close} />}
+      {editing?.kind === "give" && <MoneyForm type="expense" category={GIVING_CATEGORY} onDone={close} />}
+      {editing?.kind === "goal" && (
+        <GoalForm
+          goal={editing.goal}
+          holiday={editing.holiday}
+          simcha={editing.simcha}
+          today={today}
+          transactions={transactions}
+          onSave={(goal) => {
+            saveGoal(goal);
+            close();
+          }}
+          onRemove={
+            editing.goal
+              ? () => {
+                  removeGoal(editing.goal!.id);
+                  close();
+                }
+              : undefined
+          }
+        />
+      )}
+    </Sheet>
+  );
+
+  if (empty) {
+    if (!canEdit) return null;
+    return (
+      <>
+        <button type="button" className="s-budget-link" onClick={() => setEditing({ kind: "choose" })}>
+          <Icon name="coins" /> להפריש: מעשרות, חגים ושמחות
+        </button>
+        {sheet}
+      </>
+    );
+  }
+
+  const maaserNow = maaser ? maaserStatus(maaser, transactions) : null;
+  const sortedGoals = goals
+    .map((goal) => ({ goal, status: goalStatus(goal, today) }))
+    .sort((a, b) => a.status.date.localeCompare(b.status.date));
+  const thisMonth = sortedGoals.reduce((sum, { status }) => sum + (status.doneThisMonth ? 0 : status.monthly), 0);
+
+  return (
+    <section className="s-card s-setaside" aria-labelledby="setaside-title">
+      <header className="s-card-header">
+        <h2 id="setaside-title">להפריש</h2>
+        {canEdit && (
+          <button type="button" className="s-text-button" onClick={() => setEditing({ kind: "choose" })}>
+            + הוספה
+          </button>
+        )}
+      </header>
+      {thisMonth > 0 && (
+        <p className="s-setaside-total">
+          החודש לשים בצד לחגים ולשמחות: <strong>{formatMoney(thisMonth)}</strong>
+        </p>
+      )}
+      <ul className="s-list">
+        {maaser && maaserNow && (
+          <li className="s-setaside-row">
+            <button type="button" className="s-row s-row-button" onClick={() => canEdit && setEditing({ kind: "maaser" })}>
+              <span className="s-row-main">
+                <span className="s-row-title">מעשרות · {maaser.percent}%</span>
+                <span className="s-row-sub">
+                  ניתן {formatMoney(maaserNow.given)} מתוך {formatMoney(maaserNow.due)} מאז {monthName(maaser.startMonth)}
+                </span>
+              </span>
+              <span className="s-money-amount s-setaside-amount">
+                {maaserNow.left > 0 ? `נותר ${formatMoney(maaserNow.left)}` : maaserNow.ahead > 0 ? `ניתן ${formatMoney(maaserNow.ahead)} מראש` : "✓ הכול ניתן"}
+              </span>
+              <span className="s-chev" aria-hidden="true">‹</span>
+            </button>
+            {canEdit && (
+              <button type="button" className="s-setaside-action" onClick={() => setEditing({ kind: "give" })}>
+                רישום נתינה
+              </button>
+            )}
+          </li>
+        )}
+        {sortedGoals.map(({ goal, status }) => (
+          <li key={goal.id} className="s-setaside-row">
+            <button type="button" className="s-row s-row-button" onClick={() => canEdit && setEditing({ kind: "goal", goal })}>
+              <span className="s-row-main">
+                <span className="s-row-title">{goal.name}</span>
+                <span className="s-row-sub">
+                  {status.passed
+                    ? `עבר ב־${formatFriendlyDate(status.date)}`
+                    : `${formatHebrewDate(status.date)} · עוד ${status.months === 1 ? "חודש" : `${status.months} חודשים`}`}
+                  {goal.target ? ` · נצבר ${formatMoney(status.saved)} מתוך ${formatMoney(goal.target)}` : ""}
+                </span>
+              </span>
+              <span className="s-money-amount s-setaside-amount">
+                {status.passed
+                  ? ""
+                  : status.doneThisMonth
+                    ? "✓ הופרש החודש"
+                    : status.monthly > 0
+                      ? `${formatMoney(status.monthly)} בחודש`
+                      : goal.target
+                        ? "✓ מוכן"
+                        : "בלי סכום"}
+              </span>
+              <span className="s-chev" aria-hidden="true">‹</span>
+            </button>
+            {canEdit && !status.passed && status.monthly > 0 && !status.doneThisMonth && (
+              <button type="button" className="s-setaside-action" onClick={() => putAside(goal, status.monthly, today)}>
+                הפרשנו {formatMoney(status.monthly)} החודש
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="s-hint s-pad-x s-setaside-note">שמים בצד — לא הוצאה. רק הנתינה עצמה נרשמת בכספים.</p>
+      {sheet}
+    </section>
+  );
+}
+
+function MaaserForm({
+  maaser,
+  today,
+  saveMaaser,
+  onDone,
+}: {
+  maaser: Maaser | null;
+  today: string;
+  saveMaaser: (next: Omit<Maaser, "id" | "kind"> | null) => void;
+  onDone: () => void;
+}) {
+  const [percent, setPercent] = useState(maaser ? String(maaser.percent) : "");
+  const [start, setStart] = useState(maaser?.startMonth ?? today.slice(0, 7));
+  const [excluded, setExcluded] = useState<string[]>(maaser?.excluded ?? []);
+  const value = toNumber(percent);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (value > 0 && value <= 100) {
+      saveMaaser({ percent: value, startMonth: start, excluded });
+      onDone();
+    }
+  }
+
+  return (
+    <form className="s-form" onSubmit={submit}>
+      <label className="s-field">
+        <span className="s-label">כמה אחוז מההכנסות להפריש?</span>
+        <input className="s-input" inputMode="decimal" value={percent} onChange={(event) => setPercent(event.target.value)} placeholder="למשל 10" />
+      </label>
+      <label className="s-field">
+        <span className="s-label">לספור מחודש</span>
+        <input className="s-input" type="month" value={start} onChange={(event) => setStart(event.target.value)} />
+      </label>
+      <p className="s-label" id="maaser-included">אילו הכנסות נספרות</p>
+      <div className="s-chips" aria-labelledby="maaser-included">
+        {INCOME_CATEGORIES.map((category) => {
+          const on = !excluded.includes(category);
+          return (
+            <button
+              key={category}
+              type="button"
+              className="s-chip"
+              aria-pressed={on}
+              data-active={on ? "true" : undefined}
+              onClick={() => setExcluded(on ? [...excluded, category] : excluded.filter((item) => item !== category))}
+            >
+              {on ? "✓ " : ""}
+              {category}
+            </button>
+          );
+        })}
+      </div>
+      <p className="s-hint">
+        האחוז ומה נכלל בחשבון נקבעים על ידכם. נתינה נרשמת כהוצאה בקטגוריית ״{GIVING_CATEGORY}״ ומקטינה את מה שנותר.
+      </p>
+      <button type="submit" className="s-primary" disabled={!(value > 0 && value <= 100)}>
+        שמירה
+      </button>
+      {maaser && (
+        <button
+          type="button"
+          className="s-text-button s-center"
+          onClick={() => {
+            saveMaaser(null);
+            onDone();
+          }}
+        >
+          הפסקת המעקב
+        </button>
+      )}
+    </form>
+  );
+}
+
+function GoalForm({
+  goal,
+  holiday,
+  simcha,
+  today,
+  transactions,
+  onSave,
+  onRemove,
+}: {
+  today: string;
+  transactions: FinanceTransaction[];
+  goal?: SavingGoal;
+  holiday?: (typeof HOLIDAYS)[number];
+  simcha?: boolean;
+  onSave: (goal: Omit<SavingGoal, "id" | "kind"> & { id?: string }) => void;
+  onRemove?: () => void;
+}) {
+  const isSimcha = simcha || Boolean(goal && !goal.hebrew);
+  const hebrew = goal?.hebrew ?? holiday?.date;
+  const [name, setName] = useState(goal?.name ?? holiday?.name ?? "");
+  const [date, setDate] = useState(goal?.date ?? "");
+  const [target, setTarget] = useState(goal?.target ? String(goal.target) : "");
+  const status = goal ? goalStatus(goal, today) : null;
+  const [saved, setSaved] = useState(status?.saved ? String(status.saved) : "");
+  const extra = hebrew ? lastYearExtra(hebrew, transactions, today) : null;
+  const preview: SavingGoal = {
+    id: "preview",
+    kind: "event",
+    name,
+    ...(hebrew ? { hebrew } : { date }),
+    target: toNumber(target) || undefined,
+    saved: toNumber(saved),
+    cycle: "",
+  };
+  const previewStatus = (hebrew || date) && toNumber(target) > 0 ? goalStatus(preview, today) : null;
+  const when = previewStatus ? previewStatus.date : hebrew ? goalStatus(preview, today).date : date;
+  const left = previewStatus ? Math.max(0, toNumber(target) - toNumber(saved)) : 0;
+  const monthly = previewStatus ? Math.ceil(left / previewStatus.months / 10) * 10 : 0;
+  const ready = name.trim() && (hebrew || date);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!ready) return;
+    const occurrence = hebrew ? goalStatus(preview, today).date : date;
+    onSave({
+      id: goal?.id,
+      name: name.trim(),
+      ...(hebrew ? { hebrew } : { date }),
+      target: toNumber(target) || undefined,
+      saved: toNumber(saved),
+      cycle: occurrence,
+      lastMonth: goal?.lastMonth,
+    });
+  }
+
+  return (
+    <form className="s-form" onSubmit={submit}>
+      {isSimcha && (
+        <>
+          <label className="s-field">
+            <span className="s-label">מה השמחה?</span>
+            <input className="s-input" value={name} onChange={(event) => setName(event.target.value)} placeholder="למשל: חתונה של יעקב" />
+          </label>
+          <label className="s-field">
+            <span className="s-label">תאריך</span>
+            <input className="s-input" type="date" value={date} min={today} onChange={(event) => setDate(event.target.value)} />
+          </label>
+        </>
+      )}
+      {when && (
+        <p className="s-detail">
+          {formatHebrewDate(when)} · {formatFriendlyDate(when)}
+        </p>
+      )}
+      <label className="s-field">
+        <span className="s-label">כמה צריך בערך?</span>
+        <input className="s-input" inputMode="numeric" value={target} onChange={(event) => setTarget(event.target.value)} placeholder="₪" />
+      </label>
+      {extra !== null && (
+        <button type="button" className="s-chip-suggest" onClick={() => setTarget(String(extra))}>
+          בשנה שעברה יצאו בתקופה הזו בערך {formatMoney(extra)} יותר מבחודש רגיל — להשתמש בסכום הזה
+        </button>
+      )}
+      <label className="s-field">
+        <span className="s-label">כמה כבר שמנו בצד?</span>
+        <input className="s-input" inputMode="numeric" value={saved} onChange={(event) => setSaved(event.target.value)} placeholder="₪ (לא חובה)" />
+      </label>
+      {previewStatus && left > 0 && (
+        <p className="s-hint">
+          עוד {previewStatus.months === 1 ? "חודש" : `${previewStatus.months} חודשים`} — להפריש בערך {formatMoney(monthly)} בחודש.
+        </p>
+      )}
+      <button type="submit" className="s-primary" disabled={!ready}>
+        שמירה
+      </button>
+      {onRemove && (
+        <button type="button" className="s-text-button s-center" onClick={onRemove}>
+          הסרה
+        </button>
+      )}
+    </form>
+  );
+}

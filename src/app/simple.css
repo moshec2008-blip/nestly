@@ -3192,3 +3192,51 @@ h3 .s-icon {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* להפריש: maaser and holiday / simcha savings */
+.s-setaside-total {
+  margin: 0;
+  padding: 0 18px 8px;
+  color: var(--s-ink-soft);
+  font-size: 15px;
+}
+.s-setaside-total strong {
+  color: var(--s-ink);
+}
+.s-setaside-row {
+  border-top: 1px solid var(--s-line);
+}
+.s-setaside-row .s-row {
+  border-top: 0;
+}
+.s-setaside-amount {
+  direction: rtl;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.s-setaside-action {
+  display: block;
+  margin: -4px 18px 12px;
+  margin-inline-start: auto;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--s-line);
+  border-radius: 999px;
+  background: var(--s-accent-soft);
+  color: var(--s-accent);
+  font-family: inherit;
+  cursor: pointer;
+}
+.s-setaside-note {
+  margin: 4px 0 14px;
+}
+.s-choice-row {
+  border: 1px solid var(--s-line);
+  border-radius: 16px;
+  background: var(--s-surface);
+}
+.s-choice-row strong {
+  display: block;
+}

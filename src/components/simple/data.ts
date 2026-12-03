@@ -460,6 +460,7 @@ export const EXPENSE_CATEGORIES = [
   "ילדים",
   "ביגוד",
   "מתנות",
+  "צדקה",
   "טיולים",
   "אחר",
 ] as const;

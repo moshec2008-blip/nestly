@@ -72,14 +72,17 @@ export function ShoppingForm({ onDone }: { onDone: () => void }) {
 export function MoneyForm({
   type,
   onDone,
+  category: presetCategory,
 }: {
   type: "income" | "expense";
   onDone: () => void;
+  /** Start with this category chosen (e.g. "צדקה" from the maaser line). */
+  category?: string;
 }) {
   const { add, transactions } = useMoney();
   const categories = type === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
   const [amount, setAmount] = useState("");
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(presetCategory ?? null);
   const [title, setTitle] = useState("");
   const [when, setWhen] = useState<"today" | "yesterday" | "other">("today");
   const [date, setDate] = useState(todayIso());

@@ -14,6 +14,7 @@ describe("guessExpenseCategory", () => {
     expect(guessExpenseCategory("חשבון חשמל", [])).toBe("חשבונות");
     expect(guessExpenseCategory("פלאפל", [])).toBe("סופר");
     expect(guessExpenseCategory("תרופות", [])).toBe("בריאות");
+    expect(guessExpenseCategory("תרומה לישיבה", [])).toBe("צדקה");
   });
   it("returns null when unsure or empty", () => {
     expect(guessExpenseCategory("", [])).toBeNull();
