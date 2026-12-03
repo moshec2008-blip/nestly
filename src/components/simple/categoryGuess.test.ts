@@ -20,3 +20,16 @@ describe("guessExpenseCategory", () => {
     expect(guessExpenseCategory("משהו", [])).toBeNull();
   });
 });
+
+import { splitAmountLine } from "./categoryGuess";
+
+describe("splitAmountLine", () => {
+  it("takes the amount out of a short line", () => {
+    expect(splitAmountLine("דלק 120")).toEqual({ amount: "120", title: "דלק" });
+    expect(splitAmountLine("35 פלאפל")).toEqual({ amount: "35", title: "פלאפל" });
+    expect(splitAmountLine("שופרסל 350.5 ש\"ח")).toEqual({ amount: "350.5", title: "שופרסל" });
+  });
+  it("leaves lines without a number alone", () => {
+    expect(splitAmountLine("חשמל")).toBeNull();
+  });
+});

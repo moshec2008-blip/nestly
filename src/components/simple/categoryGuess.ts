@@ -29,3 +29,15 @@ export function guessExpenseCategory(title: string, history: FinanceTransaction[
 
   return WORDS.find(([, pattern]) => pattern.test(title))?.[0] ?? null;
 }
+
+/**
+ * One line, the way people say it: "דלק 120", "120 פלאפל", "שופרסל 350.5".
+ * Returns the amount and the words without it, or null when there is no number.
+ */
+export function splitAmountLine(line: string): { amount: string; title: string } | null {
+  const match = line.match(/(?:^|\s)₪?\s*(\d+(?:[.,]\d{1,2})?)\s*(?:₪|ש"ח|שח|שקל(?:ים)?)?(?=\s|$)/);
+  if (!match) return null;
+  const amount = match[1].replace(",", ".");
+  const title = (line.slice(0, match.index) + " " + line.slice((match.index ?? 0) + match[0].length)).replace(/\s+/g, " ").trim();
+  return { amount, title };
+}

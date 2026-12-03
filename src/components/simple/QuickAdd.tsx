@@ -11,8 +11,8 @@ import {
   useShopping,
   useTasks,
 } from "@/components/simple/data";
-import { addDays, formatFriendlyDate, todayIso } from "@/components/simple/format";
-import { guessExpenseCategory } from "@/components/simple/categoryGuess";
+import { addDays, formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
+import { guessExpenseCategory, splitAmountLine } from "@/components/simple/categoryGuess";
 import { Chips, Sheet } from "@/components/simple/ui";
 import { Icon, type IconName } from "@/components/simple/icons";
 
@@ -88,17 +88,22 @@ export function MoneyForm({
 
   // Amount and "on what" are enough; the category follows from the words
   // (or from what the family chose before for the same business).
-  const guessed = type === "expense" ? guessExpenseCategory(title, transactions) : null;
+  const guessed = type === "expense" ? guessExpenseCategory(splitAmountLine(title)?.title ?? title, transactions) : null;
   const category = picked ?? guessed ?? (type === "expense" ? "אחר" : categories[0]);
   const whenLabel = when === "today" ? "היום" : when === "yesterday" ? "אתמול" : formatFriendlyDate(date);
 
+  // "דלק 120" written in one line (amount left empty) is understood too.
+  const oneLine = !(value > 0) ? splitAmountLine(title) : null;
+  const finalValue = value > 0 ? value : Number(oneLine?.amount ?? 0);
+  const finalTitle = oneLine ? oneLine.title : title;
+
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!(value > 0)) return;
+    if (!(finalValue > 0)) return;
     add({
       type,
-      amount: value,
-      title,
+      amount: finalValue,
+      title: finalTitle,
       category,
       date: when === "today" ? todayIso() : when === "yesterday" ? addDays(todayIso(), -1) : date,
     });
@@ -134,7 +139,7 @@ export function MoneyForm({
         enterKeyHint="done"
         value={title}
         onChange={(event) => setTitle(event.target.value)}
-        placeholder={type === "expense" ? "על מה? למשל: דלק, חשמל, פלאפל" : "מאיפה? למשל: משכורת"}
+        placeholder={type === "expense" ? "על מה? למשל: דלק, או ״דלק 120״" : "מאיפה? למשל: משכורת"}
         aria-label={type === "expense" ? "על מה" : "מאיפה"}
       />
 
@@ -186,8 +191,9 @@ export function MoneyForm({
         </>
       )}
 
-      <button type="submit" className="s-primary" disabled={!(value > 0)}>
+      <button type="submit" className="s-primary" disabled={!(finalValue > 0)}>
         {type === "expense" ? "שמירת ההוצאה" : "שמירת ההכנסה"}
+        {oneLine ? ` · ${formatMoney(finalValue)}` : ""}
       </button>
     </form>
   );
