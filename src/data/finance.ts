@@ -21,6 +21,8 @@ export type FinanceTransaction = {
   tripCategory?: string;
   /** A refund (category "החזר"): the expense category it returns money to. */
   refundOf?: string;
+  /** One payment of a purchase in installments; `group` is shared by all its payments. */
+  installment?: { group: string; index: number; count: number; total: number };
 };
 
 export function isFinanceTransaction(
@@ -49,6 +51,13 @@ export function isFinanceTransaction(
     (transaction.tripId === undefined || typeof transaction.tripId === "string") &&
     (transaction.tripCategory === undefined || typeof transaction.tripCategory === "string") &&
     (transaction.refundOf === undefined || typeof transaction.refundOf === "string") &&
+    (transaction.installment === undefined ||
+      (typeof transaction.installment === "object" &&
+        transaction.installment !== null &&
+        typeof transaction.installment.group === "string" &&
+        typeof transaction.installment.index === "number" &&
+        typeof transaction.installment.count === "number" &&
+        typeof transaction.installment.total === "number")) &&
     (transaction.source === undefined ||
       transaction.source === "manual" ||
       transaction.source === "receipt_scan" ||

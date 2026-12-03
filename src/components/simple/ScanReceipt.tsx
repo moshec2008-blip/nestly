@@ -19,6 +19,8 @@ import {
 } from "@/components/simple/data";
 import { formatFriendlyDate, formatMoney, formatMonth, todayIso } from "@/components/simple/format";
 import { findMatchingExpense } from "@/components/simple/statementImport";
+import { splitInstallments } from "@/components/simple/installments";
+import InstallmentsPicker from "@/components/simple/InstallmentsPicker";
 import { TRIP_CATEGORIES, TRIP_MONTH_CATEGORY, guessTripCategory } from "@/components/simple/trips";
 import { Chips, Sheet } from "@/components/simple/ui";
 import { getSupabase } from "@/lib/supabase/client";
@@ -125,6 +127,8 @@ export default function ScanReceipt({
   const [duplicate, setDuplicate] = useState(false);
   /** When the expense is already recorded: attach the receipt to it (default) or add a new one. */
   const [useExisting, setUseExisting] = useState(true);
+  const [installments, setInstallments] = useState(1);
+  const [askInstallments, setAskInstallments] = useState(false);
   const [linkedOnSave, setLinkedOnSave] = useState(false);
   const { transactions, update } = useMoney();
   const [tripCategory, setTripCategory] = useState("אחר");
@@ -254,7 +258,14 @@ export default function ScanReceipt({
 
   const value = Number(amount.replace(/[^\d.]/g, ""));
   const match =
-    phase === "review" && saveExpense ? findMatchingExpense({ amount: value, date, title }, transactions, linkedIds) : undefined;
+    phase === "review" && saveExpense
+      ? findMatchingExpense(
+          // In installments the card charges the first payment, not the total.
+          { amount: installments > 1 && value > 0 ? splitInstallments(value, installments, date)[0].amount : value, date, title },
+          transactions,
+          linkedIds
+        )
+      : undefined;
   const linking = Boolean(match) && useExisting;
 
   async function save() {
@@ -279,6 +290,7 @@ export default function ScanReceipt({
           category: tripId ? TRIP_MONTH_CATEGORY : category,
           date,
           ...(tripId ? { tripId, tripCategory } : {}),
+          ...(installments > 1 ? { installments } : {}),
         });
       }
     }
@@ -567,6 +579,21 @@ export default function ScanReceipt({
               />
               <span>לשמור כהוצאה בכספים</span>
             </label>
+
+            {saveExpense &&
+              (askInstallments ? (
+                <InstallmentsPicker
+                  id="scan-installments-label"
+                  value={installments}
+                  onChange={setInstallments}
+                  total={value}
+                  date={date}
+                />
+              ) : (
+                <button type="button" className="s-text-button" onClick={() => setAskInstallments(true)}>
+                  שולם בתשלומים?
+                </button>
+              ))}
 
             {match && (
               <div className="s-match" role="group" aria-labelledby="scan-match-title">

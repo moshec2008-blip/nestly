@@ -5,6 +5,16 @@ import { onDroppedFiles } from "@/components/simple/FileDrop";
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, addStatementLines, categoryLabel, useMoney } from "@/components/simple/data";
 import { guessExpenseCategory, guessIncomeCategory, refineImportedCategory } from "@/components/simple/categoryGuess";
 import { REFUND_CATEGORY } from "@/components/simple/moneyMath";
+import { installmentFromText } from "@/components/simple/installments";
+
+/** The reader's installment fields, or "2 מתוך 6" in the description. */
+function withInstallment(line: StatementLine): Pick<StatementLine, "installmentIndex" | "installmentCount"> {
+  const index = Number(line.installmentIndex);
+  const count = Number(line.installmentCount);
+  if (index >= 1 && count > 1 && index <= count) return { installmentIndex: index, installmentCount: count };
+  const found = installmentFromText(line.description);
+  return found ? { installmentIndex: found.index, installmentCount: found.count } : { installmentIndex: undefined, installmentCount: undefined };
+}
 import { formatMoney } from "@/components/simple/format";
 import { toJpegBase64 } from "@/components/simple/ScanReceipt";
 import {
@@ -146,6 +156,7 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
       const analysis = response.analysis as { isStatement?: boolean; source?: string; transactions?: StatementLine[] };
       let found = (analysis.transactions ?? []).map((line) => ({
         ...line,
+        ...withInstallment(line),
         amount: Math.round(Number(line.amount) * 100) / 100,
         category: (() => {
           const read = categoriesFor(line).includes(line.category) ? line.category : "אחר";
@@ -212,6 +223,9 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
           title: line.description,
           category: line.category,
           date: line.date,
+          ...(line.installmentIndex && line.installmentCount
+            ? { installment: { index: line.installmentIndex, count: line.installmentCount } }
+            : {}),
           // A store refund on the statement lowers that store's category.
           ...(line.direction === "in" && line.category === REFUND_CATEGORY
             ? { refundOf: guessExpenseCategory(line.description.replace(/החזר|זיכוי/g, " ").trim(), transactions) ?? undefined }
@@ -310,6 +324,7 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
                       <span className="s-row-title">{line.description}</span>
                       <span className="s-row-sub">
                         {shortDate(line.date)}
+                        {line.installmentIndex && line.installmentCount ? ` · תשלום ${line.installmentIndex} מתוך ${line.installmentCount}` : ""}
                         {status[index] === "existing" && " · כבר רשום"}
                         {status[index] === "card" && " · חיוב כרטיס אשראי"}
                       </span>

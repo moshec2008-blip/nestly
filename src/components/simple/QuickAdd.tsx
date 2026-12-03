@@ -14,6 +14,7 @@ import {
 import { addDays, formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
 import { guessExpenseCategory, guessIncomeCategory, splitAmountLine } from "@/components/simple/categoryGuess";
 import { REFUND_CATEGORY } from "@/components/simple/moneyMath";
+import InstallmentsPicker from "@/components/simple/InstallmentsPicker";
 import { Chips, Sheet } from "@/components/simple/ui";
 import { Icon, type IconName } from "@/components/simple/icons";
 
@@ -88,6 +89,7 @@ export function MoneyForm({
   const [when, setWhen] = useState<"today" | "yesterday" | "other">("today");
   const [date, setDate] = useState(todayIso());
   const [details, setDetails] = useState(false);
+  const [installments, setInstallments] = useState(1);
   const value = Number(amount.replace(/[^\d.]/g, ""));
 
   // Amount and "on what" are enough; the category follows from the words
@@ -117,6 +119,7 @@ export function MoneyForm({
       category,
       date: when === "today" ? todayIso() : when === "yesterday" ? addDays(todayIso(), -1) : date,
       ...(refundOf ? { refundOf } : {}),
+      ...(type === "expense" && installments > 1 ? { installments } : {}),
     });
     onDone();
   }
@@ -164,6 +167,7 @@ export function MoneyForm({
           {categoryLabel(category)}
           {refundOf ? ` על ${categoryLabel(refundOf)}` : ""}
           {guessed && !picked ? " (לפי מה שכתבת)" : ""} · {whenLabel}
+          {installments > 1 ? ` · ${installments} תשלומים` : ""}
         </span>
         <span className="s-quick-change">{details ? "סגירה" : "שינוי"}</span>
       </button>
@@ -216,6 +220,15 @@ export function MoneyForm({
               value={date}
               onChange={(event) => setDate(event.target.value)}
               aria-label="תאריך"
+            />
+          )}
+          {type === "expense" && (
+            <InstallmentsPicker
+              id="quick-installments-label"
+              value={installments}
+              onChange={setInstallments}
+              total={finalValue}
+              date={when === "today" ? todayIso() : when === "yesterday" ? addDays(todayIso(), -1) : date}
             />
           )}
         </>

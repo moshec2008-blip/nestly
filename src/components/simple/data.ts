@@ -11,6 +11,7 @@ import { createUuid } from "@/utils/ids";
 import { readStorageArray, writeStorage, type StorageValidator } from "@/utils/storage";
 import { todayIso } from "@/components/simple/format";
 import { guessDepartment, normalizeDepartment } from "@/components/simple/departments";
+import { splitInstallments } from "@/components/simple/installments";
 
 /**
  * Read-modify-write straight to storage. Forms live in sheets that close
@@ -331,7 +332,59 @@ export type MoneyInput = {
   tripCategory?: string;
   /** A refund: the expense category it returns money to. */
   refundOf?: string;
+  /** Split this purchase into this many monthly payments (amount = the whole purchase). */
+  installments?: number;
+  /** Already one payment (a statement line "2 מתוך 6"). */
+  installment?: { index: number; count: number };
 };
+
+/**
+ * The one place a MoneyInput becomes stored transactions — by hand, from a
+ * receipt or from a statement. A purchase in installments becomes one
+ * expense per month.
+ */
+function toTransactions(input: MoneyInput, source: NonNullable<FinanceTransaction["source"]>): FinanceTransaction[] {
+  const base = {
+    title: input.title.trim() || input.category,
+    category: input.category,
+    type: input.type,
+    status: "done" as const,
+    source,
+    ...(input.tripId ? { tripId: input.tripId, tripCategory: input.tripCategory } : {}),
+    ...(input.refundOf ? { refundOf: input.refundOf } : {}),
+  };
+  const date = input.date || todayIso();
+  const count = input.type === "expense" ? (input.installments ?? 1) : 1;
+  if (count > 1) {
+    const group = createUuid();
+    return splitInstallments(input.amount, count, date).map((part, index) => ({
+      ...base,
+      id: createUuid(),
+      amount: part.amount,
+      date: part.date,
+      installment: { group, index: index + 1, count, total: input.amount },
+    }));
+  }
+  const note = input.installment;
+  return [
+    {
+      ...base,
+      id: createUuid(),
+      amount: input.amount,
+      date,
+      ...(note
+        ? {
+            installment: {
+              group: `statement:${base.title}:${note.count}:${Math.round(input.amount)}`,
+              index: note.index,
+              count: note.count,
+              total: input.amount * note.count,
+            },
+          }
+        : {}),
+    },
+  ];
+}
 
 export function useMoney() {
   const [transactions] = usePersistentArrayState<FinanceTransaction>(
@@ -344,26 +397,21 @@ export function useMoney() {
     (input: MoneyInput) => {
       if (!(input.amount > 0)) return;
       mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => [
-        {
-          id: createUuid(),
-          title: input.title.trim() || input.category,
-          category: input.category,
-          amount: input.amount,
-          type: input.type,
-          date: input.date || todayIso(),
-          status: "done",
-          source: "manual",
-          ...(input.tripId ? { tripId: input.tripId, tripCategory: input.tripCategory } : {}),
-          ...(input.refundOf ? { refundOf: input.refundOf } : {}),
-        },
+        ...toTransactions(input, "manual"),
         ...current,
       ]);
     },
     []
   );
 
+  /** Removes one transaction; a purchase split here into installments goes with all its payments. */
   const remove = useCallback(
-    (id: string) => mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => current.filter((item) => item.id !== id)),
+    (id: string) =>
+      mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => {
+        const group = current.find((item) => item.id === id)?.installment?.group;
+        const whole = group && !group.startsWith("statement:");
+        return current.filter((item) => item.id !== id && !(whole && item.installment?.group === group));
+      }),
     []
   );
 
@@ -512,22 +560,9 @@ export function archiveReceipt(receipt: Omit<ScannedReceipt, "scannedAt">): bool
 
 /** Add an expense and return its id (used to link a scanned receipt). */
 export function addExpenseNow(input: MoneyInput): string {
-  const id = createUuid();
-  mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => [
-    {
-      id,
-      title: input.title.trim() || input.category,
-      category: input.category,
-      amount: input.amount,
-      type: input.type,
-      date: input.date || todayIso(),
-      status: "done",
-      source: "receipt_scan",
-      ...(input.tripId ? { tripId: input.tripId, tripCategory: input.tripCategory } : {}),
-    },
-    ...current,
-  ]);
-  return id;
+  const created = toTransactions(input, "receipt_scan");
+  mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => [...created, ...current]);
+  return created[0].id;
 }
 
 /** Save several reviewed statement lines in one write. */
@@ -535,17 +570,7 @@ export function addStatementLines(lines: MoneyInput[]): number {
   const valid = lines.filter((line) => line.amount > 0);
   if (valid.length === 0) return 0;
   mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => [
-    ...valid.map((input) => ({
-      id: createUuid(),
-      title: input.title.trim() || input.category,
-      category: input.category,
-      amount: input.amount,
-      type: input.type,
-      date: input.date || todayIso(),
-      status: "done" as const,
-      source: "statement" as const,
-      ...(input.refundOf ? { refundOf: input.refundOf } : {}),
-    })),
+    ...valid.flatMap((input) => toTransactions(input, "statement")),
     ...current,
   ]);
   return valid.length;

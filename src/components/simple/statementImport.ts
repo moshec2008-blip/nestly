@@ -7,6 +7,9 @@ export type StatementLine = {
   direction: "in" | "out";
   category: string;
   isCardTotal?: boolean;
+  /** "תשלום 2 מתוך 6" on a card statement. */
+  installmentIndex?: number;
+  installmentCount?: number;
 };
 
 /** A spreadsheet cell as the reader returns it. */
@@ -109,6 +112,37 @@ function daysBetween(a: string, b: string) {
  * earlier import)? Same direction, same amount, and within three days.
  */
 export function findExisting(line: StatementLine, existing: FinanceTransaction[]): FinanceTransaction | undefined {
+  // A numbered payment is matched by its number only; another payment of the same purchase is not it.
+  const others = line.installmentIndex ? existing.filter((item) => !item.installment) : existing;
+  return findInstallmentPayment(line, existing) ?? findSameLine(line, others);
+}
+
+/**
+ * A card line that is a payment of a purchase recorded in installments (or
+ * recorded whole, as one expense): same business, the payment amount (±1 ₪
+ * for rounding), within a month. A line marked "2 מתוך 6" matches payment 2.
+ */
+function findInstallmentPayment(line: StatementLine, existing: FinanceTransaction[]): FinanceTransaction | undefined {
+  if (line.direction !== "out") return undefined;
+  const name = normalize(line.description).replace(/תשלום|\d+|מתוך/g, "");
+  const sameBusiness = (item: FinanceTransaction) => {
+    const title = normalize(item.title);
+    return Boolean(title && name && (title.includes(name) || name.includes(title)));
+  };
+  const count = line.installmentCount ?? 0;
+  return existing.find((item) => {
+    if (item.type !== "expense" || !sameBusiness(item)) return false;
+    if (item.installment) {
+      if (Math.abs(item.amount - line.amount) > 1) return false;
+      if (line.installmentIndex && item.installment.count === count) return item.installment.index === line.installmentIndex;
+      return daysBetween(item.date, line.date) <= 35;
+    }
+    // The whole purchase was recorded at once; the card charges it in parts.
+    return count > 1 && Math.abs(item.amount - line.amount * count) <= count && daysBetween(item.date, line.date) <= 31 * count;
+  });
+}
+
+function findSameLine(line: StatementLine, existing: FinanceTransaction[]): FinanceTransaction | undefined {
   const type = line.direction === "in" ? "income" : "expense";
   const candidates = existing.filter(
     (item) =>

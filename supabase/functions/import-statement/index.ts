@@ -48,6 +48,8 @@ const schema = {
             type: "BOOLEAN",
             description: "true for a bank line that is the monthly total charge of a credit card",
           },
+          installmentIndex: { type: "NUMBER", description: "For an installment payment (תשלום 2 מתוך 6): which payment, e.g. 2" },
+          installmentCount: { type: "NUMBER", description: "For an installment payment: how many payments in all, e.g. 6" },
         },
         required: ["date", "description", "amount", "direction", "category"],
       },
@@ -67,7 +69,10 @@ repairs, public transport, Rav-Kav/רב־קו, trains, taxis), בריאות, י�
 ביגוד, מתנות, אחר; income uses משכורת, קצבה (national insurance), החזר, מתנה, אחר.
 On a BANK statement, a line that is the monthly total charge of a credit card (e.g.
 "ישראכרט", "כאל", "מקס", "לאומי קארד" with one large amount) must have isCardTotal = true,
-because the card's own purchases are imported separately. Ignore running balances,
+because the card's own purchases are imported separately.
+On a card statement, a purchase paid in installments (תשלומים, "תשלום 2 מתוך 6"): the
+amount is THIS month's charge (סכום החיוב), not the whole purchase, and set
+installmentIndex and installmentCount. Ignore running balances,
 opening/closing balance rows, headers and totals rows. If this is not a statement,
 set isStatement to false and return no transactions.`;
 

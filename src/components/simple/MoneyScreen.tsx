@@ -25,6 +25,7 @@ import { Icon } from "@/components/simple/icons";
 import { receiptPhotoUrl } from "@/components/simple/receiptPhotos";
 import { useTrips } from "@/components/simple/trips";
 import { REFUND_CATEGORY, moneyTotals } from "@/components/simple/moneyMath";
+import { installmentLabel } from "@/components/simple/installments";
 
 function monthKey(year: number, month: number) {
   return `${year}-${String(month + 1).padStart(2, "0")}`;
@@ -195,7 +196,13 @@ export default function MoneyScreen() {
                     <button type="button" className="s-row s-row-button" onClick={() => setSelected(item)}>
                       <span className="s-row-main">
                         <span className="s-row-title">{item.title}</span>
-                        {item.title !== item.category && <span className="s-row-sub">{categoryLabel(item.category)}</span>}
+                        {(item.title !== item.category || item.installment) && (
+                          <span className="s-row-sub">
+                            {item.title !== item.category ? categoryLabel(item.category) : ""}
+                            {item.title !== item.category && item.installment ? " · " : ""}
+                            {installmentLabel(item)}
+                          </span>
+                        )}
                       </span>
                       <span className="s-money-amount" data-type={item.type}>
                         {item.type === "income" ? "+" : "−"}
@@ -367,6 +374,12 @@ export default function MoneyScreen() {
                 : selected.source === "receipt_scan"
                   ? " · מקבלה"
                   : ""}
+              {selected.installment && (
+                <>
+                  <br />
+                  {installmentLabel(selected)} · הקנייה כולה {formatMoney(selected.installment.total)}
+                </>
+              )}
             </p>
             {(() => {
               const trip = selected.tripId ? trips.find((item) => item.id === selected.tripId) : undefined;
@@ -427,7 +440,9 @@ export default function MoneyScreen() {
                 setSelected(null);
               }}
             >
-              מחיקה
+              {selected.installment && !selected.installment.group.startsWith("statement:")
+                ? `מחיקת הקנייה (כל ${selected.installment.count} התשלומים)`
+                : "מחיקה"}
             </button>
           </div>
         )}
