@@ -51,6 +51,9 @@ describe("trips", () => {
   it("guesses, validates and sorts", () => {
     expect(guessTripCategory("רכב")).toBe("תחבורה");
     expect(guessTripCategory("סופר")).toBe("אוכל");
+    expect(guessTripCategory("אחר", "אל על נתיבי אויר")).toBe("טיסות");
+    expect(guessTripCategory("אחר", "צימר בגליל")).toBe("לינה");
+    expect(guessTripCategory("אחר", "מסעדת הגליל")).toBe("אוכל");
     expect(isTrip(trip)).toBe(true);
     expect(isTrip({ ...trip, name: " " })).toBe(false);
     expect(sortTrips([{ ...trip, id: "old", ended: true }, { ...trip, id: "new" }]).map((t) => t.id)).toEqual(["new", "old"]);

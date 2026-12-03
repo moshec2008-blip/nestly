@@ -22,6 +22,7 @@ import ScanReceipt from "@/components/simple/ScanReceipt";
 import { Chips, Empty, Sheet } from "@/components/simple/ui";
 import { Icon } from "@/components/simple/icons";
 import { receiptPhotoUrl } from "@/components/simple/receiptPhotos";
+import { useTrips } from "@/components/simple/trips";
 
 function monthKey(year: number, month: number) {
   return `${year}-${String(month + 1).padStart(2, "0")}`;
@@ -34,6 +35,7 @@ export default function MoneyScreen() {
   const [adding, setAdding] = useState<"income" | "expense" | null>(null);
   const [selected, setSelected] = useState<FinanceTransaction | null>(null);
   const receipts = useReceipts();
+  const { trips } = useTrips();
   const [receiptQuery, setReceiptQuery] = useState("");
   const [openReceipt, setOpenReceipt] = useState<ScannedReceipt | null>(null);
   const [photo, setPhoto] = useState<{ url: string } | { error: string } | "loading" | null>(null);
@@ -338,6 +340,14 @@ export default function MoneyScreen() {
                   ? " · מקבלה"
                   : ""}
             </p>
+            {(() => {
+              const trip = selected.tripId ? trips.find((item) => item.id === selected.tripId) : undefined;
+              return trip ? (
+                <Link href={`/trips?id=${trip.id}`} className="s-text-button">
+                  <Icon name="plane" /> בטיול ״{trip.name}״{selected.tripCategory ? ` · ${selected.tripCategory}` : ""} ‹
+                </Link>
+              ) : null;
+            })()}
             <p className="s-label" id="tx-category-label">קטגוריה</p>
             <div aria-labelledby="tx-category-label">
               <Chips

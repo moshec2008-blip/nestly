@@ -232,7 +232,7 @@ export default function ScanReceipt({
       setDuplicate(seenBefore);
       setSaveExpense(!seenBefore);
       setUseExisting(true);
-      setTripCategory(guessTripCategory(analysis.category ?? ""));
+      setTripCategory(guessTripCategory(analysis.category ?? "", analysis.merchant ?? ""));
       savedRef.current = null;
       setPhase("review");
     } catch {

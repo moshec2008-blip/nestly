@@ -149,7 +149,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
   function assignPicked() {
     picked.forEach((id) => {
       const item = transactions.find((entry) => entry.id === id);
-      if (item) update(id, { tripId: trip.id, tripCategory: guessTripCategory(item.category) });
+      if (item) update(id, { tripId: trip.id, tripCategory: guessTripCategory(item.category, item.title) });
     });
     setPicked([]);
     setSheet(null);

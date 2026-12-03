@@ -50,7 +50,18 @@ export function isTrip(value: unknown): value is Trip {
 }
 
 /** A first guess for a trip expense from the everyday category. */
-export function guessTripCategory(category: string): string {
+const TRIP_WORDS: Array<[string, RegExp]> = [
+  ["טיסות", /טיס|אל על|ישראייר|ארקיע|נתב"ג|airline|airways|wizz|ryanair|easyjet|flight/i],
+  ["לינה", /מלון|צימר|אכסני|הוסטל|נופש|booking|airbnb|hotel/i],
+  ["תחבורה", /השכרת רכב|רכבת|מונית|אוטובוס|דלק|חניה|רב.?קו|gett|uber/i],
+  ["אטרקציות", /כרטיס|פארק|מוזיאון|שמורה|אטרקצי|ספארי|גן חיות|סיור/i],
+  ["אוכל", /מסעד|קפה|פיצ|גלידה|מאפ|סופר|שוק|מזנון|ארוח/i],
+];
+
+/** Trip expense type from the business name, then from the month category. */
+export function guessTripCategory(category: string, title = ""): string {
+  const byName = TRIP_WORDS.find(([, pattern]) => pattern.test(title));
+  if (byName) return byName[0];
   if (category === "רכב") return "תחבורה";
   if (category === "סופר") return "אוכל";
   return "אחר";

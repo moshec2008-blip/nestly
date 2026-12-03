@@ -30,7 +30,8 @@ type StartStep = { id: string; done: boolean; icon: IconName; title: string; but
  * is not a step here — the shopping card below already does it in place.
  */
 function GettingStarted({ steps, onDismiss }: { steps: StartStep[]; onDismiss: () => void }) {
-  const open = steps.filter((step) => !step.done);
+  // One step at a time keeps the home screen short; the next appears when it is done.
+  const open = steps.filter((step) => !step.done).slice(0, 1);
   if (open.length === 0) return null;
 
   return (

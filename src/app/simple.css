@@ -3028,3 +3028,19 @@ h3 .s-icon {
 .s-trips-link {
   border-top: 0;
 }
+
+/* Phones: keep shopping and the money actions above the fold */
+@media (max-width: 480px) {
+  .h-home {
+    gap: 14px;
+  }
+  .h-money {
+    padding: 16px 18px 18px;
+  }
+  .h-money-label {
+    margin-top: 8px;
+  }
+  .h-money-amount {
+    font-size: 38px;
+  }
+}
