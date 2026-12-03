@@ -48,3 +48,19 @@ describe("paymentFromTask", () => {
     expect(paymentFromTask("רופא שיניים")).toBeNull();
   });
 });
+
+import { refineImportedCategory } from "./categoryGuess";
+
+describe("refineImportedCategory", () => {
+  it("follows the family's earlier choice for the business", () => {
+    expect(refineImportedCategory("פז 123", "רכב", [tx("פז", "חשבונות")])).toBe("חשבונות");
+  });
+  it("recognises giving even when the reader guessed otherwise", () => {
+    expect(refineImportedCategory("תרומה קופת העיר", "אחר", [])).toBe("צדקה");
+    expect(refineImportedCategory("קופת רבי מאיר בעל הנס", "חשבונות", [])).toBe("צדקה");
+  });
+  it("keeps the reader's category unless it was אחר", () => {
+    expect(refineImportedCategory("סופר פארם", "בריאות", [])).toBe("בריאות");
+    expect(refineImportedCategory("דלק סונול", "אחר", [])).toBe("רכב");
+  });
+});

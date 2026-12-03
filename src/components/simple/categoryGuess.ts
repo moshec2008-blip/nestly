@@ -19,16 +19,38 @@ const WORDS: Array<[string, RegExp]> = [
   ["הלוואות", /הלוואה|החזר הלוואה|גמ"ח|גמח/],
 ];
 
-export function guessExpenseCategory(title: string, history: FinanceTransaction[]): string | null {
+/** What the family chose before for the same business (most recent), or null. */
+export function familyCategory(title: string, history: FinanceTransaction[]): string | null {
   const key = businessKey(title);
   if (!key) return null;
-
   const past = history
     .filter((item) => item.type === "expense" && businessKey(item.title) === key)
     .sort((a, b) => b.date.localeCompare(a.date))[0];
-  if (past) return past.category;
+  return past?.category ?? null;
+}
 
+/** A category from common words, or null. */
+export function keywordCategory(title: string): string | null {
   return WORDS.find(([, pattern]) => pattern.test(title))?.[0] ?? null;
+}
+
+export function guessExpenseCategory(title: string, history: FinanceTransaction[]): string | null {
+  if (!businessKey(title)) return null;
+  return familyCategory(title, history) ?? keywordCategory(title);
+}
+
+/**
+ * A category for an imported statement line, on top of what the AI read:
+ * the family's own earlier choice for that business wins; giving ("צדקה")
+ * is recognised by its words (the reader does not know this category);
+ * other words only fill in when the AI said "אחר".
+ */
+export function refineImportedCategory(title: string, aiCategory: string, history: FinanceTransaction[]): string {
+  const family = familyCategory(title, history);
+  if (family) return family;
+  const words = keywordCategory(title);
+  if (words === "צדקה") return words;
+  return aiCategory === "אחר" && words ? words : aiCategory;
 }
 
 /**
