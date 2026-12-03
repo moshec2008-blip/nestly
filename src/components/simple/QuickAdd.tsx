@@ -12,7 +12,8 @@ import {
   useTasks,
 } from "@/components/simple/data";
 import { addDays, formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
-import { guessExpenseCategory, splitAmountLine } from "@/components/simple/categoryGuess";
+import { guessExpenseCategory, guessIncomeCategory, splitAmountLine } from "@/components/simple/categoryGuess";
+import { REFUND_CATEGORY } from "@/components/simple/moneyMath";
 import { Chips, Sheet } from "@/components/simple/ui";
 import { Icon, type IconName } from "@/components/simple/icons";
 
@@ -91,8 +92,14 @@ export function MoneyForm({
 
   // Amount and "on what" are enough; the category follows from the words
   // (or from what the family chose before for the same business).
-  const guessed = type === "expense" ? guessExpenseCategory(splitAmountLine(title)?.title ?? title, transactions) : null;
+  const words = splitAmountLine(title)?.title ?? title;
+  const guessed = type === "expense" ? guessExpenseCategory(words, transactions) : guessIncomeCategory(words);
   const category = picked ?? guessed ?? (type === "expense" ? "אחר" : categories[0]);
+  // A store refund lowers the expense it returns ("החזר שופרסל" → סופר).
+  const isRefund = type === "income" && category === REFUND_CATEGORY;
+  const [refundPicked, setRefundPicked] = useState<string | null>(null);
+  const refundGuess = isRefund ? guessExpenseCategory(words.replace(/החזר|זיכוי/g, " ").trim(), transactions) : null;
+  const refundOf = isRefund ? (refundPicked ?? refundGuess ?? "") : "";
   const whenLabel = when === "today" ? "היום" : when === "yesterday" ? "אתמול" : formatFriendlyDate(date);
 
   // "דלק 120" written in one line (amount left empty) is understood too.
@@ -109,6 +116,7 @@ export function MoneyForm({
       title: finalTitle,
       category,
       date: when === "today" ? todayIso() : when === "yesterday" ? addDays(todayIso(), -1) : date,
+      ...(refundOf ? { refundOf } : {}),
     });
     onDone();
   }
@@ -154,6 +162,7 @@ export function MoneyForm({
       >
         <span>
           {categoryLabel(category)}
+          {refundOf ? ` על ${categoryLabel(refundOf)}` : ""}
           {guessed && !picked ? " (לפי מה שכתבת)" : ""} · {whenLabel}
         </span>
         <span className="s-quick-change">{details ? "סגירה" : "שינוי"}</span>
@@ -169,6 +178,24 @@ export function MoneyForm({
               onChange={setPicked}
             />
           </div>
+          {isRefund && (
+            <>
+              <p className="s-label" id="quick-refund-label">החזר על איזו הוצאה?</p>
+              <div aria-labelledby="quick-refund-label">
+                <Chips
+                  options={[
+                    { id: "", label: "לא על הוצאה" },
+                    ...EXPENSE_CATEGORIES.map((item) => ({ id: item as string, label: categoryLabel(item) })),
+                  ]}
+                  value={refundOf}
+                  onChange={setRefundPicked}
+                />
+              </div>
+              <p className="s-hint">
+                {refundOf ? "לא ייספר כהכנסה — יוריד מההוצאות בקטגוריה." : "בלי הוצאה (למשל החזר מס) — ייספר כהכנסה."}
+              </p>
+            </>
+          )}
           <p className="s-label" id="quick-when-label">מתי?</p>
           <div aria-labelledby="quick-when-label">
             <Chips

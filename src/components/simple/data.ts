@@ -329,6 +329,8 @@ export type MoneyInput = {
   date: string;
   tripId?: string;
   tripCategory?: string;
+  /** A refund: the expense category it returns money to. */
+  refundOf?: string;
 };
 
 export function useMoney() {
@@ -352,6 +354,7 @@ export function useMoney() {
           status: "done",
           source: "manual",
           ...(input.tripId ? { tripId: input.tripId, tripCategory: input.tripCategory } : {}),
+          ...(input.refundOf ? { refundOf: input.refundOf } : {}),
         },
         ...current,
       ]);
@@ -541,6 +544,7 @@ export function addStatementLines(lines: MoneyInput[]): number {
       date: input.date || todayIso(),
       status: "done" as const,
       source: "statement" as const,
+      ...(input.refundOf ? { refundOf: input.refundOf } : {}),
     })),
     ...current,
   ]);

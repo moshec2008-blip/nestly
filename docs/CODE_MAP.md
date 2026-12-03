@@ -18,9 +18,10 @@
 | hooks ונתונים | `data.ts` | `mutate` (מחזיר boolean), `useMoney` (add/remove/setCategory/update), `addExpenseNow`, `useShopping` (+`settle`), `useRegulars`, `useTasks`, `useReceipts`, `archiveReceipt`, `isSavedOnDevice`, `settleBoughtItems`, `EXPENSE_CATEGORIES` (כולל ״צדקה״, ״טיולים״), `categoryLabel` |
 | סריקת קבלה | `ScanReceipt.tsx` | שלבים: collect→reading→review→saving→saved/saveError; `savedRef` מונע כפילות; צילום דרך `receiptPhotos.ts`; `flushFamilySync`; `plausibleReceiptDate`; props `tripId`, `onSaved` |
 | צילומי קבלות | `receiptPhotos.ts` | משפחה: bucket פרטי `receipt-photos/<familyId>/<receiptId>-n.jpg`; בלי משפחה: IndexedDB `local:` |
-| ניחוש קטגוריה | `categoryGuess.ts` | `guessExpenseCategory(title, history)` (= `familyCategory` ?? `keywordCategory`), `refineImportedCategory` (ייבוא תדפיס), `splitAmountLine("דלק 120")`, `paymentFromTask` |
+| ניחוש קטגוריה | `categoryGuess.ts` | `guessExpenseCategory(title, history)` (= `familyCategory` ?? `keywordCategory`), `refineImportedCategory` (ייבוא תדפיס), `splitAmountLine("דלק 120")`, `paymentFromTask`, `guessIncomeCategory` (החזר/זיכוי) |
 | ״כמה יצא/שולם?״ | `PaidPrompt.tsx`, `taskPayment.tsx` (`useTaskToggle`) |
 | להפריש | `setAside.ts`, `SetAsideCard.tsx` | מעשרות (`maaserStatus`), יעדים לחגים/שמחות (`goalStatus`, `nextHebrewDate`, `lastYearExtra`), `HOLIDAYS` |
+| סכומים (מקום אחד) | `moneyMath.ts` | `moneyTotals`, `spendingCategory`, `spendingAmount`: החזר (״החזר״ + `refundOf`) מוריד מהקטגוריה ולא נספר כהכנסה/מעשרות; בלי `refundOf` = הכנסה. בשימוש בבית, כספים, תקציב, סיכום חודש, מעשרות |
 | תקציב / סיכום | `budget.ts`+`BudgetCard.tsx`; `monthSummary.ts`+`MonthSummary.tsx` (`businessKey`, `groupByBusiness`) |
 | תדפיסים | `statementImport.ts` (`findExisting`, `findMatchingExpense`, `isCardTotal`), `ImportStatement.tsx` |
 | סנכרון | `src/lib/familySync/syncEngine.ts` | shadow לכל מפתח; אין דחיפה לפני קריאה ראשונה (`pulled`); ריק שלא סונכרן לא נדחף; `flushFamilySync`, `getSyncedFamilyId` |

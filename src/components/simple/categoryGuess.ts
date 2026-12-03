@@ -79,3 +79,8 @@ export function paymentFromTask(title: string): string | null {
     .trim();
   return name || title.trim();
 }
+
+/** Income words: "החזר" / "זיכוי" is a refund; otherwise no guess. */
+export function guessIncomeCategory(title: string): string | null {
+  return /החזר|זיכוי/.test(title) ? "החזר" : null;
+}

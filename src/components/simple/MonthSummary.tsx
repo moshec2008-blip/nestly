@@ -5,6 +5,7 @@ import type { FinanceTransaction } from "@/data/finance";
 import { categoryLabel } from "@/components/simple/data";
 import { formatFriendlyDate, formatMoney } from "@/components/simple/format";
 import { categoryTotals, groupByBusiness } from "@/components/simple/monthSummary";
+import { spendingAmount, spendingCategory } from "@/components/simple/moneyMath";
 import { Sheet } from "@/components/simple/ui";
 
 /**
@@ -25,11 +26,13 @@ export default function MonthSummary({
   const { total, categories } = useMemo(() => categoryTotals(items), [items]);
 
   const inCategory = useMemo(
-    () => (open ? items.filter((item) => item.type === "expense" && item.category === open) : []),
+    () => (open ? items.filter((item) => spendingCategory(item) === open) : []),
     [items, open]
   );
   const groups = useMemo(() => groupByBusiness(inCategory), [inCategory]);
-  const categoryTotal = inCategory.reduce((sum, item) => sum + item.amount, 0);
+  const categoryTotal = inCategory.reduce((sum, item) => sum + spendingAmount(item), 0);
+  const refunds = inCategory.filter((item) => item.type === "income").length;
+  const expenseCount = inCategory.length - refunds;
 
   if (categories.length === 0) return null;
 
@@ -77,7 +80,8 @@ export default function MonthSummary({
         {open && (
           <div className="s-form">
             <p className="s-detail">
-              יצא <strong>{formatMoney(categoryTotal)}</strong> ב־{inCategory.length === 1 ? "הוצאה אחת" : `${inCategory.length} הוצאות`}
+              יצא <strong>{formatMoney(categoryTotal)}</strong> ב־{expenseCount === 1 ? "הוצאה אחת" : `${expenseCount} הוצאות`}
+              {refunds > 0 ? ` · אחרי ${refunds === 1 ? "החזר אחד" : `${refunds} החזרים`}` : ""}
             </p>
 
             {groups.length > 1 && (
@@ -103,10 +107,11 @@ export default function MonthSummary({
                     <button type="button" className="s-row s-row-button" onClick={() => onOpenTransaction(item)}>
                       <span className="s-row-main">
                         <span className="s-row-title">{item.title}</span>
-                        <span className="s-row-sub">{formatFriendlyDate(item.date)}</span>
+                        <span className="s-row-sub">{formatFriendlyDate(item.date)}{item.type === "income" ? " · החזר" : ""}</span>
                       </span>
-                      <span className="s-money-amount" data-type="expense">
-                        −{formatMoney(item.amount)}
+                      <span className="s-money-amount" data-type={item.type}>
+                        {item.type === "income" ? "+" : "−"}
+                        {formatMoney(item.amount)}
                       </span>
                     </button>
                   </li>

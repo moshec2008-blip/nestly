@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { onDroppedFiles } from "@/components/simple/FileDrop";
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, addStatementLines, categoryLabel, useMoney } from "@/components/simple/data";
-import { refineImportedCategory } from "@/components/simple/categoryGuess";
+import { guessExpenseCategory, guessIncomeCategory, refineImportedCategory } from "@/components/simple/categoryGuess";
+import { REFUND_CATEGORY } from "@/components/simple/moneyMath";
 import { formatMoney } from "@/components/simple/format";
 import { toJpegBase64 } from "@/components/simple/ScanReceipt";
 import {
@@ -148,7 +149,8 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
         amount: Math.round(Number(line.amount) * 100) / 100,
         category: (() => {
           const read = categoriesFor(line).includes(line.category) ? line.category : "אחר";
-          return line.direction === "out" ? refineImportedCategory(line.description, read, transactions) : read;
+          if (line.direction === "out") return refineImportedCategory(line.description, read, transactions);
+          return guessIncomeCategory(line.description) ?? read;
         })(),
       }));
       // Overlapping screenshots of the same statement repeat lines.
@@ -210,6 +212,10 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
           title: line.description,
           category: line.category,
           date: line.date,
+          // A store refund on the statement lowers that store's category.
+          ...(line.direction === "in" && line.category === REFUND_CATEGORY
+            ? { refundOf: guessExpenseCategory(line.description.replace(/החזר|זיכוי/g, " ").trim(), transactions) ?? undefined }
+            : {}),
         }))
     );
     setSavedCount(count);

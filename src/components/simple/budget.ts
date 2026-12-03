@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 import { mutate } from "@/components/simple/data";
 import type { FinanceTransaction } from "@/data/finance";
+import { moneyTotals } from "@/components/simple/moneyMath";
 import { usePersistentArrayState } from "@/hooks/usePersistentArrayState";
 import { storageKeys } from "@/lib/storageKeys";
 
@@ -29,11 +30,9 @@ export function budgetStatus(budget: number, spent: number): BudgetStatus {
   return { spent, budget, left, over, share: budget > 0 ? Math.min(1, spent / budget) : 1 };
 }
 
-/** All expenses recorded in a month (YYYY-MM). */
+/** All spending recorded in a month (YYYY-MM), less refunds. */
 export function monthExpenses(transactions: FinanceTransaction[], month: string): number {
-  return transactions
-    .filter((item) => item.type === "expense" && item.date.startsWith(month))
-    .reduce((sum, item) => sum + item.amount, 0);
+  return moneyTotals(transactions.filter((item) => item.date.startsWith(month))).expense;
 }
 
 /** The month before a YYYY-MM month. */

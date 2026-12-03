@@ -19,6 +19,8 @@ export type FinanceTransaction = {
   tripId?: string;
   /** Flights, lodging, … — only for trip expenses. */
   tripCategory?: string;
+  /** A refund (category "החזר"): the expense category it returns money to. */
+  refundOf?: string;
 };
 
 export function isFinanceTransaction(
@@ -46,6 +48,7 @@ export function isFinanceTransaction(
     (transaction.notes === undefined || typeof transaction.notes === "string") &&
     (transaction.tripId === undefined || typeof transaction.tripId === "string") &&
     (transaction.tripCategory === undefined || typeof transaction.tripCategory === "string") &&
+    (transaction.refundOf === undefined || typeof transaction.refundOf === "string") &&
     (transaction.source === undefined ||
       transaction.source === "manual" ||
       transaction.source === "receipt_scan" ||

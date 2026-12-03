@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
 import { useMoney, useMyName, useShopping } from "@/components/simple/data";
 import { useTaskToggle } from "@/components/simple/taskPayment";
+import { moneyTotals } from "@/components/simple/moneyMath";
 import { openQuickAdd, useFamilySize } from "@/components/simple/family";
 import {
   addDays,
@@ -101,8 +102,7 @@ export default function HomeScreen() {
 
   const month = today.slice(0, 7);
   const monthItems = transactions.filter((t) => t.date.startsWith(month));
-  const income = monthItems.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
-  const expense = monthItems.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+  const { income, expense } = moneyTotals(monthItems);
   const left = income - expense;
   const spentShare = income > 0 ? Math.min(1, expense / income) : expense > 0 ? 1 : 0;
   const hebrewDate = formatHebrewDate(new Date());

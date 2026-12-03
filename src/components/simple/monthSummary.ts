@@ -1,19 +1,22 @@
 import type { FinanceTransaction } from "@/data/finance";
+import { spendingAmount, spendingCategory } from "@/components/simple/moneyMath";
 
 export type CategoryTotal = { category: string; total: number; count: number; share: number };
 
-/** The month's expenses by category, largest first. `share` is of all expenses. */
+/** The month's spending by category (refunds lower their category), largest first. `share` is of all spending. */
 export function categoryTotals(items: FinanceTransaction[]): { total: number; categories: CategoryTotal[] } {
-  const expenses = items.filter((item) => item.type === "expense");
-  const total = expenses.reduce((sum, item) => sum + item.amount, 0);
   const map = new Map<string, { total: number; count: number }>();
-  for (const item of expenses) {
-    const entry = map.get(item.category) ?? { total: 0, count: 0 };
-    entry.total += item.amount;
+  for (const item of items) {
+    const category = spendingCategory(item);
+    if (!category) continue;
+    const entry = map.get(category) ?? { total: 0, count: 0 };
+    entry.total += spendingAmount(item);
     entry.count += 1;
-    map.set(item.category, entry);
+    map.set(category, entry);
   }
-  const categories = Array.from(map.entries())
+  const rows = Array.from(map.entries()).filter(([, entry]) => entry.total > 0);
+  const total = rows.reduce((sum, [, entry]) => sum + entry.total, 0);
+  const categories = rows
     .map(([category, entry]) => ({ category, ...entry, share: total > 0 ? entry.total / total : 0 }))
     .sort((a, b) => b.total - a.total);
   return { total, categories };
@@ -45,7 +48,7 @@ export function groupByBusiness(items: FinanceTransaction[]): BusinessGroup[] {
       const name = Array.from(counts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ?? key;
       return {
         name,
-        total: list.reduce((sum, item) => sum + item.amount, 0),
+        total: list.reduce((sum, item) => sum + spendingAmount(item), 0),
         count: list.length,
         items: [...list].sort((a, b) => b.date.localeCompare(a.date)),
       };

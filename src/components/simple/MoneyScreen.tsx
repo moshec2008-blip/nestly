@@ -24,13 +24,14 @@ import { Chips, Empty, Sheet } from "@/components/simple/ui";
 import { Icon } from "@/components/simple/icons";
 import { receiptPhotoUrl } from "@/components/simple/receiptPhotos";
 import { useTrips } from "@/components/simple/trips";
+import { REFUND_CATEGORY, moneyTotals } from "@/components/simple/moneyMath";
 
 function monthKey(year: number, month: number) {
   return `${year}-${String(month + 1).padStart(2, "0")}`;
 }
 
 export default function MoneyScreen() {
-  const { transactions, remove, setCategory } = useMoney();
+  const { transactions, remove, update } = useMoney();
   const now = new Date();
   const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() });
   const [adding, setAdding] = useState<"income" | "expense" | null>(null);
@@ -93,8 +94,7 @@ export default function MoneyScreen() {
     [key, transactions]
   );
 
-  const income = monthItems.filter((i) => i.type === "income").reduce((sum, i) => sum + i.amount, 0);
-  const expense = monthItems.filter((i) => i.type === "expense").reduce((sum, i) => sum + i.amount, 0);
+  const { income, expense } = useMemo(() => moneyTotals(monthItems), [monthItems]);
   const left = income - expense;
 
   const byDay = useMemo(() => {
@@ -385,11 +385,36 @@ export default function MoneyScreen() {
                 }))}
                 value={selected.category}
                 onChange={(category) => {
-                  setCategory(selected.id, category);
-                  setSelected({ ...selected, category });
+                  const patch = { category, refundOf: undefined };
+                  update(selected.id, patch);
+                  setSelected({ ...selected, ...patch });
                 }}
               />
             </div>
+            {selected.type === "income" && selected.category === REFUND_CATEGORY && (
+              <>
+                <p className="s-label" id="tx-refund-label">החזר על איזו הוצאה?</p>
+                <div aria-labelledby="tx-refund-label">
+                  <Chips
+                    options={[
+                      { id: "", label: "לא על הוצאה" },
+                      ...EXPENSE_CATEGORIES.map((item) => ({ id: item as string, label: categoryLabel(item) })),
+                    ]}
+                    value={selected.refundOf ?? ""}
+                    onChange={(refundOf) => {
+                      const patch = { refundOf: refundOf || undefined };
+                      update(selected.id, patch);
+                      setSelected({ ...selected, ...patch });
+                    }}
+                  />
+                </div>
+                <p className="s-hint">
+                  {selected.refundOf
+                    ? `לא נספר כהכנסה — מוריד מההוצאות על ${categoryLabel(selected.refundOf)}.`
+                    : "בלי הוצאה (למשל החזר מס) — נספר כהכנסה."}
+                </p>
+              </>
+            )}
             <p className="s-hint">שינוי הקטגוריה נשמר מיד, אצל כל המשפחה.</p>
             <button type="button" className="s-secondary-button" onClick={() => setSelected(null)}>
               סיום

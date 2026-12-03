@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 import type { FinanceTransaction } from "@/data/finance";
 import { mutate } from "@/components/simple/data";
+import { isCategoryRefund } from "@/components/simple/moneyMath";
 import { usePersistentArrayState } from "@/hooks/usePersistentArrayState";
 import { storageKeys } from "@/lib/storageKeys";
 import { createUuid } from "@/utils/ids";
@@ -183,7 +184,7 @@ export function maaserStatus(maaser: Maaser, transactions: FinanceTransaction[])
   const since = (item: FinanceTransaction) => item.date.slice(0, 7) >= maaser.startMonth;
   const excluded = new Set(maaser.excluded ?? []);
   const income = transactions
-    .filter((item) => item.type === "income" && since(item) && !excluded.has(item.category))
+    .filter((item) => item.type === "income" && !isCategoryRefund(item) && since(item) && !excluded.has(item.category))
     .reduce((sum, item) => sum + item.amount, 0);
   const given = transactions
     .filter((item) => item.type === "expense" && item.category === GIVING_CATEGORY && since(item))
