@@ -107,7 +107,7 @@ export function Chips<T extends string>({
   value,
   onChange,
 }: {
-  options: Array<{ id: T; label: string }>;
+  options: Array<{ id: T; label: ReactNode }>;
   value: T;
   onChange: (value: T) => void;
 }) {

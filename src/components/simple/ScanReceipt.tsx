@@ -2,22 +2,30 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { onDroppedFiles } from "@/components/simple/FileDrop";
 import {
   EXPENSE_CATEGORIES,
   addExpenseNow,
   categoryLabel,
   archiveReceipt,
+  expenseExists,
   findSimilarReceipt,
+  isSavedOnDevice,
   rememberPurchase,
   useMoney,
   useReceipts,
 } from "@/components/simple/data";
 import { formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
 import { findMatchingExpense } from "@/components/simple/statementImport";
+import { TRIP_CATEGORIES, TRIP_MONTH_CATEGORY, guessTripCategory } from "@/components/simple/trips";
 import { Chips, Sheet } from "@/components/simple/ui";
 import { getSupabase } from "@/lib/supabase/client";
+import { Icon } from "@/components/simple/icons";
+import { saveReceiptPhotos } from "@/components/simple/receiptPhotos";
+import { flushFamilySync, getSyncedFamilyId } from "@/lib/familySync/syncEngine";
+import { storageKeys } from "@/lib/storageKeys";
+import { createUuid } from "@/utils/ids";
 
 type ScanItem = { name: string; quantity: number; price?: number; department?: string; unit?: "unit" | "kg" };
 
@@ -30,7 +38,7 @@ type ScanResult = {
   items: ScanItem[];
 };
 
-type Phase = "idle" | "collect" | "reading" | "review" | "error" | "saved";
+type Phase = "idle" | "collect" | "reading" | "review" | "error" | "saving" | "saveError" | "saved";
 
 export type Page = { data: string; mimeType: string; preview: string };
 
@@ -65,13 +73,31 @@ export async function toJpegBase64(file: File): Promise<Page> {
   }
 }
 
+/**
+ * The receipt is filed under the month of its date. A misread date (future, or
+ * more than a year back — usually a wrong year) would hide it in a far month,
+ * so it falls back to today; the date stays editable in the review.
+ */
+export function plausibleReceiptDate(raw: string | undefined, today = todayIso()): string {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(raw))) return today;
+  const days = (Date.parse(today) - Date.parse(raw)) / 86_400_000;
+  return days < -1 || days > 366 ? today : raw;
+}
+
 export default function ScanReceipt({
-  label = "📷 סריקת קבלה",
+  label = (
+    <>
+      <Icon name="camera" /> סריקת קבלה
+    </>
+  ),
   className = "s-big-action",
   dataTour,
   acceptDrops = false,
+  tripId,
 }: {
-  label?: string;
+  /** Scanned from inside a trip: the expense belongs to it from the start. */
+  tripId?: string;
+  label?: ReactNode;
   className?: string;
   dataTour?: string;
   /** Receive files dragged onto the screen (computer). */
@@ -91,7 +117,8 @@ export default function ScanReceipt({
   /** When the expense is already recorded: attach the receipt to it (default) or add a new one. */
   const [useExisting, setUseExisting] = useState(true);
   const [linkedOnSave, setLinkedOnSave] = useState(false);
-  const { transactions } = useMoney();
+  const { transactions, update } = useMoney();
+  const [tripCategory, setTripCategory] = useState("אחר");
   const receipts = useReceipts();
   const linkedIds = useMemo(
     () => new Set(receipts.map((receipt) => receipt.expenseId).filter((id): id is string => Boolean(id))),
@@ -101,6 +128,10 @@ export default function ScanReceipt({
   const [slow, setSlow] = useState(false);
   const [pages, setPages] = useState<Page[]>([]);
   const onShopping = usePathname() === "/shopping";
+  /** What this scan already wrote, so "try again" never adds a second expense. */
+  const savedRef = useRef<{ receiptId: string; expenseId?: string; photos?: string[] } | null>(null);
+  const [photoNote, setPhotoNote] = useState("");
+  const [syncNote, setSyncNote] = useState("");
 
   function start() {
     setPages([]);
@@ -194,13 +225,15 @@ export default function ScanReceipt({
       setCategory(
         (EXPENSE_CATEGORIES as readonly string[]).includes(analysis.category) ? analysis.category : "אחר"
       );
-      setDate(/^\d{4}-\d{2}-\d{2}$/.test(analysis.date ?? "") ? (analysis.date as string) : todayIso());
+      setDate(plausibleReceiptDate(analysis.date));
       setChosen((analysis.items ?? []).map(() => true));
       const reviewDate = /^\d{4}-\d{2}-\d{2}$/.test(analysis.date ?? "") ? (analysis.date as string) : todayIso();
       const seenBefore = Boolean(findSimilarReceipt(analysis.merchant ?? "", reviewDate, analysis.total ?? 0));
       setDuplicate(seenBefore);
       setSaveExpense(!seenBefore);
       setUseExisting(true);
+      setTripCategory(guessTripCategory(analysis.category ?? ""));
+      savedRef.current = null;
       setPhase("review");
     } catch {
       setError("אין חיבור כרגע. בדקו את האינטרנט ונסו שוב.");
@@ -213,25 +246,70 @@ export default function ScanReceipt({
     phase === "review" && saveExpense ? findMatchingExpense({ amount: value, date, title }, transactions, linkedIds) : undefined;
   const linking = Boolean(match) && useExisting;
 
-  function save() {
+  async function save() {
     if (!result) return;
+    setPhase("saving");
+    setPhotoNote("");
+    setSyncNote("");
 
-    let expenseId: string | undefined;
-    if (saveExpense && value > 0) {
-      expenseId =
-        linking && match
-          ? match.id
-          : addExpenseNow({ type: "expense", amount: value, title: title || category, category, date });
+    const saved = savedRef.current ?? { receiptId: createUuid() };
+    savedRef.current = saved;
+
+    let expenseId = saved.expenseId && expenseExists(saved.expenseId) ? saved.expenseId : undefined;
+    if (!expenseId && saveExpense && value > 0) {
+      if (linking && match) {
+        expenseId = match.id;
+        if (tripId && !match.tripId) update(match.id, { tripId, tripCategory });
+      } else {
+        expenseId = addExpenseNow({
+          type: "expense",
+          amount: value,
+          title: title || (tripId ? tripCategory : category),
+          category: tripId ? TRIP_MONTH_CATEGORY : category,
+          date,
+          ...(tripId ? { tripId, tripCategory } : {}),
+        });
+      }
     }
+    saved.expenseId = expenseId;
     setLinkedOnSave(Boolean(saveExpense && linking));
 
-    archiveReceipt({
+    const receipt = {
+      id: saved.receiptId,
       merchant: title,
       date,
       total: value || 0,
       items: (result.items ?? []).filter((_, index) => chosen[index]),
       expenseId,
-    });
+      ...(saved.photos ? { photos: saved.photos } : {}),
+    };
+
+    if (!archiveReceipt(receipt) || !isSavedOnDevice(saved.receiptId, expenseId)) {
+      setError("השמירה לא הצליחה — הקבלה לא נשמרה במכשיר. נסו שוב.");
+      setPhase("saveError");
+      return;
+    }
+
+    // The original photo: stored privately and linked to the receipt.
+    if (!saved.photos && pages.length > 0) {
+      try {
+        saved.photos = await saveReceiptPhotos(saved.receiptId, pages, getSyncedFamilyId());
+        archiveReceipt({ ...receipt, photos: saved.photos });
+      } catch {
+        setPhotoNote("הקבלה וההוצאה נשמרו, אבל צילום הקבלה לא עלה.");
+      }
+    }
+
+    const sync = await flushFamilySync([storageKeys.finance, storageKeys.receipts]);
+    if (sync === "read-only") {
+      savedRef.current = null;
+      setError("אין לך הרשאה לשמור בכספים, ולכן הקבלה לא נשמרה. אפשר לבקש ממנהל המשפחה הרשאת עריכה.");
+      setPhase("saveError");
+      return;
+    }
+    if (sync === "pending") {
+      setSyncNote("נשמר במכשיר. אין כרגע חיבור, והקבלה תישלח למשפחה כשהחיבור יחזור.");
+    }
 
     (result.items ?? []).forEach((item, index) => {
       if (chosen[index]) {
@@ -248,6 +326,19 @@ export default function ScanReceipt({
     });
 
     setPhase("saved");
+  }
+
+  async function retryPhoto() {
+    const saved = savedRef.current;
+    if (!saved) return;
+    try {
+      saved.photos = await saveReceiptPhotos(saved.receiptId, pages, getSyncedFamilyId());
+      const current = receipts.find((receipt) => receipt.id === saved.receiptId);
+      if (current) archiveReceipt({ ...current, photos: saved.photos });
+      setPhotoNote("");
+    } catch {
+      setPhotoNote("הצילום עדיין לא עלה. בדקו את החיבור ונסו שוב.");
+    }
   }
 
   const items = result?.items ?? [];
@@ -284,6 +375,8 @@ export default function ScanReceipt({
             ? "מה זיהינו בקבלה"
             : phase === "saved"
               ? "נשמר"
+              : phase === "saveError"
+                ? "השמירה לא הצליחה"
               : phase === "collect"
                 ? `צילמת ${pages.length === 1 ? "חלק אחד" : `${pages.length} חלקים`}`
                 : "סריקת קבלה"
@@ -319,11 +412,11 @@ export default function ScanReceipt({
             </p>
             {pages.length < MAX_PAGES && (
               <button type="button" className="s-big-action s-wide" onClick={() => inputRef.current?.click()}>
-                📷 עוד חלק של אותה קבלה
+                <Icon name="camera" /> עוד חלק של אותה קבלה
               </button>
             )}
             <button type="button" className="s-primary" onClick={() => void read()} disabled={pages.length === 0}>
-              ✅ סיימתי — לקרוא את הקבלה
+              סיימתי — לקרוא את הקבלה
             </button>
             {pages.length < MAX_PAGES && (
               <button type="button" className="s-text-button" onClick={() => galleryRef.current?.click()}>
@@ -355,18 +448,49 @@ export default function ScanReceipt({
           </div>
         )}
 
+        {phase === "saving" && (
+          <div className="s-form" role="status">
+            <p className="s-detail">שומרים את הקבלה…</p>
+          </div>
+        )}
+
+        {phase === "saveError" && (
+          <div className="s-form" role="alert">
+            <p className="s-detail">{error}</p>
+            <button type="button" className="s-primary" onClick={() => void save()}>
+              לנסות לשמור שוב
+            </button>
+            <button type="button" className="s-text-button" onClick={() => setPhase("review")}>
+              חזרה לפרטי הקבלה
+            </button>
+          </div>
+        )}
+
         {phase === "saved" && (
           <div className="s-form">
+            {syncNote && <p className="s-hint" role="status">{syncNote}</p>}
+            {photoNote && (
+              <div role="alert">
+                <p className="s-detail">{photoNote}</p>
+                <button type="button" className="s-text-button" onClick={() => void retryPhoto()}>
+                  לנסות להעלות את הצילום שוב
+                </button>
+              </div>
+            )}
             {!saveExpense && chosenCount === 0 && <p className="s-detail">לא נבחר מה לשמור.</p>}
             {saveExpense && (
               <p className="s-saved-line">
-                {linkedOnSave ? "✓ הקבלה צורפה להוצאה שכבר רשומה — לא נספרה פעמיים" : "✓ ההוצאה נרשמה בכספים"}
+                {linkedOnSave
+                  ? "✓ הקבלה צורפה להוצאה שכבר רשומה — לא נספרה פעמיים"
+                  : tripId
+                    ? "✓ ההוצאה נרשמה בטיול ובכספים של החודש"
+                    : "✓ ההוצאה נרשמה בכספים"}
               </p>
             )}
             {chosenCount > 0 && (
               <div className="s-saved-regulars">
                 <p className="s-saved-line">
-                  ⭐ {chosenCount === 1 ? "מוצר אחד נשמר" : `${chosenCount} מוצרים נשמרו`} ב״הקבועים שלנו״
+                  {chosenCount === 1 ? "מוצר אחד נשמר" : `${chosenCount} מוצרים נשמרו`} ב״הקבועים שלנו״
                 </p>
                 <p className="s-hint">
                   עם מחלקה וכמות{pricedCount > 0 ? " ומחיר" : ""}. בקנייה הבאה בוחרים אותם בלחיצה
@@ -447,11 +571,19 @@ export default function ScanReceipt({
                   placeholder="שם החנות"
                   aria-label="שם החנות"
                 />
-                <Chips
-                  options={EXPENSE_CATEGORIES.map((item) => ({ id: item, label: categoryLabel(item) }))}
-                  value={category}
-                  onChange={setCategory}
-                />
+                {tripId ? (
+                  <Chips
+                    options={TRIP_CATEGORIES.map((item) => ({ id: item as string, label: item }))}
+                    value={tripCategory}
+                    onChange={setTripCategory}
+                  />
+                ) : (
+                  <Chips
+                    options={EXPENSE_CATEGORIES.map((item) => ({ id: item, label: categoryLabel(item) }))}
+                    value={category}
+                    onChange={setCategory}
+                  />
+                )}
                 <input
                   id="scan-date"
                   type="date"
@@ -500,7 +632,7 @@ export default function ScanReceipt({
             <button
               type="button"
               className="s-primary"
-              onClick={save}
+              onClick={() => void save()}
               disabled={!saveExpense && chosenCount === 0}
             >
               אישור ושמירה

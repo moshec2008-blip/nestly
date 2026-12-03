@@ -6,6 +6,7 @@ import { useTasks } from "@/components/simple/data";
 import { addDays, formatFriendlyDate, todayIso } from "@/components/simple/format";
 import { TaskForm } from "@/components/simple/QuickAdd";
 import { CheckCircle, Empty, Sheet } from "@/components/simple/ui";
+import { Icon } from "@/components/simple/icons";
 
 type Group = { id: string; title: string; items: FamilyTask[] };
 
@@ -36,7 +37,7 @@ export function TaskRow({
       <CheckCircle checked={done} onToggle={onToggle} label={done ? `החזרת ${task.title}` : `סימון ${task.title} כבוצע`} />
       <button type="button" className="s-row-main" onClick={onOpen}>
         <span className="s-row-title">
-          {isAppointment && <span aria-hidden="true">🕒 </span>}
+          {isAppointment && <Icon name="clock" size={16} className="s-icon-inline" />}
           {task.title}
         </span>
         {details.length > 0 && <span className="s-row-sub">{details.join(" · ")}</span>}
@@ -77,10 +78,10 @@ export default function TasksScreen() {
     <div className="s-stack">
       <div className="s-row-2" data-tour="task-buttons">
         <button type="button" className="s-big-action" onClick={() => setAdding("task")}>
-          <span aria-hidden="true">✅</span> משימה
+          <Icon name="check" /> משימה
         </button>
         <button type="button" className="s-big-action" onClick={() => setAdding("appointment")}>
-          <span aria-hidden="true">🕒</span> תור
+          <Icon name="calendar" /> תור
         </button>
       </div>
 

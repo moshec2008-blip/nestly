@@ -1,0 +1,520 @@
+"use client";
+
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import type { FinanceTransaction } from "@/data/finance";
+import { useMoney } from "@/components/simple/data";
+import { formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
+import { Icon } from "@/components/simple/icons";
+import ScanReceipt from "@/components/simple/ScanReceipt";
+import {
+  TRIP_CATEGORIES,
+  TRIP_MONTH_CATEGORY,
+  assignableExpenses,
+  guessTripCategory,
+  sortTrips,
+  tripSummary,
+  useTrips,
+  withoutTrip,
+  type Trip,
+} from "@/components/simple/trips";
+import { Chips, Empty, Sheet } from "@/components/simple/ui";
+import { useModuleAccess } from "@/components/simple/wealth";
+
+const toNumber = (text: string) => Number(text.replace(/[^\d.]/g, ""));
+
+function tripDates(trip: Trip) {
+  if (trip.startDate && trip.endDate) return `${formatFriendlyDate(trip.startDate)} – ${formatFriendlyDate(trip.endDate)}`;
+  if (trip.startDate) return `מ־${formatFriendlyDate(trip.startDate)}`;
+  return "";
+}
+
+/** New trip / edit trip. */
+function TripForm({ trip, onDone }: { trip?: Trip; onDone: (id: string) => void }) {
+  const { saveTrip } = useTrips();
+  const [name, setName] = useState(trip?.name ?? "");
+  const [budget, setBudget] = useState(trip?.budget ? String(trip.budget) : "");
+  const [saved, setSaved] = useState(trip?.saved ? String(trip.saved) : "");
+  const [startDate, setStartDate] = useState(trip?.startDate ?? "");
+  const [endDate, setEndDate] = useState(trip?.endDate ?? "");
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!name.trim()) return;
+    const id = saveTrip({
+      ...(trip ?? {}),
+      name: name.trim(),
+      budget: toNumber(budget) > 0 ? Math.round(toNumber(budget)) : undefined,
+      saved: toNumber(saved) > 0 ? Math.round(toNumber(saved)) : undefined,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+    });
+    onDone(id);
+  }
+
+  return (
+    <form className="s-form" onSubmit={submit}>
+      <label className="s-field">
+        <span className="s-label">שם הטיול</span>
+        <input
+          className="s-input"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="למשל: חופש בצפון"
+          autoFocus={!trip}
+        />
+      </label>
+      <label className="s-field">
+        <span className="s-label">תקציב לטיול (לא חובה)</span>
+        <input className="s-input" inputMode="numeric" value={budget} onChange={(event) => setBudget(event.target.value)} placeholder="₪" />
+      </label>
+      <label className="s-field">
+        <span className="s-label">כמה כבר שמנו בצד (לא חובה)</span>
+        <input className="s-input" inputMode="numeric" value={saved} onChange={(event) => setSaved(event.target.value)} placeholder="₪" />
+      </label>
+      <div className="s-row-2">
+        <label className="s-field">
+          <span className="s-label">מתאריך</span>
+          <input className="s-input" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />
+        </label>
+        <label className="s-field">
+          <span className="s-label">עד תאריך</span>
+          <input className="s-input" type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
+        </label>
+      </div>
+      <button type="submit" className="s-primary" disabled={!name.trim()}>
+        {trip ? "שמירה" : "יצירת הטיול"}
+      </button>
+    </form>
+  );
+}
+
+/** Add an expense straight into the trip. */
+function TripExpenseForm({ tripId, onDone }: { tripId: string; onDone: () => void }) {
+  const { add } = useMoney();
+  const [amount, setAmount] = useState("");
+  const [title, setTitle] = useState("");
+  const [tripCategory, setTripCategory] = useState<string>("אוכל");
+  const [date, setDate] = useState(todayIso());
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const value = toNumber(amount);
+    if (!(value > 0)) return;
+    add({
+      type: "expense",
+      amount: value,
+      title: title.trim() || tripCategory,
+      category: TRIP_MONTH_CATEGORY,
+      date,
+      tripId,
+      tripCategory,
+    });
+    onDone();
+  }
+
+  return (
+    <form className="s-form" onSubmit={submit}>
+      <label className="s-amount" data-type="expense">
+        <span aria-hidden="true">₪</span>
+        <input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} aria-label="סכום" placeholder="0" autoFocus />
+      </label>
+      <input className="s-input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="על מה? (לא חובה)" aria-label="על מה" />
+      <Chips options={TRIP_CATEGORIES.map((item) => ({ id: item as string, label: item }))} value={tripCategory} onChange={setTripCategory} />
+      <input className="s-input" type="date" value={date} onChange={(event) => setDate(event.target.value)} aria-label="תאריך" />
+      <button type="submit" className="s-primary" disabled={!(toNumber(amount) > 0)}>
+        הוספה לטיול
+      </button>
+    </form>
+  );
+}
+
+function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
+  const { transactions, remove, update } = useMoney();
+  const { saveTrip, removeTrip } = useTrips();
+  const access = useModuleAccess("finance", "edit");
+  const canEdit = access === "edit";
+  const [sheet, setSheet] = useState<"expense" | "assign" | "edit" | null>(null);
+  const [selected, setSelected] = useState<FinanceTransaction | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+
+  const summary = useMemo(() => tripSummary(trip, transactions), [trip, transactions]);
+  const items = useMemo(
+    () => transactions.filter((item) => item.tripId === trip.id && item.type === "expense").sort((a, b) => b.date.localeCompare(a.date)),
+    [transactions, trip.id]
+  );
+  const candidates = useMemo(() => assignableExpenses(trip, transactions, todayIso()), [trip, transactions]);
+  const budget = trip.budget ?? 0;
+  const isOver = summary.over > 0;
+
+  function assignPicked() {
+    picked.forEach((id) => {
+      const item = transactions.find((entry) => entry.id === id);
+      if (item) update(id, { tripId: trip.id, tripCategory: guessTripCategory(item.category) });
+    });
+    setPicked([]);
+    setSheet(null);
+  }
+
+  return (
+    <div className="s-stack">
+      <button type="button" className="s-back" onClick={onBack}>
+        <span aria-hidden="true">›</span> כל הטיולים
+      </button>
+
+      <section className="s-card t-hero" aria-labelledby="trip-title">
+        <div className="t-hero-head">
+          <div>
+            <h2 id="trip-title">{trip.name}</h2>
+            {(tripDates(trip) || trip.ended) && (
+              <p className="t-hero-sub">
+                {tripDates(trip)}
+                {trip.ended ? `${tripDates(trip) ? " · " : ""}הטיול הסתיים` : ""}
+              </p>
+            )}
+          </div>
+          {canEdit && (
+            <button type="button" className="s-text-button" onClick={() => setSheet("edit")}>
+              עריכה
+            </button>
+          )}
+        </div>
+
+        {budget > 0 ? (
+          <>
+            <p className="s-budget-line">
+              יצא <strong>{formatMoney(summary.spent)}</strong> מתוך תקציב של {formatMoney(budget)}
+            </p>
+            <div
+              className="s-budget-track"
+              role="img"
+              aria-label={`נוצלו ${Math.round((summary.spent / budget) * 100)} אחוז מתקציב הטיול`}
+            >
+              <div
+                className="s-budget-fill"
+                data-over={isOver ? "true" : undefined}
+                style={{ width: `${Math.min(1, summary.spent / budget) * 100}%` }}
+              />
+            </div>
+            <p className="s-budget-status" data-over={isOver ? "true" : undefined}>
+              {isOver ? (
+                <>
+                  חריגה מהתקציב: <strong>{formatMoney(summary.over)}</strong>
+                </>
+              ) : (
+                <>
+                  נותר בתקציב <strong>{formatMoney(summary.left)}</strong>
+                </>
+              )}
+            </p>
+          </>
+        ) : (
+          <p className="s-budget-line">
+            יצא <strong>{formatMoney(summary.spent)}</strong>
+            {summary.count > 0 && ` · ${summary.count === 1 ? "הוצאה אחת" : `${summary.count} הוצאות`}`}
+          </p>
+        )}
+        {trip.saved ? (
+          <p className="t-saved">
+            שמנו בצד <strong>{formatMoney(trip.saved)}</strong>
+            {budget > 0 ? ` מתוך ${formatMoney(budget)}` : ""}
+          </p>
+        ) : null}
+      </section>
+
+      {canEdit && (
+        <>
+          <div className="s-row-2">
+            <button type="button" className="s-big-action s-big-out" onClick={() => setSheet("expense")}>
+              <span aria-hidden="true">−</span> הוצאה בטיול
+            </button>
+            <ScanReceipt className="s-big-action" tripId={trip.id} />
+          </div>
+          {candidates.length > 0 && (
+            <button type="button" className="s-link-row" onClick={() => setSheet("assign")}>
+              שיוך הוצאה שכבר נרשמה, למשל מתדפיס
+              <span aria-hidden="true">‹</span>
+            </button>
+          )}
+        </>
+      )}
+
+      {summary.byCategory.length > 0 && (
+        <section className="s-card s-summary" aria-labelledby="trip-split-title">
+          <header className="s-card-header">
+            <h2 id="trip-split-title">לאן הלך הכסף בטיול</h2>
+          </header>
+          <ul className="s-bars">
+            {summary.byCategory.map((row) => (
+              <li key={row.category}>
+                <div className="s-bar-text">
+                  <span>{row.category}</span>
+                  <span className="s-summary-amount">
+                    <strong>{formatMoney(row.total)}</strong>
+                    <span className="s-summary-share">{Math.round(row.share * 100)}%</span>
+                  </span>
+                </div>
+                <div className="s-bar-track" aria-hidden="true">
+                  <div className="s-bar-fill" style={{ width: `${Math.max(2, row.share * 100)}%` }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="s-card">
+        <header className="s-card-header">
+          <h2>הוצאות הטיול</h2>
+          <span className="s-count">{items.length}</span>
+        </header>
+        {items.length === 0 ? (
+          <p className="s-calm">עוד אין הוצאות בטיול. אפשר להוסיף, לסרוק קבלה או לשייך הוצאה מתדפיס.</p>
+        ) : (
+          <ul className="s-list">
+            {items.map((item) => (
+              <li key={item.id}>
+                <button type="button" className="s-row s-row-button" onClick={() => setSelected(item)}>
+                  <span className="s-row-main">
+                    <span className="s-row-title">{item.title}</span>
+                    <span className="s-row-sub">
+                      {item.tripCategory ?? "אחר"} · {formatFriendlyDate(item.date)}
+                    </span>
+                  </span>
+                  <span className="s-money-amount" data-type="expense">
+                    −{formatMoney(item.amount)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <p className="s-hint s-center">כל הוצאה בטיול נספרת פעם אחת — גם בכספים של החודש שבו היא נרשמה.</p>
+
+      <Sheet open={sheet === "expense"} title={`הוצאה ב${trip.name}`} onClose={() => setSheet(null)}>
+        {sheet === "expense" && <TripExpenseForm tripId={trip.id} onDone={() => setSheet(null)} />}
+      </Sheet>
+
+      <Sheet open={sheet === "edit"} title="עריכת הטיול" onClose={() => setSheet(null)}>
+        {sheet === "edit" && (
+          <>
+            <TripForm trip={trip} onDone={() => setSheet(null)} />
+            <div className="s-form t-edit-more">
+              <button
+                type="button"
+                className="s-secondary-button"
+                onClick={() => {
+                  saveTrip({ ...trip, ended: !trip.ended });
+                  setSheet(null);
+                }}
+              >
+                {trip.ended ? "החזרה לטיולים פעילים" : "סיום הטיול — הסיכום נשמר"}
+              </button>
+              <button
+                type="button"
+                className="s-text-button s-text-danger s-center"
+                onClick={() => {
+                  if (window.confirm(`למחוק את "${trip.name}"? ההוצאות יישארו בכספים, רק בלי שיוך לטיול.`)) {
+                    removeTrip(trip.id);
+                    onBack();
+                  }
+                }}
+              >
+                מחיקת הטיול
+              </button>
+            </div>
+          </>
+        )}
+      </Sheet>
+
+      <Sheet open={sheet === "assign"} title="שיוך הוצאות לטיול" onClose={() => setSheet(null)}>
+        {sheet === "assign" && (
+          <div className="s-form">
+            <p className="s-hint">
+              הוצאות שכבר נרשמו{trip.startDate ? " סביב תאריכי הטיול" : " בחודשיים האחרונים"} ולא שייכות לטיול אחר. ההוצאה לא
+              מוכפלת — היא רק מסומנת כחלק מהטיול.
+            </p>
+            <ul className="s-list s-import-list">
+              {candidates.map((item) => (
+                <li key={item.id} className="s-import-row">
+                  <label className="s-import-check">
+                    <input
+                      type="checkbox"
+                      checked={picked.includes(item.id)}
+                      onChange={(event) =>
+                        setPicked((current) =>
+                          event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id)
+                        )
+                      }
+                    />
+                    <span className="s-import-main">
+                      <span className="s-row-title">{item.title}</span>
+                      <span className="s-row-sub">{formatFriendlyDate(item.date)}</span>
+                    </span>
+                    <span className="s-import-amount s-import-out">−{formatMoney(item.amount)}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <button type="button" className="s-primary" disabled={picked.length === 0} onClick={assignPicked}>
+              {picked.length === 0 ? "לא נבחרו הוצאות" : `שיוך ${picked.length === 1 ? "הוצאה אחת" : `${picked.length} הוצאות`}`}
+            </button>
+          </div>
+        )}
+      </Sheet>
+
+      <Sheet open={selected !== null} title={selected?.title ?? ""} onClose={() => setSelected(null)}>
+        {selected && (
+          <div className="s-form">
+            <p className="s-detail">
+              הוצאה של <strong>{formatMoney(selected.amount)}</strong>
+              <br />
+              {formatFriendlyDate(selected.date)}
+            </p>
+            {canEdit && (
+              <>
+                <p className="s-label" id="trip-tx-category">סוג ההוצאה בטיול</p>
+                <div aria-labelledby="trip-tx-category">
+                  <Chips
+                    options={TRIP_CATEGORIES.map((item) => ({ id: item as string, label: item }))}
+                    value={selected.tripCategory ?? "אחר"}
+                    onChange={(tripCategory) => {
+                      update(selected.id, { tripCategory });
+                      setSelected({ ...selected, tripCategory });
+                    }}
+                  />
+                </div>
+                <button type="button" className="s-secondary-button" onClick={() => setSelected(null)}>
+                  סיום
+                </button>
+                <button
+                  type="button"
+                  className="s-text-button s-center"
+                  onClick={() => {
+                    const rest = withoutTrip(selected);
+                    update(selected.id, { tripId: undefined, tripCategory: undefined, category: rest.category });
+                    setSelected(null);
+                  }}
+                >
+                  הוצאה מהטיול (נשארת בכספים)
+                </button>
+                <button
+                  type="button"
+                  className="s-danger"
+                  onClick={() => {
+                    remove(selected.id);
+                    setSelected(null);
+                  }}
+                >
+                  מחיקת ההוצאה
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </Sheet>
+    </div>
+  );
+}
+
+/** Trips: a budget and the expenses of each family trip, inside money. */
+export default function TripsScreen() {
+  const { trips } = useTrips();
+  const { transactions } = useMoney();
+  const access = useModuleAccess("finance", "edit");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  // From the money screen, ?id= opens a trip directly.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("id");
+    if (!id) return;
+    const timer = window.setTimeout(() => setOpenId(id), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  function open(id: string | null) {
+    setOpenId(id);
+    window.history.replaceState(null, "", id ? `/trips?id=${id}` : "/trips");
+    window.scrollTo({ top: 0 });
+  }
+
+  const sorted = sortTrips(trips);
+  const current = openId ? trips.find((trip) => trip.id === openId) : undefined;
+  if (current) return <TripDetail trip={current} onBack={() => open(null)} />;
+
+  const active = sorted.filter((trip) => !trip.ended);
+  const past = sorted.filter((trip) => trip.ended);
+
+  const row = (trip: Trip) => {
+    const summary = tripSummary(trip, transactions);
+    const sub = trip.budget
+      ? summary.over > 0
+        ? `חריגה של ${formatMoney(summary.over)}`
+        : `נותר בתקציב ${formatMoney(summary.left)}`
+      : `יצא ${formatMoney(summary.spent)}`;
+    return (
+      <li key={trip.id}>
+        <button type="button" className="s-row s-row-button" onClick={() => open(trip.id)}>
+          <span className="s-row-main">
+            <span className="s-row-title">{trip.name}</span>
+            <span className="s-row-sub">{[tripDates(trip), sub].filter(Boolean).join(" · ")}</span>
+          </span>
+          <span className="s-money-amount">{formatMoney(summary.spent)}</span>
+          <span className="h-line-chevron" aria-hidden="true">‹</span>
+        </button>
+      </li>
+    );
+  };
+
+  return (
+    <div className="s-stack">
+      <p className="s-intro">תקציב לכל טיול, וכל ההוצאות שלו במקום אחד — מהזמנת הלינה ועד הגלידה בדרך.</p>
+      {access === "edit" && (
+        <button type="button" className="s-big-action s-wide" onClick={() => setCreating(true)}>
+          <Icon name="plane" /> טיול חדש
+        </button>
+      )}
+
+      {trips.length === 0 ? (
+        <section className="s-card">
+          <Empty
+            icon="🧳"
+            title="עוד אין טיולים"
+            text="יוצרים טיול, מגדירים תקציב אם רוצים, ומוסיפים או סורקים הוצאות. ההוצאות נספרות גם בכספים של החודש — פעם אחת."
+          />
+        </section>
+      ) : (
+        <>
+          {active.length > 0 && (
+            <section className="s-card">
+              <header className="s-card-header">
+                <h2>טיולים פעילים</h2>
+              </header>
+              <ul className="s-list">{active.map(row)}</ul>
+            </section>
+          )}
+          {past.length > 0 && (
+            <section className="s-card">
+              <header className="s-card-header">
+                <h2>טיולים קודמים</h2>
+              </header>
+              <ul className="s-list">{past.map(row)}</ul>
+            </section>
+          )}
+        </>
+      )}
+
+      <Sheet open={creating} title="טיול חדש" onClose={() => setCreating(false)}>
+        {creating && (
+          <TripForm
+            onDone={(id) => {
+              setCreating(false);
+              open(id);
+            }}
+          />
+        )}
+      </Sheet>
+    </div>
+  );
+}

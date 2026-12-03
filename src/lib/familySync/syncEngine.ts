@@ -53,6 +53,12 @@ let shadow: Shadow = {};
 let channel: RealtimeChannel | null = null;
 let pushTimer: number | null = null;
 let pushing = false;
+// Nothing is pushed until this device has read the server at least once for
+// the current family: otherwise a fresh device (new install, cleared data,
+// failed first pull) would push the screens' empty defaults over real data.
+let pulled = false;
+let pulling = false;
+let lastPullAttempt = 0;
 let status: SyncStatus = "idle";
 const statusListeners = new Set<(value: SyncStatus) => void>();
 const readOnlyKeys = new Set<string>();
@@ -64,6 +70,11 @@ function setStatus(next: SyncStatus) {
 
   status = next;
   statusListeners.forEach((listener) => listener(next));
+}
+
+/** The family this device is syncing with, or null (guest / preview). */
+export function getSyncedFamilyId() {
+  return familyId;
 }
 
 export function getSyncStatus() {
@@ -244,9 +255,8 @@ function applyRemote(key: string, value: unknown) {
   }
 
   // An empty default written by a screen before any sync is not a real edit.
-  const isEmptyDefault =
-    base === null && (local === "[]" || local === "{}" || local === "null");
-  const hasLocalEdit = local !== null && local !== base && !isEmptyDefault;
+  const onlyEmptyDefault = base === null && isEmptyDefault(local);
+  const hasLocalEdit = local !== null && local !== base && !onlyEmptyDefault;
 
   if (!hasLocalEdit) {
     shadow[key] = remote;
@@ -278,19 +288,34 @@ async function pullAll() {
     return;
   }
 
-  setStatus("syncing");
-  const { data, error } = await getSupabase()
-    .from("family_state")
-    .select("key,value")
-    .eq("family_id", familyId);
+  if (pulling) {
+    return;
+  }
 
-  if (error) {
+  pulling = true;
+  setStatus("syncing");
+  let data: StateRow[] | null = null;
+  let error: unknown = null;
+  try {
+    const response = await getSupabase()
+      .from("family_state")
+      .select("key,value")
+      .eq("family_id", familyId);
+    data = response.data as StateRow[] | null;
+    error = response.error;
+  } catch (reason) {
+    error = reason;
+  } finally {
+    pulling = false;
+  }
+
+  if (error || !data) {
     setStatus(navigator.onLine ? "error" : "offline");
     return;
   }
 
   const remoteKeys = new Set<string>();
-  (data as StateRow[]).forEach((row) => {
+  data.forEach((row) => {
     if (!SYNCED_KEYS.includes(row.key)) {
       return;
     }
@@ -320,12 +345,27 @@ async function pullAll() {
   });
 
   readOnlyKeys.clear();
+  pulled = true;
   saveShadow();
   await pushDirty();
 }
 
+/** An empty array/object/null: what a screen writes before it has data. */
+export function isEmptyDefault(canonical: string | null) {
+  return canonical === "[]" || canonical === "{}" || canonical === "null";
+}
+
 async function pushDirty() {
   if (!familyId || pushing) {
+    return;
+  }
+
+  if (!pulled) {
+    // Never push before we know what the server holds; retry the read.
+    if (Date.now() - lastPullAttempt > 5000) {
+      lastPullAttempt = Date.now();
+      void pullAll();
+    }
     return;
   }
 
@@ -341,6 +381,12 @@ async function pushDirty() {
       const local = canonicalFromRaw(readLocal(key));
 
       if (local === null || local === shadow[key]) {
+        continue;
+      }
+
+      // A key we never agreed on with the server that is only an empty
+      // default is not an edit: pushing it could erase another device's data.
+      if (shadow[key] === undefined && isEmptyDefault(local)) {
         continue;
       }
 
@@ -372,6 +418,7 @@ async function pushDirty() {
       }
 
       hadError = true;
+      lastPushError = Date.now();
     }
   } finally {
     pushing = false;
@@ -383,6 +430,40 @@ async function pushDirty() {
   } else {
     setStatus("synced");
   }
+}
+
+let lastPushError = 0;
+
+export type FlushResult = "saved" | "read-only" | "pending" | "local";
+
+/**
+ * Push pending edits now and report what happened to the given keys, so a
+ * screen can tell the user whether a save really reached the family.
+ * "local": no family sync on this device (guest/preview) — saved on device.
+ * "pending": kept on the device and will be sent when the connection allows.
+ */
+export async function flushFamilySync(keys: string[]): Promise<FlushResult> {
+  if (!familyId) {
+    return "local";
+  }
+
+  for (let attempt = 0; attempt < 20 && pushing; attempt += 1) {
+    await new Promise((resolve) => window.setTimeout(resolve, 150));
+  }
+
+  const startedAt = Date.now();
+  await pushDirty();
+
+  if (keys.some((key) => readOnlyKeys.has(key))) {
+    return "read-only";
+  }
+
+  const unsent = keys.some((key) => {
+    const local = canonicalFromRaw(readLocal(key));
+    return local !== null && local !== shadow[key];
+  });
+
+  return unsent || lastPushError >= startedAt ? "pending" : "saved";
 }
 
 function schedulePush() {
@@ -420,6 +501,7 @@ export async function startFamilySync(nextFamilyId: string) {
   familyId = nextFamilyId;
   scope = `family-${nextFamilyId}`;
   shadow = loadShadow(nextFamilyId);
+  pulled = false;
   readOnlyKeys.clear();
 
   // Pull into the family scope before activating it, so screens open on the
@@ -488,5 +570,6 @@ export function stopFamilySync() {
   window.removeEventListener("online", handleOnline);
   familyId = null;
   scope = null;
+  pulled = false;
   setStatus("idle");
 }

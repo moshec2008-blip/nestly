@@ -16,6 +16,7 @@ import {
 } from "@/components/simple/statementImport";
 import { Sheet } from "@/components/simple/ui";
 import { getSupabase } from "@/lib/supabase/client";
+import { Icon } from "@/components/simple/icons";
 
 type Phase = "idle" | "reading" | "review" | "error" | "saved";
 
@@ -216,7 +217,7 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
   return (
     <>
       <button type="button" className={className} onClick={() => inputRef.current?.click()} data-tour="statement">
-        📄 ייבוא תדפיס
+        <Icon name="file" /> ייבוא תדפיס
       </button>
       <input
         ref={inputRef}

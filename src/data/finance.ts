@@ -15,6 +15,10 @@ export type FinanceTransaction = {
   reimbursementAmount?: number;
   aiConfidence?: number;
   completedAt?: string;
+  /** The family trip this expense belongs to (it still counts once, in its month). */
+  tripId?: string;
+  /** Flights, lodging, … — only for trip expenses. */
+  tripCategory?: string;
 };
 
 export function isFinanceTransaction(
@@ -40,6 +44,8 @@ export function isFinanceTransaction(
     (transaction.reminderDate === undefined ||
       typeof transaction.reminderDate === "string") &&
     (transaction.notes === undefined || typeof transaction.notes === "string") &&
+    (transaction.tripId === undefined || typeof transaction.tripId === "string") &&
+    (transaction.tripCategory === undefined || typeof transaction.tripCategory === "string") &&
     (transaction.source === undefined ||
       transaction.source === "manual" ||
       transaction.source === "receipt_scan" ||

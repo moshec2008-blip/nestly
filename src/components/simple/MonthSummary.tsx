@@ -23,7 +23,6 @@ export default function MonthSummary({
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const { total, categories } = useMemo(() => categoryTotals(items), [items]);
-  const largest = categories[0]?.total ?? 0;
 
   const inCategory = useMemo(
     () => (open ? items.filter((item) => item.type === "expense" && item.category === open) : []),
@@ -43,7 +42,10 @@ export default function MonthSummary({
         יצא <strong>{formatMoney(total)}</strong>
         <span> · {categories.length === 1 ? "קטגוריה אחת" : `${categories.length} קטגוריות`}</span>
       </p>
-      <ul className="s-summary-list">
+      <p className="s-summary-caption" id="summary-caption">
+        הוצאות לפי קטגוריה · הפס מראה איזה חלק מכלל ההוצאות
+      </p>
+      <ul className="s-summary-list" aria-labelledby="summary-caption">
         {categories.map((row) => (
           <li key={row.category}>
             <button
@@ -63,7 +65,7 @@ export default function MonthSummary({
               <span className="s-bar-track" aria-hidden="true">
                 <span
                   className="s-bar-fill"
-                  style={{ width: `${Math.max(3, largest > 0 ? (row.total / largest) * 100 : 0)}%` }}
+                  style={{ width: `${Math.max(2, row.share * 100)}%` }}
                 />
               </span>
             </button>

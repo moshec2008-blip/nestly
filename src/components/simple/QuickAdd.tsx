@@ -13,15 +13,16 @@ import {
 } from "@/components/simple/data";
 import { addDays, todayIso } from "@/components/simple/format";
 import { Chips, Sheet } from "@/components/simple/ui";
+import { Icon, type IconName } from "@/components/simple/icons";
 
 export type QuickAddKind = "shopping" | "expense" | "income" | "task" | "appointment";
 
-const CHOICES: Array<{ id: QuickAddKind; icon: string; label: string; hint: string }> = [
-  { id: "shopping", icon: "🛒", label: "מוצר לקנייה", hint: "לרשימת הקניות" },
-  { id: "expense", icon: "💳", label: "הוצאה", hint: "כסף שיצא" },
-  { id: "income", icon: "💰", label: "הכנסה", hint: "כסף שנכנס" },
-  { id: "task", icon: "✅", label: "משימה", hint: "משהו לעשות בבית" },
-  { id: "appointment", icon: "🕒", label: "תור", hint: "עם תאריך ושעה" },
+const CHOICES: Array<{ id: QuickAddKind; icon: IconName; label: string; hint: string }> = [
+  { id: "shopping", icon: "cart", label: "מוצר לקנייה", hint: "לרשימת הקניות" },
+  { id: "expense", icon: "card", label: "הוצאה", hint: "כסף שיצא" },
+  { id: "income", icon: "coins", label: "הכנסה", hint: "כסף שנכנס" },
+  { id: "task", icon: "check", label: "משימה", hint: "משהו לעשות בבית" },
+  { id: "appointment", icon: "calendar", label: "תור", hint: "עם תאריך ושעה" },
 ];
 
 const TITLES: Record<QuickAddKind, string> = {
@@ -287,7 +288,9 @@ export default function QuickAdd({
               className="s-choice"
               onClick={() => onChoose(choice.id)}
             >
-              <span className="s-choice-icon" aria-hidden="true">{choice.icon}</span>
+              <span className="s-choice-icon">
+                <Icon name={choice.icon} size={26} />
+              </span>
               <span className="s-choice-label">{choice.label}</span>
               <span className="s-choice-hint">{choice.hint}</span>
             </button>

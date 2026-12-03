@@ -18,11 +18,12 @@ import ScanReceipt from "@/components/simple/ScanReceipt";
 import { AddBar } from "@/components/simple/ShoppingScreen";
 import { CheckCircle } from "@/components/simple/ui";
 import { formatHebrewDate } from "@/utils/hebrewDate";
+import { Icon, type IconName } from "@/components/simple/icons";
 
 const MONTH_NAME = new Intl.DateTimeFormat("he-IL", { month: "long" });
 const START_DISMISSED = "nestly-start-dismissed";
 
-type StartStep = { id: string; done: boolean; icon: string; title: string; button: string; action?: () => void; href?: string };
+type StartStep = { id: string; done: boolean; icon: IconName; title: string; button: string; action?: () => void; href?: string };
 
 /**
  * First days: only what is still open, as short rows. Adding a first product
@@ -37,7 +38,7 @@ function GettingStarted({ steps, onDismiss }: { steps: StartStep[]; onDismiss: (
       <ul className="h-start-rows">
         {open.map((step) => (
           <li key={step.id} className="h-start-row">
-            <span className="h-start-icon" aria-hidden="true">{step.icon}</span>
+            <span className="h-start-icon"><Icon name={step.icon} /></span>
             <span className="h-start-title">{step.title}</span>
             {step.href ? (
               <Link href={step.href} className="h-start-go">
@@ -111,7 +112,7 @@ export default function HomeScreen() {
           {
             id: "family",
             done: familySize !== null && familySize > 1,
-            icon: "👥",
+            icon: "users" as const,
             title: "לצרף בן משפחה, שיראה את מה שתוסיפו",
             button: "הזמנה",
             href: "/permissions?invite=1",
@@ -121,7 +122,7 @@ export default function HomeScreen() {
     {
       id: "task",
       done: tasks.length > 0,
-      icon: "⏰",
+      icon: "clock" as const,
       title: "תור או משימה ראשונים, עם תזכורת",
       button: "הוספה",
       action: () => openQuickAdd("appointment"),
@@ -207,7 +208,7 @@ export default function HomeScreen() {
       <section className="h-section h-shop" data-tour="home-shopping">
         <div className="h-section-head">
           <h3>
-            🛒 קניות{toBuy.length > 0 && <span className="h-count">{toBuy.length}</span>}
+            <Icon name="cart" /> קניות{toBuy.length > 0 && <span className="h-count">{toBuy.length}</span>}
           </h3>
           <Link href="/shopping" className="h-head-link">
             לרשימה המלאה <span aria-hidden="true">‹</span>
@@ -251,18 +252,23 @@ export default function HomeScreen() {
                   {formatMoney(income === 0 ? expense : Math.abs(left))}
                 </p>
               </div>
-              <div className="h-money-split">
-                <span>
-                  נכנס <strong>{formatMoney(income)}</strong>
-                </span>
-                <span>
-                  יצא <strong>{formatMoney(expense)}</strong>
-                </span>
+              {income > 0 && (
+                <div className="h-money-split">
+                  <span>
+                    נכנס <strong>{formatMoney(income)}</strong>
+                  </span>
+                  <span>
+                    יצא <strong>{formatMoney(expense)}</strong>
+                  </span>
+                </div>
+              )}
+            </div>
+            {/* Without income there is nothing to measure against: just the amount spent. */}
+            {income > 0 && (
+              <div className="h-meter" role="img" aria-label={`יצא ${Math.round(spentShare * 100)} אחוז מההכנסה`}>
+                <div className="h-meter-fill" style={{ width: `${spentShare * 100}%` }} />
               </div>
-            </div>
-            <div className="h-meter" role="img" aria-label={`יצא ${Math.round(spentShare * 100)} אחוז מההכנסה`}>
-              <div className="h-meter-fill" style={{ width: `${spentShare * 100}%` }} />
-            </div>
+            )}
           </>
         )}
         <div className="h-money-actions">

@@ -6,6 +6,7 @@ import { budgetStatus, daysLeftInMonth, monthExpenses, previousMonth, useBudget 
 import { formatMoney, todayIso } from "@/components/simple/format";
 import { Sheet } from "@/components/simple/ui";
 import { useModuleAccess } from "@/components/simple/wealth";
+import { Icon } from "@/components/simple/icons";
 
 /**
  * An optional monthly budget for all expenses. Families that never set one see
@@ -82,7 +83,7 @@ export default function BudgetCard({ month, isCurrentMonth }: { month: string; i
     return (
       <>
         <button type="button" className="s-budget-link" onClick={open}>
-          🎯 הגדרת תקציב חודשי
+          <Icon name="target" /> הגדרת תקציב חודשי
         </button>
         {sheet}
       </>
@@ -119,7 +120,7 @@ export default function BudgetCard({ month, isCurrentMonth }: { month: string; i
           </>
         ) : (
           <>
-            נשארו <strong>{formatMoney(status.left)}</strong> בתקציב
+            נותר בתקציב <strong>{formatMoney(status.left)}</strong>
             {isCurrentMonth && (
               <span className="s-budget-days">
                 {daysLeftInMonth(todayIso()) === 1 ? "היום האחרון בחודש" : `עוד ${daysLeftInMonth(todayIso())} ימים לסוף החודש`}

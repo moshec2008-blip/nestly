@@ -20,6 +20,7 @@ import {
 } from "@/components/simple/departments";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import SwipeRow from "@/components/simple/SwipeRow";
+import { Icon } from "@/components/simple/icons";
 import { CheckCircle, Chips, Empty, Sheet } from "@/components/simple/ui";
 
 const STARTERS = ["חלב", "לחם", "ביצים", "עגבניות", "מלפפונים", "גבינה", "פירות", "נייר טואלט"];
@@ -242,7 +243,9 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
 
       {regulars.length < 8 && (
         <button type="button" className="s-promo" onClick={openRegulars}>
-          <span className="s-promo-icon" aria-hidden="true">⭐</span>
+          <span className="s-promo-icon">
+            <Icon name="star" />
+          </span>
           <span className="s-promo-text">
             <strong>הקבועים שלנו</strong>
             <span>צלמו קבלה מהסופר פעם אחת, והאפליקציה תלמד לבד מה אתם קונים, לפי מחלקות.</span>
@@ -543,7 +546,11 @@ function RegularsView() {
       </p>
 
       <ScanReceipt
-        label="📷 סריקת קבלה — ללמוד מה אנחנו קונים"
+        label={
+          <>
+            <Icon name="camera" /> סריקת קבלה — ללמוד מה אנחנו קונים
+          </>
+        }
         className="s-big-action s-wide"
       />
 
@@ -647,7 +654,14 @@ export default function ShoppingScreen() {
         <Chips
           options={[
             { id: "list", label: "הרשימה" },
-            { id: "regulars", label: "⭐ הקבועים שלנו" },
+            {
+              id: "regulars",
+              label: (
+                <>
+                  <Icon name="star" size={18} /> הקבועים שלנו
+                </>
+              ),
+            },
           ]}
           value={view}
           onChange={setView}

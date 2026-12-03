@@ -2903,3 +2903,128 @@
   color: #f0d29a;
   font-weight: 800;
 }
+
+/* ── Line icons (same family as the tab bar) ─────────────── */
+.s-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: -0.22em;
+}
+
+button .s-icon,
+a .s-icon,
+h2 .s-icon,
+h3 .s-icon {
+  margin-inline-end: 2px;
+}
+
+.s-icon-inline {
+  margin-inline-end: 4px;
+  color: var(--s-ink-soft);
+}
+
+.h-start-icon,
+.h-line-icon,
+.s-promo-icon,
+.s-choice-icon,
+.s-drop-icon {
+  display: inline-grid;
+  place-items: center;
+  color: var(--s-ink-soft);
+}
+
+.h-section-head h3 .s-icon,
+.s-card-header h2 .s-icon {
+  color: var(--s-ink-soft);
+}
+
+.s-summary-caption {
+  margin: 4px 0 0;
+  padding: 0 18px;
+  font-size: 14px;
+  color: var(--s-ink-soft);
+}
+
+/* Original receipt photo inside the receipt sheet */
+.s-receipt-photo {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: 14px;
+  border: 1px solid var(--s-line);
+  background: #fff;
+}
+
+/* Trips */
+.s-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--s-ink-soft);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.s-link-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 12px 18px;
+  border: 0;
+  border-top: 1px solid var(--s-line);
+  background: none;
+  color: var(--s-ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+.s-link-row:hover {
+  background: var(--s-fill);
+}
+.t-hero {
+  padding: 20px 18px;
+}
+.t-hero-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.t-hero-head h1,
+.t-hero-head h2 {
+  margin: 0;
+  font-size: 1.35rem;
+  line-height: 1.3;
+}
+.t-hero-sub {
+  margin: 4px 0 0;
+  color: var(--s-ink-soft);
+  font-size: 0.92rem;
+}
+.t-saved {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--s-in-soft);
+  color: var(--s-in);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.t-edit-more {
+  padding-top: 4px;
+  border-top: 1px solid var(--s-line);
+}
+
+.s-trips-link {
+  border-top: 0;
+}

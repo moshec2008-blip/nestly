@@ -5,7 +5,7 @@ import WealthScreen from "@/components/simple/WealthScreen";
 
 export default function Page() {
   return (
-    <SimpleShell title="התמונה המלאה">
+    <SimpleShell title="יתרות וחובות">
       <WealthScreen />
     </SimpleShell>
   );

@@ -22,7 +22,7 @@ const MODULES: Array<{ id: string; label: string; fallback: Access }> = [
   { id: "tasks", label: "משימות ותורים", fallback: "edit" },
   { id: "finance", label: "כספים", fallback: "edit" },
   // Balances, loans and private debts stay private until the owner opens them.
-  { id: "wealth", label: "התמונה המלאה", fallback: "none" },
+  { id: "wealth", label: "יתרות וחובות", fallback: "none" },
 ];
 
 const ACCESS_OPTIONS: Array<{ id: Access; label: string }> = [

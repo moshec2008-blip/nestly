@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { FinanceTransaction } from "@/data/finance";
 import {
@@ -19,6 +20,8 @@ import WealthCard from "@/components/simple/WealthCard";
 import ImportStatement from "@/components/simple/ImportStatement";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import { Chips, Empty, Sheet } from "@/components/simple/ui";
+import { Icon } from "@/components/simple/icons";
+import { receiptPhotoUrl } from "@/components/simple/receiptPhotos";
 
 function monthKey(year: number, month: number) {
   return `${year}-${String(month + 1).padStart(2, "0")}`;
@@ -33,6 +36,21 @@ export default function MoneyScreen() {
   const receipts = useReceipts();
   const [receiptQuery, setReceiptQuery] = useState("");
   const [openReceipt, setOpenReceipt] = useState<ScannedReceipt | null>(null);
+  const [photo, setPhoto] = useState<{ url: string } | { error: string } | "loading" | null>(null);
+
+  function showReceipt(receipt: ScannedReceipt | null) {
+    setPhoto(null);
+    setOpenReceipt(receipt);
+  }
+
+  async function showPhoto(path: string) {
+    setPhoto("loading");
+    try {
+      setPhoto({ url: await receiptPhotoUrl(path) });
+    } catch {
+      setPhoto({ error: "לא הצלחנו לפתוח את הצילום. בדקו את החיבור ונסו שוב." });
+    }
+  }
 
   const key = monthKey(cursor.year, cursor.month);
   const isCurrentMonth = cursor.year === now.getFullYear() && cursor.month === now.getMonth();
@@ -113,7 +131,7 @@ export default function MoneyScreen() {
       </div>
 
       <div className="s-row-2">
-        <ScanReceipt label="📷 צילום קבלה" className="s-big-action" dataTour="scan" acceptDrops />
+        <ScanReceipt className="s-big-action" dataTour="scan" acceptDrops />
         <ImportStatement className="s-big-action" />
       </div>
       <p className="s-drop-hint">אפשר גם לגרור לכאן קבלות, תדפיסים וקובצי Excel מהמחשב.</p>
@@ -121,6 +139,13 @@ export default function MoneyScreen() {
       <WealthCard />
 
       <MonthSummary items={monthItems} hidden={selected !== null} onOpenTransaction={setSelected} />
+
+      <Link href="/trips" className="s-card s-link-row s-trips-link">
+        <span>
+          <Icon name="plane" /> טיולים
+        </span>
+        <span aria-hidden="true">‹</span>
+      </Link>
 
       <section className="s-card">
         <header className="s-card-header">
@@ -159,7 +184,9 @@ export default function MoneyScreen() {
 
       <section className="s-card" data-tour="receipts">
         <header className="s-card-header">
-          <h2>🧾 הקבלות שלנו</h2>
+          <h2>
+            <Icon name="receipt" /> הקבלות שלנו
+          </h2>
           <span className="s-count">{receipts.length}</span>
         </header>
         {receipts.length === 0 ? (
@@ -191,10 +218,22 @@ export default function MoneyScreen() {
               ).sort((a, b) => b.date.localeCompare(a.date));
 
               if (shown.length === 0) {
+                // A receipt is filed by the date printed on it, so it can sit in another month.
+                const latest = query ? undefined : [...receipts].sort((a, b) => b.date.localeCompare(a.date))[0];
+                const [latestYear, latestMonth] = latest ? latest.date.split("-").map(Number) : [];
                 return (
-                  <p className="s-calm">
-                    {query ? "לא נמצאה קבלה כזו." : "לא נסרקו קבלות בחודש הזה. אפשר לעבור חודש עם החצים למעלה."}
-                  </p>
+                  <div className="s-calm">
+                    <p>{query ? "לא נמצאה קבלה כזו." : "לא נסרקו קבלות בחודש הזה."}</p>
+                    {latest && latestYear && latestMonth ? (
+                      <button
+                        type="button"
+                        className="s-text-button"
+                        onClick={() => setCursor({ year: latestYear, month: latestMonth - 1 })}
+                      >
+                        לקבלה האחרונה ({formatMonth(latestYear, latestMonth - 1)}) ‹
+                      </button>
+                    ) : null}
+                  </div>
                 );
               }
 
@@ -202,11 +241,12 @@ export default function MoneyScreen() {
                 <ul className="s-list">
                   {shown.map((receipt) => (
                     <li key={receipt.id}>
-                      <button type="button" className="s-row s-row-button" onClick={() => setOpenReceipt(receipt)}>
+                      <button type="button" className="s-row s-row-button" onClick={() => showReceipt(receipt)}>
                         <span className="s-row-main">
                           <span className="s-row-title">{receipt.merchant || "קבלה"}</span>
                           <span className="s-row-sub">
                             {formatFriendlyDate(receipt.date)} · {receipt.items.length} מוצרים
+                            {receipt.photos?.length ? " · יש צילום" : ""}
                           </span>
                         </span>
                         <span className="s-money-amount">{formatMoney(receipt.total)}</span>
@@ -223,13 +263,45 @@ export default function MoneyScreen() {
       <Sheet
         open={openReceipt !== null}
         title={openReceipt ? `${openReceipt.merchant || "קבלה"} · ${formatFriendlyDate(openReceipt.date)}` : ""}
-        onClose={() => setOpenReceipt(null)}
+        onClose={() => showReceipt(null)}
       >
         {openReceipt && (
           <div className="s-form">
             <p className="s-detail">
               סה״כ <strong>{formatMoney(openReceipt.total)}</strong>
             </p>
+            {(() => {
+              const expense = openReceipt.expenseId
+                ? transactions.find((item) => item.id === openReceipt.expenseId)
+                : undefined;
+              return expense ? (
+                <p className="s-hint">
+                  רשומה בכספים כהוצאה אחת: {expense.title} · {formatMoney(expense.amount)}
+                </p>
+              ) : null;
+            })()}
+            {openReceipt.photos?.length ? (
+              photo && typeof photo === "object" && "url" in photo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={photo.url} alt="צילום הקבלה המקורי" className="s-receipt-photo" />
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="s-big-action s-wide"
+                    disabled={photo === "loading"}
+                    onClick={() => void showPhoto(openReceipt.photos![0])}
+                  >
+                    <Icon name="camera" /> {photo === "loading" ? "פותחים…" : "צילום הקבלה המקורי"}
+                  </button>
+                  {photo && typeof photo === "object" && "error" in photo && (
+                    <p className="s-detail" role="alert">{photo.error}</p>
+                  )}
+                </>
+              )
+            ) : (
+              <p className="s-hint">לקבלה הזו לא נשמר צילום (נסרקה לפני שהצילומים נשמרו).</p>
+            )}
             <ul className="s-list s-scan-items">
               {openReceipt.items.map((item, index) => (
                 <li key={`${item.name}-${index}`} className="s-row">

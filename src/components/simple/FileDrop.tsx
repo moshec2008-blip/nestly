@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
+import { Icon } from "@/components/simple/icons";
 
 type Target = "receipt" | "statement";
 
@@ -123,7 +124,9 @@ export default function FileDrop() {
               }}
               onDrop={(event) => drop(target, event)}
             >
-              <span className="s-drop-icon">{target === "receipt" ? "📷" : "📄"}</span>
+              <span className="s-drop-icon">
+              <Icon name={target === "receipt" ? "camera" : "file"} size={34} />
+            </span>
               <strong>{target === "receipt" ? "קבלה או חשבון" : "תדפיס בנק או אשראי"}</strong>
               <span>{target === "receipt" ? "תמונה או PDF" : "Excel, ‏CSV, ‏PDF או צילום מסך"}</span>
             </div>

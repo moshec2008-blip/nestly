@@ -17,8 +17,9 @@ import { guessDepartment, normalizeDepartment } from "@/components/simple/depart
  * (unmount) right after saving, so relying on component state would drop the
  * change. Writing here notifies every screen, which then reloads.
  */
-export function mutate<T>(key: string, validator: StorageValidator<T>, change: (current: T[]) => T[]) {
-  writeStorage(key, change(readStorageArray<T>(key, [], validator)));
+/** Returns false when the device could not keep the change (no scope, storage full). */
+export function mutate<T>(key: string, validator: StorageValidator<T>, change: (current: T[]) => T[]): boolean {
+  return writeStorage(key, change(readStorageArray<T>(key, [], validator)));
 }
 
 // Stable empty defaults: the family scope starts empty, never with demo data.
@@ -316,6 +317,8 @@ export type MoneyInput = {
   title: string;
   category: string;
   date: string;
+  tripId?: string;
+  tripCategory?: string;
 };
 
 export function useMoney() {
@@ -338,6 +341,7 @@ export function useMoney() {
           date: input.date || todayIso(),
           status: "done",
           source: "manual",
+          ...(input.tripId ? { tripId: input.tripId, tripCategory: input.tripCategory } : {}),
         },
         ...current,
       ]);
@@ -350,6 +354,15 @@ export function useMoney() {
     []
   );
 
+  /** Change a few fields of one transaction (category, trip, …). */
+  const update = useCallback(
+    (id: string, patch: Partial<FinanceTransaction>) =>
+      mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) =>
+        current.map((item) => (item.id === id ? { ...item, ...patch } : item))
+      ),
+    []
+  );
+
   const setCategory = useCallback(
     (id: string, category: string) =>
       mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) =>
@@ -358,7 +371,7 @@ export function useMoney() {
     []
   );
 
-  return { transactions, add, remove, setCategory };
+  return { transactions, add, remove, setCategory, update };
 }
 
 export type TaskInput = {
@@ -437,6 +450,7 @@ export const EXPENSE_CATEGORIES = [
   "ילדים",
   "ביגוד",
   "מתנות",
+  "טיולים",
   "אחר",
 ] as const;
 
@@ -455,6 +469,8 @@ export type ScannedReceipt = {
   items: Array<{ name: string; quantity: number; price?: number }>;
   scannedAt: string;
   expenseId?: string;
+  /** Original photos in the private `receipt-photos` bucket (family/receipt-n.jpg). */
+  photos?: string[];
 };
 
 function isScannedReceipt(value: unknown): value is ScannedReceipt {
@@ -472,10 +488,11 @@ export function findSimilarReceipt(merchant: string, date: string, total: number
   );
 }
 
-export function archiveReceipt(receipt: Omit<ScannedReceipt, "id" | "scannedAt">) {
-  mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) => [
-    { ...receipt, id: createUuid(), scannedAt: new Date().toISOString() },
-    ...current,
+/** Saves (or re-saves, by id) a scanned receipt. False when the device refused the write. */
+export function archiveReceipt(receipt: Omit<ScannedReceipt, "scannedAt">): boolean {
+  return mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) => [
+    { ...receipt, scannedAt: new Date().toISOString() },
+    ...current.filter((item) => item.id !== receipt.id),
   ]);
 }
 
@@ -492,6 +509,7 @@ export function addExpenseNow(input: MoneyInput): string {
       date: input.date || todayIso(),
       status: "done",
       source: "receipt_scan",
+      ...(input.tripId ? { tripId: input.tripId, tripCategory: input.tripCategory } : {}),
     },
     ...current,
   ]);
@@ -516,6 +534,21 @@ export function addStatementLines(lines: MoneyInput[]): number {
     ...current,
   ]);
   return valid.length;
+}
+
+/** Read back from the device: is this receipt (and its expense) really stored? */
+export function isSavedOnDevice(receiptId: string, expenseId?: string): boolean {
+  const receiptOk = readStorageArray<ScannedReceipt>(storageKeys.receipts, [], isScannedReceipt).some(
+    (receipt) => receipt.id === receiptId
+  );
+  const expenseOk =
+    !expenseId ||
+    readStorageArray<FinanceTransaction>(storageKeys.finance, [], isFinanceTransaction).some((item) => item.id === expenseId);
+  return receiptOk && expenseOk;
+}
+
+export function expenseExists(id: string): boolean {
+  return readStorageArray<FinanceTransaction>(storageKeys.finance, [], isFinanceTransaction).some((item) => item.id === id);
 }
 
 const NO_RECEIPTS: ScannedReceipt[] = [];
