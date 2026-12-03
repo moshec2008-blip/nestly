@@ -12,6 +12,7 @@ import {
   expenseExists,
   findSimilarReceipt,
   isSavedOnDevice,
+  settleBoughtItems,
   rememberPurchase,
   useMoney,
   useReceipts,
@@ -335,6 +336,7 @@ export default function ScanReceipt({
       }
     });
 
+    if (saveExpense && value > 0 && !tripId) settleBoughtItems();
     setSavedInfo({ receiptId: saved.receiptId, hasPhoto: Boolean(saved.photos?.length) });
     setPhase("saved");
     onSaved?.();

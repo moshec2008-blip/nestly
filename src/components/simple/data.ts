@@ -546,6 +546,16 @@ export function addStatementLines(lines: MoneyInput[]): number {
   return valid.length;
 }
 
+/** A receipt was saved: the shopping it covers is accounted for, so the list
+ *  will not ask "כמה יצא?" about it again. */
+export function settleBoughtItems() {
+  mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) =>
+    current.some((item) => item.purchased && !item.settled)
+      ? current.map((item) => (item.purchased && !item.settled ? { ...item, settled: true } : item))
+      : current
+  );
+}
+
 /** Read back from the device: is this receipt (and its expense) really stored? */
 export function isSavedOnDevice(receiptId: string, expenseId?: string): boolean {
   const receiptOk = readStorageArray<ScannedReceipt>(storageKeys.receipts, [], isScannedReceipt).some(

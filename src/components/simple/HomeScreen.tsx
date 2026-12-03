@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
-import { useMoney, useMyName, useShopping, useTasks } from "@/components/simple/data";
+import { useMoney, useMyName, useShopping } from "@/components/simple/data";
+import { useTaskToggle } from "@/components/simple/taskPayment";
 import { openQuickAdd, useFamilySize } from "@/components/simple/family";
 import {
   addDays,
@@ -69,7 +70,7 @@ export default function HomeScreen() {
   const { membership } = useFamily();
   const familySize = useFamilySize();
   const { items, add } = useShopping();
-  const { tasks, toggle } = useTasks();
+  const { tasks, toggle, followUp } = useTaskToggle();
   const { transactions } = useMoney();
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [startDismissed, setStartDismissed] = useState(true);
@@ -137,6 +138,7 @@ export default function HomeScreen() {
         <h3>השבוע</h3>
         {overdue > 0 && <span className="h-badge">{overdue} באיחור</span>}
       </div>
+      {followUp}
 
       {reminders.length === 0 ? (
         <div className="h-empty-row">

@@ -3181,3 +3181,14 @@ h3 .s-icon {
   gap: 8px;
   width: 100%;
 }
+.s-inline-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--s-accent);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}

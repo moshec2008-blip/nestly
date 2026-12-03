@@ -217,7 +217,7 @@ export function AddBar({
 
 function ListView({ openRegulars }: { openRegulars: () => void }) {
   const { items, add, toggle, setQuantity, setUnit, clearBought, clearAll, settle } = useShopping();
-  const { add: addMoney } = useMoney();
+  const { add: addMoney, transactions } = useMoney();
   const [recorded, setRecorded] = useState<number | null>(null);
   const [finishing, setFinishing] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -242,6 +242,11 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
   // Bought in the last days and not yet accounted for: ask once "כמה יצא?".
   const since = addDays(todayIso(), -3);
   const unsettled = bought.filter((item) => !item.settled && (item.purchasedAt ?? "").slice(0, 10) >= since);
+  // A supermarket expense already recorded since then is probably this shopping.
+  const firstBought = unsettled.reduce((min, item) => ((item.purchasedAt ?? "") < min ? (item.purchasedAt ?? "") : min), "9999");
+  const alreadyRecorded = transactions.find(
+    (item) => item.type === "expense" && item.category === "סופר" && item.date >= firstBought.slice(0, 10)
+  );
   const unsettledEstimate = unsettled.reduce((sum, item) => {
     const trend = priceTrend(regularByTitle.get(item.title.trim()));
     return sum + (trend ? trend.price * quantityOf(item) : 0);
@@ -375,7 +380,21 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
         <PaidPrompt
           title={`סיימתם לקנות? כמה יצא על ${unsettled.length === 1 ? "המוצר" : `${unsettled.length} המוצרים`}?`}
           hint={
-            unsettledEstimate > 0
+            alreadyRecorded ? (
+              <>
+                כבר נרשמה הוצאה בסופר: {alreadyRecorded.title} · {money.format(alreadyRecorded.amount)}.{" "}
+                <button
+                  type="button"
+                  className="s-inline-link"
+                  onClick={() => {
+                    settle(unsettled.map((item) => item.id));
+                    setFinishing(false);
+                  }}
+                >
+                  זו הקנייה הזו — לא לרשום שוב
+                </button>
+              </>
+            ) : unsettledEstimate > 0
               ? `לפי המחירים שאנחנו מכירים — בערך ${wholeMoney.format(Math.round(unsettledEstimate))}.`
               : "ההוצאה תירשם בכספים בקטגוריית ״סופר״."
           }

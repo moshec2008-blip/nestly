@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Supabase Edge Functions run on Deno and are deployed separately.
     "supabase/**",
+    // Plain Node Playwright scripts run by hand before publishing (see e2e/README.md).
+    "e2e/**",
   ]),
 ]);
 
