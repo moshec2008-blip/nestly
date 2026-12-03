@@ -1,0 +1,38 @@
+# מפת קוד — Nestly (לקריאה במקום לסרוק את הקוד)
+
+כלל: קודם הקובץ הזה ו־`SESSION_SUMMARY.md`. פותחים רק את הקבצים שהמשימה נוגעת בהם, ורק את הקטע הרלוונטי (grep / טווח שורות). אחרי כל שינוי מבני — לעדכן כאן שורה אחת.
+
+## מסכים (`src/components/simple/`)
+| מסך | קובץ | מה בו |
+|---|---|---|
+| בית | `HomeScreen.tsx` | צעד פתיחה אחד, קניות קומפקטי, כרטיס כספים כהה (`h-money`) עם סריקה/הוצאה, ״השבוע״ (משימות, `useTaskToggle`) |
+| קניות | `ShoppingScreen.tsx` | `ListView` (רשימה, צפי מחיר, ״כמה יצא?״ = `PaidPrompt` על מוצרים `settled!=true` מ־3 ימים), `RegularsView` (״הקבועים שלנו״, `SwipeRow`, ביטול 6 שנ׳, ״לא נקנו מזמן״) |
+| כספים | `MoneyScreen.tsx` | חודש, כרטיס כהה, `BudgetCard`, כפתורי הוצאה/הכנסה/סריקה/ייבוא, `SetAsideCard`, `WealthCard`, `MonthSummary`, שורת טיולים, ״מה היה החודש״ (שורות עם `s-chev`), ״הקבלות שלנו״ + גיליון קבלה (צילום), גיליון תנועה (קטגוריה, טיול) |
+| משימות | `TasksScreen.tsx` | קבוצות לפי תאריך, `useTaskToggle` |
+| טיולים | `TripsScreen.tsx` + `trips.ts` | `/trips`, `?id=`; `useTrips`, `tripSummary`, `guessTripCategory(category,title)` |
+| מעטפת | `SimpleShell.tsx`, `QuickAdd.tsx` (פלוס: `MoneyForm` עם `category?`, `TaskForm`), `ui.tsx` (`Sheet`, `Chips`, `Empty`, `CheckCircle`), `icons.tsx` (`Icon`) |
+
+## לוגיקה ונתונים
+| נושא | קובץ | עיקר |
+|---|---|---|
+| hooks ונתונים | `data.ts` | `mutate` (מחזיר boolean), `useMoney` (add/remove/setCategory/update), `addExpenseNow`, `useShopping` (+`settle`), `useRegulars`, `useTasks`, `useReceipts`, `archiveReceipt`, `isSavedOnDevice`, `settleBoughtItems`, `EXPENSE_CATEGORIES` (כולל ״צדקה״, ״טיולים״), `categoryLabel` |
+| סריקת קבלה | `ScanReceipt.tsx` | שלבים: collect→reading→review→saving→saved/saveError; `savedRef` מונע כפילות; צילום דרך `receiptPhotos.ts`; `flushFamilySync`; `plausibleReceiptDate`; props `tripId`, `onSaved` |
+| צילומי קבלות | `receiptPhotos.ts` | משפחה: bucket פרטי `receipt-photos/<familyId>/<receiptId>-n.jpg`; בלי משפחה: IndexedDB `local:` |
+| ניחוש קטגוריה | `categoryGuess.ts` | `guessExpenseCategory(title, history)`, `splitAmountLine("דלק 120")`, `paymentFromTask` |
+| ״כמה יצא/שולם?״ | `PaidPrompt.tsx`, `taskPayment.tsx` (`useTaskToggle`) |
+| להפריש | `setAside.ts`, `SetAsideCard.tsx` | מעשרות (`maaserStatus`), יעדים לחגים/שמחות (`goalStatus`, `nextHebrewDate`, `lastYearExtra`), `HOLIDAYS` |
+| תקציב / סיכום | `budget.ts`+`BudgetCard.tsx`; `monthSummary.ts`+`MonthSummary.tsx` (`businessKey`, `groupByBusiness`) |
+| תדפיסים | `statementImport.ts` (`findExisting`, `findMatchingExpense`, `isCardTotal`), `ImportStatement.tsx` |
+| סנכרון | `src/lib/familySync/syncEngine.ts` | shadow לכל מפתח; אין דחיפה לפני קריאה ראשונה (`pulled`); ריק שלא סונכרן לא נדחף; `flushFamilySync`, `getSyncedFamilyId` |
+| מפתחות | `src/lib/storageKeys.ts` + `userScopedStorageKeys` ב־`src/utils/storage.ts` (חובה בשניהם) |
+| עברית | `src/utils/hebrewDate.ts` (`formatHebrewDate`) |
+
+## מפתחות אחסון (finance = הרשאת כספים ב־RLS)
+`beit-cohen-shor-finance-transactions`, `-budget`, `-trips`, `-setaside`, `nestly-receipts`, `beit-cohen-shor-shopping-items`, `nestly-shopping-regulars`, `beit-cohen-shor-family-tasks`, `nestly-wealth`.
+
+## CSS
+הכול ב־`src/app/simple.css` (משתנים `--s-*` בראש הקובץ; חדש — מוסיפים בסוף עם הערה). בית: `h-*`. לא להריץ prettier על קבצים שלמים.
+
+## בדיקה זולה
+- `npx tsc --noEmit -p . && npx eslint src/components/simple && npx vitest run | grep Tests`
+- תצוגה + תסריטים: `e2e/README.md`. להדפיס רק סיכום: `node e2e/<x>.js 2>&1 | grep -E "^==|errors"`. בשינוי מקומי — רק התסריט הרלוונטי; לפני פרסום — כולם.

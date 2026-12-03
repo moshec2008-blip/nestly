@@ -1,6 +1,6 @@
 # Nestly — Development Context
 
-> המשך עבודה: קרא קודם את `docs/SESSION_SUMMARY.md` — סיכום מצב עדכני של העבודה.
+> המשך עבודה: קרא קודם את `docs/SESSION_SUMMARY.md` (מצב והחלטות) ואת `docs/CODE_MAP.md` (איפה כל דבר). לא לסרוק את הקוד מחדש — לפתוח רק את הקבצים שהמשימה נוגעת בהם.
 
 Nestly is a **Family Operating System** — not another family management app. The
 goal is to reduce the family's mental load. Every feature must answer: *"Does
