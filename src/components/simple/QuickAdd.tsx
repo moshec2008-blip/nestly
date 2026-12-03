@@ -11,7 +11,8 @@ import {
   useShopping,
   useTasks,
 } from "@/components/simple/data";
-import { addDays, todayIso } from "@/components/simple/format";
+import { addDays, formatFriendlyDate, todayIso } from "@/components/simple/format";
+import { guessExpenseCategory } from "@/components/simple/categoryGuess";
 import { Chips, Sheet } from "@/components/simple/ui";
 import { Icon, type IconName } from "@/components/simple/icons";
 
@@ -75,14 +76,21 @@ export function MoneyForm({
   type: "income" | "expense";
   onDone: () => void;
 }) {
-  const { add } = useMoney();
+  const { add, transactions } = useMoney();
   const categories = type === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
   const [amount, setAmount] = useState("");
-  const [category, setCategory] = useState<string>(categories[0]);
+  const [picked, setPicked] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [when, setWhen] = useState<"today" | "yesterday" | "other">("today");
   const [date, setDate] = useState(todayIso());
+  const [details, setDetails] = useState(false);
   const value = Number(amount.replace(/[^\d.]/g, ""));
+
+  // Amount and "on what" are enough; the category follows from the words
+  // (or from what the family chose before for the same business).
+  const guessed = type === "expense" ? guessExpenseCategory(title, transactions) : null;
+  const category = picked ?? guessed ?? (type === "expense" ? "אחר" : categories[0]);
+  const whenLabel = when === "today" ? "היום" : when === "yesterday" ? "אתמול" : formatFriendlyDate(date);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -104,47 +112,78 @@ export function MoneyForm({
         <input
           id="quick-amount"
           inputMode="decimal"
+          enterKeyHint="next"
           value={amount}
           onChange={(event) => setAmount(event.target.value)}
+          onKeyDown={(event) => {
+            // Enter on the amount moves on to "on what?" instead of saving.
+            if (event.key === "Enter") {
+              event.preventDefault();
+              document.getElementById("quick-money-title")?.focus();
+            }
+          }}
           placeholder="0"
           autoFocus
           aria-label="סכום"
         />
       </label>
 
-      <p className="s-label">על מה?</p>
-      <Chips
-        options={categories.map((item) => ({ id: item, label: categoryLabel(item) }))}
-        value={category}
-        onChange={setCategory}
-      />
-
       <input
         id="quick-money-title"
         className="s-input"
+        enterKeyHint="done"
         value={title}
         onChange={(event) => setTitle(event.target.value)}
-        placeholder="פירוט (לא חובה) — למשל: חשמל"
+        placeholder={type === "expense" ? "על מה? למשל: דלק, חשמל, פלאפל" : "מאיפה? למשל: משכורת"}
+        aria-label={type === "expense" ? "על מה" : "מאיפה"}
       />
 
-      <p className="s-label">מתי?</p>
-      <Chips
-        options={[
-          { id: "today", label: "היום" },
-          { id: "yesterday", label: "אתמול" },
-          { id: "other", label: "תאריך אחר" },
-        ]}
-        value={when}
-        onChange={setWhen}
-      />
-      {when === "other" && (
-        <input
-          id="quick-money-date"
-          type="date"
-          className="s-input"
-          value={date}
-          onChange={(event) => setDate(event.target.value)}
-        />
+      <button
+        type="button"
+        className="s-quick-details"
+        aria-expanded={details}
+        onClick={() => setDetails((open) => !open)}
+      >
+        <span>
+          {categoryLabel(category)}
+          {guessed && !picked ? " (לפי מה שכתבת)" : ""} · {whenLabel}
+        </span>
+        <span className="s-quick-change">{details ? "סגירה" : "שינוי"}</span>
+      </button>
+
+      {details && (
+        <>
+          <p className="s-label" id="quick-category-label">קטגוריה</p>
+          <div aria-labelledby="quick-category-label">
+            <Chips
+              options={categories.map((item) => ({ id: item, label: categoryLabel(item) }))}
+              value={category}
+              onChange={setPicked}
+            />
+          </div>
+          <p className="s-label" id="quick-when-label">מתי?</p>
+          <div aria-labelledby="quick-when-label">
+            <Chips
+              options={[
+                { id: "today", label: "היום" },
+                { id: "yesterday", label: "אתמול" },
+                { id: "other", label: "תאריך אחר" },
+              ]}
+              value={when}
+              onChange={setWhen}
+            />
+          </div>
+          {when === "other" && (
+            <input
+              id="quick-money-date"
+              type="date"
+              className="s-input"
+              value={date}
+              onChange={(event) => setDate(event.target.value)}
+              aria-label="תאריך"
+            />
+          )}
+        </>
       )}
 
       <button type="submit" className="s-primary" disabled={!(value > 0)}>

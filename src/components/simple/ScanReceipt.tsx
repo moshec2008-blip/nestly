@@ -16,7 +16,7 @@ import {
   useMoney,
   useReceipts,
 } from "@/components/simple/data";
-import { formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
+import { formatFriendlyDate, formatMoney, formatMonth, todayIso } from "@/components/simple/format";
 import { findMatchingExpense } from "@/components/simple/statementImport";
 import { TRIP_CATEGORIES, TRIP_MONTH_CATEGORY, guessTripCategory } from "@/components/simple/trips";
 import { Chips, Sheet } from "@/components/simple/ui";
@@ -78,6 +78,11 @@ export async function toJpegBase64(file: File): Promise<Page> {
  * more than a year back — usually a wrong year) would hide it in a far month,
  * so it falls back to today; the date stays editable in the review.
  */
+function formatMonthOf(isoDate: string): string {
+  const [year, month] = isoDate.split("-").map(Number);
+  return year && month ? formatMonth(year, month - 1) : "";
+}
+
 export function plausibleReceiptDate(raw: string | undefined, today = todayIso()): string {
   if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(raw))) return today;
   const days = (Date.parse(today) - Date.parse(raw)) / 86_400_000;
@@ -127,10 +132,12 @@ export default function ScanReceipt({
   const [chosen, setChosen] = useState<boolean[]>([]);
   const [slow, setSlow] = useState(false);
   const [pages, setPages] = useState<Page[]>([]);
-  const onShopping = usePathname() === "/shopping";
+  const pathname = usePathname();
+  const onShopping = pathname === "/shopping";
   /** What this scan already wrote, so "try again" never adds a second expense. */
   const savedRef = useRef<{ receiptId: string; expenseId?: string; photos?: string[] } | null>(null);
   const [photoNote, setPhotoNote] = useState("");
+  const [savedInfo, setSavedInfo] = useState<{ receiptId: string; hasPhoto: boolean } | null>(null);
   const [syncNote, setSyncNote] = useState("");
 
   function start() {
@@ -325,6 +332,7 @@ export default function ScanReceipt({
       }
     });
 
+    setSavedInfo({ receiptId: saved.receiptId, hasPhoto: Boolean(saved.photos?.length) });
     setPhase("saved");
   }
 
@@ -336,6 +344,7 @@ export default function ScanReceipt({
       const current = receipts.find((receipt) => receipt.id === saved.receiptId);
       if (current) archiveReceipt({ ...current, photos: saved.photos });
       setPhotoNote("");
+      setSavedInfo({ receiptId: saved.receiptId, hasPhoto: true });
     } catch {
       setPhotoNote("הצילום עדיין לא עלה. בדקו את החיבור ונסו שוב.");
     }
@@ -468,50 +477,71 @@ export default function ScanReceipt({
 
         {phase === "saved" && (
           <div className="s-form">
-            {syncNote && <p className="s-hint" role="status">{syncNote}</p>}
+            <ul className="s-outcomes" aria-label="מה נשמר">
+              <li data-ok="true">
+                <strong>הקבלה נשמרה</strong> ב״הקבלות שלנו״ · {formatMonthOf(date)}
+                {savedInfo?.hasPhoto ? ", עם הצילום המקורי" : ""}
+              </li>
+              <li data-ok={saveExpense && value > 0 ? "true" : "skip"}>
+                {saveExpense && value > 0 ? (
+                  linkedOnSave ? (
+                    <>
+                      <strong>צורפה להוצאה שכבר רשומה</strong> — {formatMoney(value)}, לא נספרה פעמיים
+                    </>
+                  ) : (
+                    <>
+                      <strong>הוצאה של {formatMoney(value)}</strong> נרשמה בכספים
+                      {tripId ? " ובטיול" : ` · ${categoryLabel(category)}`}
+                    </>
+                  )
+                ) : (
+                  "לא נרשמה הוצאה — בחרת לא לשמור אותה"
+                )}
+              </li>
+              <li data-ok={chosenCount > 0 ? "true" : "skip"}>
+                {chosenCount > 0 ? (
+                  <>
+                    <strong>{chosenCount === 1 ? "מוצר אחד" : `${chosenCount} מוצרים`}</strong> ב״הקבועים שלנו״
+                    {pricedCount > 0 ? ", עם מחירים לקנייה הבאה" : ""}
+                  </>
+                ) : (
+                  "לא נוספו מוצרים ל״הקבועים שלנו״"
+                )}
+              </li>
+            </ul>
             {photoNote && (
-              <div role="alert">
-                <p className="s-detail">{photoNote}</p>
+              <div className="s-warn" role="alert">
+                <p>{photoNote}</p>
                 <button type="button" className="s-text-button" onClick={() => void retryPhoto()}>
                   לנסות להעלות את הצילום שוב
                 </button>
               </div>
             )}
-            {!saveExpense && chosenCount === 0 && <p className="s-detail">לא נבחר מה לשמור.</p>}
-            {saveExpense && (
-              <p className="s-saved-line">
-                {linkedOnSave
-                  ? "✓ הקבלה צורפה להוצאה שכבר רשומה — לא נספרה פעמיים"
-                  : tripId
-                    ? "✓ ההוצאה נרשמה בטיול ובכספים של החודש"
-                    : "✓ ההוצאה נרשמה בכספים"}
-              </p>
+            {syncNote && <p className="s-hint" role="status">{syncNote}</p>}
+            {savedInfo && (
+              <Link
+                href={`/finance?receipt=${savedInfo.receiptId}`}
+                className="s-primary s-link-button"
+                onClick={(event) => {
+                  setPhase("idle");
+                  if (pathname === "/finance") {
+                    // Already on the money screen: open the receipt in place.
+                    event.preventDefault();
+                    window.dispatchEvent(new CustomEvent("nestly-open-receipt", { detail: savedInfo.receiptId }));
+                  }
+                }}
+              >
+                לראות את הקבלה
+              </Link>
             )}
-            {chosenCount > 0 && (
-              <div className="s-saved-regulars">
-                <p className="s-saved-line">
-                  {chosenCount === 1 ? "מוצר אחד נשמר" : `${chosenCount} מוצרים נשמרו`} ב״הקבועים שלנו״
-                </p>
-                <p className="s-hint">
-                  עם מחלקה וכמות{pricedCount > 0 ? " ומחיר" : ""}. בקנייה הבאה בוחרים אותם בלחיצה
-                  {pricedCount > 0 ? ", ורואים מראש כמה הקנייה צפויה לעלות" : ""}.
-                </p>
-              </div>
+            {chosenCount > 0 && !onShopping && (
+              <Link href="/shopping?view=regulars" className="s-secondary-button s-link-button" onClick={() => setPhase("idle")}>
+                לפתוח את ״הקבועים שלנו״
+              </Link>
             )}
-            {chosenCount > 0 && !onShopping ? (
-              <>
-                <Link href="/shopping?view=regulars" className="s-primary s-link-button" onClick={() => setPhase("idle")}>
-                  לפתוח את ״הקבועים שלנו״
-                </Link>
-                <button type="button" className="s-text-button" onClick={() => setPhase("idle")}>
-                  סגירה
-                </button>
-              </>
-            ) : (
-              <button type="button" className="s-primary" onClick={() => setPhase("idle")}>
-                סגירה
-              </button>
-            )}
+            <button type="button" className="s-text-button" onClick={() => setPhase("idle")}>
+              סגירה
+            </button>
           </div>
         )}
 

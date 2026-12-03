@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FinanceTransaction } from "@/data/finance";
 import {
   EXPENSE_CATEGORIES,
@@ -44,6 +44,33 @@ export default function MoneyScreen() {
     setPhoto(null);
     setOpenReceipt(receipt);
   }
+
+  // After a scan, "לראות את הקבלה" opens the receipt in its month: by event
+  // when already here, or by ?receipt=<id> when arriving from another screen.
+  const [wanted, setWanted] = useState<string | null>(null);
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("receipt");
+    const timer = fromUrl ? window.setTimeout(() => setWanted(fromUrl), 0) : undefined;
+    const onOpen = (event: Event) => setWanted(String((event as CustomEvent).detail));
+    window.addEventListener("nestly-open-receipt", onOpen);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("nestly-open-receipt", onOpen);
+    };
+  }, []);
+  useEffect(() => {
+    const target = wanted ? receipts.find((receipt) => receipt.id === wanted) : undefined;
+    if (!target) return;
+    const timer = window.setTimeout(() => {
+      const [year, month] = target.date.split("-").map(Number);
+      if (year && month) setCursor({ year, month: month - 1 });
+      setPhoto(null);
+      setOpenReceipt(target);
+      setWanted(null);
+      if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [wanted, receipts]);
 
   async function showPhoto(path: string) {
     setPhoto("loading");
@@ -164,9 +191,6 @@ export default function MoneyScreen() {
                 {list.map((item) => (
                   <li key={item.id}>
                     <button type="button" className="s-row s-row-button" onClick={() => setSelected(item)}>
-                      <span className="s-money-icon" data-type={item.type} aria-hidden="true">
-                        {item.type === "income" ? "+" : "−"}
-                      </span>
                       <span className="s-row-main">
                         <span className="s-row-title">{item.title}</span>
                         {item.title !== item.category && <span className="s-row-sub">{categoryLabel(item.category)}</span>}
@@ -175,6 +199,7 @@ export default function MoneyScreen() {
                         {item.type === "income" ? "+" : "−"}
                         {formatMoney(item.amount)}
                       </span>
+                      <span className="s-chev" aria-hidden="true">‹</span>
                     </button>
                   </li>
                 ))}
@@ -252,6 +277,7 @@ export default function MoneyScreen() {
                           </span>
                         </span>
                         <span className="s-money-amount">{formatMoney(receipt.total)}</span>
+                        <span className="s-chev" aria-hidden="true">‹</span>
                       </button>
                     </li>
                   ))}

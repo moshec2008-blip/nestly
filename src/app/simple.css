@@ -3044,3 +3044,84 @@ h3 .s-icon {
     font-size: 38px;
   }
 }
+
+/* Quick expense: category and date folded into one line */
+.s-quick-details {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--s-line);
+  border-radius: 14px;
+  background: var(--s-surface);
+  color: var(--s-ink-soft);
+  font: inherit;
+  font-size: 15px;
+  text-align: start;
+  cursor: pointer;
+}
+.s-quick-change {
+  color: var(--s-accent);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Rows that open a sheet show a quiet "more" mark at the end */
+.s-chev {
+  flex-shrink: 0;
+  margin-inline-start: -4px;
+  color: var(--s-ink-faint);
+  font-size: 20px;
+  line-height: 1;
+}
+
+/* After a scan: what was saved, one line each */
+.s-outcomes {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.s-outcomes li {
+  position: relative;
+  padding: 12px 14px;
+  padding-inline-start: 42px;
+  border-radius: 14px;
+  background: var(--s-surface);
+  border: 1px solid var(--s-line);
+  color: var(--s-ink-soft);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.s-outcomes li strong {
+  color: var(--s-ink);
+}
+.s-outcomes li::before {
+  position: absolute;
+  inset-inline-start: 14px;
+  top: 12px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 20px;
+  text-align: center;
+}
+.s-outcomes li[data-ok="true"]::before {
+  content: "✓";
+  background: var(--s-in-soft);
+  color: var(--s-in);
+}
+.s-outcomes li[data-ok="skip"]::before {
+  content: "–";
+  background: var(--s-fill);
+  color: var(--s-ink-faint);
+}
+.s-warn p {
+  margin: 0 0 4px;
+}
