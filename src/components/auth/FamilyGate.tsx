@@ -127,6 +127,9 @@ function Onboarding() {
       <p className="mx-auto mt-2 max-w-[300px] text-[15px] font-medium leading-6 text-[#5b6170]">
         כל שם שתרצו, או להשאיר ריק. אפשר לשנות אחר כך בתפריט, ב״בני המשפחה״.
       </p>
+      <p className="mx-auto mt-2 max-w-[300px] text-[15px] font-medium leading-6 text-[#8a5c10]">
+        בחלק מהתחומים האפליקציה מתאימה את עצמה לכל אחד, וכל אחד רואה את מה שקשור אליו.
+      </p>
       <form onSubmit={submit} className="mt-7 space-y-3 text-right">
         <input
           id="nestly-family-name"
