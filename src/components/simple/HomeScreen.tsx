@@ -9,7 +9,6 @@ import { moneyTotals } from "@/components/simple/moneyMath";
 import { openQuickAdd, useFamilySize } from "@/components/simple/family";
 import {
   addDays,
-  formatFriendlyDate,
   formatLongToday,
   formatMoney,
   greeting,
@@ -66,6 +65,29 @@ function GettingStarted({ steps, onDismiss }: { steps: StartStep[]; onDismiss: (
  * Home: one calm screen. What needs attention this week comes first, then the
  * shared shopping list (add straight from here), then the month's money.
  */
+const WEEKDAYS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
+
+/** A small calendar tile: which day on top, the time (or the date) below. */
+function WhenTile({ date, time, today }: { date: string; time?: string; today: string }) {
+  const tone = date < today ? "late" : date === today ? "today" : undefined;
+  const [, month, day] = date.split("-");
+  const shortDate = `${Number(day)}.${Number(month)}`;
+  const top =
+    tone === "late"
+      ? "באיחור"
+      : tone === "today"
+        ? "היום"
+        : date === addDays(today, 1)
+          ? "מחר"
+          : `יום ${WEEKDAYS[new Date(`${date}T12:00:00`).getDay()]}`;
+  return (
+    <span className="h-when" data-tone={tone}>
+      <span className="h-when-top">{top}</span>
+      <span className="h-when-main">{time && tone !== "late" ? time : shortDate}</span>
+    </span>
+  );
+}
+
 export default function HomeScreen() {
   const name = useMyName();
   const { membership } = useFamily();
@@ -150,23 +172,19 @@ export default function HomeScreen() {
       ) : (
         <ul className="h-reminders">
           {reminders.map((task) => {
-            const late = task.dueDate < today;
             return (
               <li key={task.id} className="h-reminder">
+                <WhenTile date={task.dueDate} time={task.time} today={today} />
+                <div className="h-reminder-main">
+                  <span className="h-reminder-title">{task.title}</span>
+                  {/* The tile already says when (and if it is late); here only where. */}
+                  {task.place && <span className="h-reminder-when">{task.place}</span>}
+                </div>
                 <CheckCircle
                   checked={false}
                   onToggle={() => toggle(task.id)}
                   label={`סימון ${task.title} כבוצע`}
                 />
-                <div className="h-reminder-main">
-                  <span className="h-reminder-title">{task.title}</span>
-                  <span className="h-reminder-when" data-late={late ? "true" : undefined}>
-                    {late ? "באיחור · " : ""}
-                    {formatFriendlyDate(task.dueDate)}
-                    {task.place ? ` · ${task.place}` : ""}
-                  </span>
-                </div>
-                {task.time && <span className="h-time">{task.time}</span>}
               </li>
             );
           })}

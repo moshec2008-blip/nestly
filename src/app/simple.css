@@ -3393,3 +3393,37 @@ h3 .s-icon {
   font-weight: 600;
   color: var(--s-accent);
 }
+
+/* Home "this week": a calendar tile per row instead of a long date line */
+.h-when {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  min-height: 50px;
+  padding: 5px 4px;
+  border-radius: 14px;
+  background: var(--s-fill);
+  color: var(--s-ink);
+  line-height: 1.15;
+}
+.h-when[data-tone="today"] {
+  background: var(--s-accent-soft);
+  color: var(--s-accent);
+}
+.h-when[data-tone="late"] {
+  background: var(--s-out-soft);
+  color: var(--s-out);
+}
+.h-when-top {
+  font-size: 12px;
+  font-weight: 700;
+}
+.h-when-main {
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+}
