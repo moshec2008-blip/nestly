@@ -87,6 +87,7 @@ export function FeedbackSheet({ open, onClose }: { open: boolean; onClose: () =>
           >
             {state === "sending" ? "שולחים…" : "שליחה"}
           </button>
+          <MyMessages open={open} />
         </div>
       )}
     </Sheet>
@@ -102,6 +103,8 @@ type FeedbackRow = {
   screen: string | null;
   handled: boolean;
   created_at: string;
+  reply: string | null;
+  replied_at: string | null;
 };
 
 const dateTime = new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -115,7 +118,7 @@ export function FeedbackInbox({ open, onClose }: { open: boolean; onClose: () =>
   const load = useCallback(async () => {
     const { data } = await getSupabase()
       .from("feedback")
-      .select("id,kind,message,name,email,screen,handled,created_at")
+      .select("id,kind,message,name,email,screen,handled,created_at,reply,replied_at")
       .order("created_at", { ascending: false })
       .limit(200);
     setRows((data ?? []) as FeedbackRow[]);
@@ -162,6 +165,16 @@ export function FeedbackInbox({ open, onClose }: { open: boolean; onClose: () =>
                   {row.screen && <span>· {row.screen}</span>}
                 </p>
                 <p className="s-feedback-text">{row.message}</p>
+                <ReplyBox
+                  row={row}
+                  onSaved={(reply) =>
+                    setRows((current) =>
+                      current.map((item) =>
+                        item.id === row.id ? { ...item, reply, replied_at: new Date().toISOString(), handled: true } : item
+                      )
+                    )
+                  }
+                />
                 <div className="s-feedback-actions">
                   {row.email && (
                     <span dir="ltr" className="s-feedback-email">
@@ -179,6 +192,157 @@ export function FeedbackInbox({ open, onClose }: { open: boolean; onClose: () =>
       </div>
     </Sheet>
   );
+}
+
+/** The admin's answer to one message: written here, shown to the sender in the app. */
+function ReplyBox({ row, onSaved }: { row: FeedbackRow; onSaved: (reply: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(row.reply ?? "");
+  const [state, setState] = useState<"idle" | "sending" | "error">("idle");
+
+  async function send() {
+    const reply = text.trim();
+    if (!reply) return;
+    setState("sending");
+    const { error } = await getSupabase()
+      .from("feedback")
+      .update({ reply, replied_at: new Date().toISOString(), reply_seen: false, handled: true })
+      .eq("id", row.id);
+    if (error) {
+      setState("error");
+      return;
+    }
+    setState("idle");
+    setEditing(false);
+    onSaved(reply);
+  }
+
+  if (!editing) {
+    return (
+      <>
+        {row.reply && (
+          <p className="s-feedback-reply">
+            <strong>התשובה שלך:</strong> {row.reply}
+          </p>
+        )}
+        <button type="button" className="s-text-button" onClick={() => setEditing(true)}>
+          {row.reply ? "עריכת התשובה" : "↩ השבה"}
+        </button>
+      </>
+    );
+  }
+  return (
+    <div className="s-form">
+      <textarea
+        className="s-input s-textarea"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        rows={3}
+        maxLength={4000}
+        aria-label={`תשובה ל${row.name || "שולח ההצעה"}`}
+        placeholder="התשובה תופיע לשולח באפליקציה"
+        autoFocus
+      />
+      {state === "error" && <p className="s-msg-err">השליחה לא הצליחה. נסו שוב.</p>}
+      <button type="button" className="s-primary" onClick={() => void send()} disabled={!text.trim() || state === "sending"}>
+        {state === "sending" ? "שולחים…" : "שליחת התשובה"}
+      </button>
+    </div>
+  );
+}
+
+type MyRow = { id: string; kind: Kind; message: string; created_at: string; reply: string | null; replied_at: string | null; reply_seen: boolean };
+
+/** What I sent, with the answers I got (marked as read once seen). */
+function MyMessages({ open }: { open: boolean }) {
+  const { session } = useFamily();
+  const [rows, setRows] = useState<MyRow[]>([]);
+
+  useEffect(() => {
+    if (!open || !session) return;
+    let active = true;
+    void getSupabase()
+      .from("feedback")
+      .select("id,kind,message,created_at,reply,replied_at,reply_seen")
+      .eq("user_id", session.user.id)
+      .order("created_at", { ascending: false })
+      .limit(20)
+      .then(({ data }) => {
+        if (!active) return;
+        const list = (data ?? []) as MyRow[];
+        setRows(list);
+        if (list.some((row) => row.reply && !row.reply_seen)) {
+          void getSupabase()
+            .rpc("nestly_feedback_seen")
+            .then(() => window.dispatchEvent(new Event(REPLIES_EVENT)));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, session]);
+
+  if (rows.length === 0) return null;
+  return (
+    <section aria-label="ההודעות שלי">
+      <p className="s-label">ההודעות שלי</p>
+      <ul className="s-feedback-list">
+        {rows.map((row) => (
+          <li key={row.id} className="s-feedback">
+            <p className="s-feedback-head">
+              <span>{row.kind === "bug" ? "🐞" : row.kind === "love" ? "❤️" : "💡"}</span>
+              <span>{dateTime.format(new Date(row.created_at))}</span>
+              {row.reply && !row.reply_seen && <span className="s-new-pill">תשובה חדשה</span>}
+            </p>
+            <p className="s-feedback-text">{row.message}</p>
+            {row.reply ? (
+              <p className="s-feedback-reply">
+                <strong>תשובה:</strong> {row.reply}
+              </p>
+            ) : (
+              <p className="s-hint">עוד לא נענה</p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const REPLIES_EVENT = "nestly-feedback-replies";
+
+/** How many answers to my messages I have not read yet (for the menu badge). */
+export function useUnreadReplies() {
+  const { session } = useFamily();
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!session) return;
+    let active = true;
+    const check = () => {
+      void getSupabase()
+        .from("feedback")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", session.user.id)
+        .not("reply", "is", null)
+        .eq("reply_seen", false)
+        .then(({ count: unread }) => {
+          if (active) setCount(unread ?? 0);
+        });
+    };
+    const timer = window.setTimeout(check, 0);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") check();
+    };
+    window.addEventListener(REPLIES_EVENT, check);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      window.removeEventListener(REPLIES_EVENT, check);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [session]);
+  return count;
 }
 
 const FIRST_SEEN_KEY = "nestly-first-seen";

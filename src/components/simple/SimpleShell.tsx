@@ -2,11 +2,12 @@
 
 import SyncBadge from "@/components/simple/SyncBadge";
 import StartOver from "@/components/simple/StartOver";
+import { AdminUsers, usePresence } from "@/components/simple/AdminUsers";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
-import { FeedbackInbox, FeedbackSheet, useIsAppAdmin } from "@/components/simple/Feedback";
+import { FeedbackInbox, FeedbackSheet, useIsAppAdmin, useUnreadReplies } from "@/components/simple/Feedback";
 import NotificationsSheet from "@/components/simple/NotificationsSheet";
 import QuickAdd, { type QuickAddKind } from "@/components/simple/QuickAdd";
 import Tour, { resetTours, type TourId } from "@/components/simple/Tour";
@@ -90,6 +91,9 @@ export default function SimpleShell({
   const { session, membership } = useFamily();
   const [menuOpen, setMenuOpen] = useState(false);
   const [startOverOpen, setStartOverOpen] = useState(false);
+  const [usersOpen, setUsersOpen] = useState(false);
+  const unreadReplies = useUnreadReplies();
+  usePresence();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -178,7 +182,8 @@ export default function SimpleShell({
               data-tour="menu"
               ref={menuButtonRef}
               onClick={() => setMenuOpen((value) => !value)}
-              aria-label="תפריט"
+              aria-label={unreadReplies > 0 ? "תפריט · יש תשובה חדשה להצעה שלך" : "תפריט"}
+              data-unread={unreadReplies > 0 ? "true" : undefined}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               aria-controls={menuOpen ? "s-personal-menu" : undefined}
@@ -216,6 +221,7 @@ export default function SimpleShell({
               }}
             >
               💬 הצעות ושיפורים
+              {unreadReplies > 0 && <span className="s-menu-badge">תשובה חדשה</span>}
             </button>
             {isAdmin && (
               <button
@@ -228,6 +234,19 @@ export default function SimpleShell({
                 }}
               >
                 📥 הצעות שהתקבלו
+              </button>
+            )}
+            {isAdmin && (
+              <button
+                type="button"
+                className="s-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setUsersOpen(true);
+                }}
+              >
+                📊 משתמשים וכניסות
               </button>
             )}
             <button
@@ -267,6 +286,7 @@ export default function SimpleShell({
       </header>
 
       <StartOver open={startOverOpen} onClose={() => setStartOverOpen(false)} />
+      {isAdmin && <AdminUsers open={usersOpen} onClose={() => setUsersOpen(false)} />}
 
       <main className="s-main" id="main-content">
         {children}
