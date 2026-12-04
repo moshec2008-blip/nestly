@@ -1,6 +1,7 @@
 // Scan a receipt or bill photo with Gemini and return structured data.
 // Only signed-in family members may call it; the Gemini key never leaves
 // the server. Nothing is saved here: the app shows the result for review.
+import { callModels } from "./callModels.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const CORS = {
@@ -11,13 +12,10 @@ const CORS = {
 
 const EXPENSE_CATEGORIES = ["סופר", "חשבונות", "דירה", "רכב", "בריאות", "ילדים", "ביגוד", "מתנות", "אחר"];
 // Lighter models first: reading a receipt does not need a large model, and
-// they answer in seconds. Unknown names (404) fall through to the next one.
+// they answer in seconds. The 2.5 / 3-lite names were retired (404) and only cost time.
 const MODELS = [
   Deno.env.get("GEMINI_MODEL"),
   "gemini-3.5-flash-lite",
-  "gemini-3-flash-lite",
-  "gemini-2.5-flash-lite",
-  "gemini-2.5-flash",
   "gemini-3.5-flash",
 ].filter(Boolean) as string[];
 const MAX_BYTES = 9_000_000;
@@ -145,17 +143,10 @@ Deno.serve(async (req) => {
     return json({ error: "input", message: "אפשר לסרוק תמונה או PDF בלבד." }, 415);
   }
 
-  // 3. Gemini.
-  let lastError = "";
+  // 3. Gemini (see callModels: retries a busy model once, then the next one, within ~50s).
   const started = Date.now();
-  for (const model of MODELS) {
-    const controller = new AbortController();
-    const remaining = 55_000 - (Date.now() - started);
-    if (remaining < 5_000) break;
-    const timer = setTimeout(() => controller.abort(), Math.min(30_000, remaining));
-    let response: Response;
-    try {
-      response = await fetch(
+  const outcome = await callModels(MODELS, (model, signal) =>
+    fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
         method: "POST",
@@ -177,64 +168,34 @@ Deno.serve(async (req) => {
             thinkingConfig: thinkingFor(model),
           },
         }),
-        signal: controller.signal,
+        signal,
       }
+    ), { log: (line) => console.log(line) });
+
+  if (outcome.kind === "fail") {
+    const message: Record<string, string> = {
+      busy: "שירות קריאת הקבלות עמוס כרגע. נסו שוב בעוד דקה.",
+      timeout: "שירות קריאת הקבלות לא ענה בזמן. נסו שוב בעוד רגע.",
+      network: "לא הצלחנו להגיע לשירות קריאת הקבלות. נסו שוב בעוד רגע.",
+      unavailable: "שירות קריאת הקבלות לא זמין כרגע.",
+      key: "מפתח הסריקה לא תקין. צריך לבדוק אותו בהגדרות.",
+    };
+    return json(
+      { error: outcome.reason, message: message[outcome.reason], detail: outcome.detail },
+      outcome.reason === "timeout" ? 504 : outcome.reason === "busy" ? 503 : 502
     );
-    } catch {
-      clearTimeout(timer);
-      console.log(`scan timeout model=${model} ms=${Date.now() - started}`);
-      lastError = `model ${model}: timeout`;
-      continue;
-    }
-    clearTimeout(timer);
-    console.log(`scan model=${model} status=${response.status} ms=${Date.now() - started}`);
+  }
+  const { model, response } = outcome;
 
-    if (response.status === 404 || response.status === 400) {
-      const detail = await response.text();
-      console.log(`scan model=${model} rejected: ${detail.slice(0, 200)}`);
-      if (response.status === 400 && /api key/i.test(detail)) {
-        return json({ error: "provider", message: "מפתח הסריקה לא תקין. צריך לבדוק אותו בהגדרות." }, 502);
-      }
-      lastError = `model ${model}: ${response.status}`;
-      continue;
-    }
-
-    if (!response.ok) {
-      const status = response.status;
-      return json(
-        {
-          error: "provider",
-          message:
-            status === 429
-              ? "יותר מדי סריקות ברצף. נסו שוב בעוד דקה."
-              : status === 400 || status === 403
-                ? "מפתח הסריקה לא תקין. צריך לבדוק אותו בהגדרות."
-                : "הסריקה לא הצליחה. נסו שוב.",
-        },
-        502
-      );
-    }
-
+  try {
     const result = await response.json();
     const parts: Array<{ text?: string; thought?: boolean }> = result?.candidates?.[0]?.content?.parts ?? [];
     const text = parts.filter((part) => !part.thought && part.text).map((part) => part.text).pop() ?? "";
-    try {
-      const parsed = JSON.parse(text);
-      parsed.items = mergeItems(parsed.items);
-      return json({ ok: true, model, ms: Date.now() - started, analysis: parsed });
-    } catch {
-      return json({ error: "provider", message: "לא הצלחנו לקרוא את הקבלה. נסו צילום ברור יותר." }, 502);
-    }
+    const parsed = JSON.parse(text);
+    parsed.items = mergeItems(parsed.items);
+    return json({ ok: true, model, ms: Date.now() - started, analysis: parsed });
+  } catch {
+    console.log(`scan unreadable answer model=${model}`);
+    return json({ error: "provider", message: "לא הצלחנו לקרוא את הקבלה. נסו צילום ברור יותר." }, 502);
   }
-
-  return json(
-    {
-      error: lastError.includes("timeout") ? "timeout" : "provider",
-      message: lastError.includes("timeout")
-        ? "הסריקה לקחה יותר מדי זמן. נסו שוב בעוד רגע."
-        : "שירות הסריקה לא זמין כרגע.",
-      detail: lastError,
-    },
-    lastError.includes("timeout") ? 504 : 502
-  );
 });

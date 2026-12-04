@@ -25,7 +25,7 @@ import { splitStuckPrice } from "@/components/simple/productMatch";
 import InstallmentsPicker from "@/components/simple/InstallmentsPicker";
 import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
 import { TRIP_CATEGORIES, TRIP_MONTH_CATEGORY, guessTripCategory } from "@/components/simple/trips";
-import { Chips, Sheet, leavingSheet } from "@/components/simple/ui";
+import { Chips, Sheet, leavingSheet, handOverSheet } from "@/components/simple/ui";
 import { getSupabase } from "@/lib/supabase/client";
 import { Icon } from "@/components/simple/icons";
 import { saveReceiptPhotos } from "@/components/simple/receiptPhotos";
@@ -95,6 +95,33 @@ export function plausibleReceiptDate(raw: string | undefined, today = todayIso()
   return days < -1 || days > 366 ? today : raw;
 }
 
+function offline() {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+/** Say what went wrong, as far as it is known: no connection, the server's own words, or a general failure. */
+async function scanErrorMessage(invokeError: unknown, response: { message?: string } | null): Promise<string> {
+  const name = (invokeError as { name?: string } | null)?.name ?? "";
+  if (name === "FunctionsFetchError") {
+    return offline()
+      ? "החיבור לאינטרנט נותק באמצע הסריקה."
+      : "לא הצלחנו להגיע לשרת. ייתכן שהחיבור חלש או נותק.";
+  }
+  try {
+    const context = (invokeError as { context?: Response } | null)?.context;
+    if (context && typeof context.json === "function") {
+      if (context.status === 401) return "צריך להתחבר מחדש כדי לסרוק.";
+      const payload = await context.json();
+      if (payload?.message) return String(payload.message);
+    } else if (response?.message) {
+      return String(response.message);
+    }
+  } catch {
+    // keep the general message
+  }
+  return "הסריקה לא הצליחה. נסו שוב.";
+}
+
 export default function ScanReceipt({
   label = (
     <>
@@ -156,13 +183,29 @@ export default function ScanReceipt({
   const [savedInfo, setSavedInfo] = useState<{ receiptId: string; hasPhoto: boolean } | null>(null);
   const [syncNote, setSyncNote] = useState("");
 
+  // Each reading gets a number; closing the sheet (or a newer reading) makes an older answer stale,
+  // so a late answer never reopens the sheet or replaces what is on screen.
+  const runRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const [sample, setSample] = useState(false);
+
+  function close() {
+    runRef.current += 1;
+    abortRef.current?.abort();
+    setPhase("idle");
+  }
+
   function start() {
     setPages([]);
     setError("");
     if (isPeeking()) {
       // Peeking: a ready sample receipt shows what the AI finds — no camera, nothing sent anywhere.
+      const run = ++runRef.current;
+      setSample(true);
       setPhase("reading");
-      window.setTimeout(() => applyResult(PEEK_RECEIPT), 900);
+      window.setTimeout(() => {
+        if (runRef.current === run) applyResult(PEEK_RECEIPT);
+      }, 900);
       return;
     }
     inputRef.current?.click();
@@ -223,55 +266,64 @@ export default function ScanReceipt({
     setPhase("review");
   }
 
+  /**
+   * Send the photos for reading. Nothing is saved here: the answer only fills the review,
+   * so trying again can never create a second receipt or expense. The photos stay until
+   * the sheet closes, so "לנסות שוב" does not need a new photo.
+   */
   async function read() {
     if (pages.length === 0) return;
+    const run = ++runRef.current;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    let timedOut = false;
+    setSample(false);
     setPhase("reading");
     setError("");
 
+    const fail = (message: string) => {
+      if (runRef.current !== run) return;
+      setError(message);
+      setPhase("error");
+    };
+
+    const timeout = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 62_000);
+    const slowHint = window.setTimeout(() => setSlow(true), 12_000);
     try {
       const images = pages.map(({ data, mimeType }) => ({ data, mimeType }));
-      const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 62_000);
-      const slowHint = window.setTimeout(() => setSlow(true), 12_000);
-      const { data: response, error: invokeError } = await getSupabase()
-        .functions.invoke("scan-receipt", { body: { images }, signal: controller.signal })
-        .finally(() => {
-          window.clearTimeout(timeout);
-          window.clearTimeout(slowHint);
-          setSlow(false);
-        });
+      const { data: response, error: invokeError } = await getSupabase().functions.invoke("scan-receipt", {
+        body: { images },
+        signal: controller.signal,
+      });
+      if (runRef.current !== run) return;
 
-      if (controller.signal.aborted) {
-        setError("הסריקה לקחה יותר מדי זמן. נסו שוב, או צלמו חלק קטן יותר של הקבלה.");
-        setPhase("error");
+      if (timedOut) {
+        fail("לא קיבלנו תשובה תוך דקה. כנראה החיבור איטי או שהשירות עמוס.");
         return;
       }
 
       if (invokeError || !response?.ok) {
-        let message = "הסריקה לא הצליחה. נסו שוב.";
-        try {
-          const context = (invokeError as { context?: Response } | null)?.context;
-          const payload = context ? await context.json() : response;
-          if (payload?.message) message = payload.message;
-        } catch {
-          // keep the generic message
-        }
-        setError(message);
-        setPhase("error");
+        fail(await scanErrorMessage(invokeError, response));
         return;
       }
 
       const analysis = response.analysis as ScanResult;
       if (!analysis.isReceipt) {
-        setError("זה לא נראה כמו קבלה או חשבון. נסו לצלם שוב, קרוב וישר.");
-        setPhase("error");
+        fail("זה לא נראה כמו קבלה או חשבון. נסו לצלם שוב, קרוב וישר.");
         return;
       }
 
       applyResult(analysis);
     } catch {
-      setError("אין חיבור כרגע. בדקו את האינטרנט ונסו שוב.");
-      setPhase("error");
+      fail(offline() ? "החיבור לאינטרנט נותק באמצע הסריקה." : "הסריקה לא הצליחה. נסו שוב.");
+    } finally {
+      window.clearTimeout(timeout);
+      window.clearTimeout(slowHint);
+      setSlow(false);
     }
   }
 
@@ -434,7 +486,7 @@ export default function ScanReceipt({
                 ? `צילמת ${pages.length === 1 ? "חלק אחד" : `${pages.length} חלקים`}`
                 : "סריקת קבלה"
         }
-        onClose={() => setPhase("idle")}
+        onClose={close}
       >
         {phase === "collect" && (
           <div className="s-form">
@@ -485,18 +537,24 @@ export default function ScanReceipt({
         {phase === "reading" && (
           <div className="s-scan-wait">
             <div className="s-spinner" aria-hidden="true" />
-            <p>קוראים את הקבלה… זה לוקח כמה שניות.</p>
-            {slow && <p className="s-hint">קבלה ארוכה לוקחת קצת יותר זמן. עוד רגע…</p>}
+            <p>{sample ? "טוענים קבלה לדוגמה…" : "קוראים את הקבלה… זה לוקח כמה שניות."}</p>
+            {slow && <p className="s-hint">זה לוקח יותר מהרגיל (קבלה ארוכה או חיבור איטי). ממתינים לתשובה…</p>}
           </div>
         )}
 
         {phase === "error" && (
           <div className="s-form">
-            <p className="s-detail">{error}</p>
+            <p className="s-detail" role="alert">{error}</p>
             {pages.length > 0 && (
-              <button type="button" className="s-primary" onClick={() => void read()}>
-                לנסות שוב
-              </button>
+              <>
+                <p className="s-hint">
+                  {pages.length === 1 ? "הצילום נשמר" : `${pages.length} הצילומים נשמרו`} — אפשר לנסות שוב בלי לצלם
+                  מחדש. שום דבר עוד לא נרשם בכספים.
+                </p>
+                <button type="button" className="s-primary" onClick={() => void read()}>
+                  לנסות שוב
+                </button>
+              </>
             )}
             <button type="button" className="s-big-action s-wide" onClick={start}>
               צילום מחדש
@@ -571,6 +629,7 @@ export default function ScanReceipt({
                 className="s-primary s-link-button"
                 onClick={(event) => {
                   if (pathname !== "/finance") leavingSheet();
+                  else handOverSheet();
                   setPhase("idle");
                   if (pathname === "/finance") {
                     // Already on the money screen: open the receipt in place.

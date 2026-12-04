@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { clearPeek, exitPeek, isPeeking } from "@/lib/peekMode";
 import { isGoogleSignInEnabled, signInWithGoogle } from "@/lib/supabase/client";
 
@@ -11,10 +11,27 @@ export default function PeekBanner() {
     const timer = window.setTimeout(() => setPeeking(isPeeking()), 0);
     return () => window.clearTimeout(timer);
   }, []);
+  const barRef = useRef<HTMLDivElement>(null);
+  // Sheets open below the bar (it stays on top and usable), so they need its height.
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!peeking || !bar) return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty("--s-peek-h", `${bar.getBoundingClientRect().bottom}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    window.addEventListener("scroll", measure, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", measure);
+      root.style.removeProperty("--s-peek-h");
+    };
+  }, [peeking]);
   if (!peeking) return null;
 
   return (
-    <div className="s-peek-banner" role="region" aria-label="מצב הדגמה">
+    <div ref={barRef} className="s-peek-banner" role="region" aria-label="מצב הדגמה">
       <span className="s-peek-label">מצב הדגמה · משפחה לדוגמה</span>
       <div className="s-peek-actions">
         <button type="button" className="s-text-button" onClick={() => exitPeek()}>

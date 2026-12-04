@@ -20,6 +20,18 @@ export function leavingSheet() {
     leaving = false;
   }, 1000);
 }
+let handingOver = false;
+/**
+ * Call right before closing a sheet that another sheet on the same screen replaces a moment later
+ * (a saved receipt opening its details): the history step is kept for the next sheet, instead of
+ * being taken back — that late Back would close the new sheet as soon as it opened.
+ */
+export function handOverSheet() {
+  handingOver = true;
+  window.setTimeout(() => {
+    handingOver = false;
+  }, 1000);
+}
 const LOSE_TYPED = "לסגור בלי לשמור? מה שהקלדתם יימחק.";
 function trackFocusOutsideSheets() {
   if (trackingFocus || typeof document === "undefined") return;
@@ -169,7 +181,9 @@ export function Sheet({
       // Closed from inside (save, ×, Escape): take back the history step it added,
       // unless another sheet took it over or the app moved to another page.
       if (window.history.state?.nestlySheet === token) {
-        if (leaving) {
+        if (handingOver) {
+          // The next sheet reuses this step (see the open effect).
+        } else if (leaving) {
           const { nestlySheet: _drop, ...rest } = window.history.state ?? {};
           void _drop;
           window.history.replaceState(rest, "");

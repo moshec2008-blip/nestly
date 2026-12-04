@@ -738,6 +738,8 @@
   justify-content: center;
   background: rgba(10, 11, 14, 0.42);
   animation: s-fade 160ms ease;
+  /* While peeking, the demo bar stays above sheets and usable; the sheet starts below it. */
+  padding-top: var(--s-peek-h, 0px);
 }
 
 .s-sheet {
@@ -3555,7 +3557,8 @@ h3 .s-icon {
 .s-peek-banner {
   position: sticky;
   top: 0;
-  z-index: 60;
+  /* Above the sheet backdrop (80): "למסך הכניסה" works with one tap even with a sheet open. */
+  z-index: 90;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

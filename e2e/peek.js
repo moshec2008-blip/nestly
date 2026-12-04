@@ -27,11 +27,16 @@ const { chromium, devices } = require('playwright');
   console.log('checked in peek:', await p.evaluate(() => JSON.parse(localStorage.getItem('nestly:peek:beit-cohen-shor-shopping-items')).filter(i => i.purchased).map(i => i.title).join(',')));
   // sample receipt
   await p.click('.s-tabbar >> text=כספים'); await p.waitForTimeout(500);
-  await p.click('[data-tour="scan"]'); await p.waitForTimeout(1500);
+  await p.click('[data-tour="scan"]'); await p.waitForTimeout(200);
+  console.log('while loading:', await p.locator('.s-sheet .s-scan-wait p').first().innerText());
+  await p.waitForTimeout(1300);
   console.log('receipt read:', (await p.locator('.s-sheet .s-amount input').inputValue()), '|', await p.evaluate(() => [...document.querySelectorAll('.s-sheet input')].some(i => i.value === 'הסופר השכונתי')), '| items:', await p.locator('.s-sheet input[type=checkbox], .s-sheet .s-check').count());
   if (name === 'iPhone') await p.screenshot({ path: __dirname + '/out/peek-receipt-iPhone.png' });
   await p.click('text=אישור ושמירה'); await p.waitForSelector('.s-outcomes', { timeout: 8000 }).catch(() => {});
-  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+  // Open the saved receipt: its sheet stays open until leaving (the demo bar must still work).
+  await p.click('.s-sheet >> text=לראות את הקבלה'); await p.waitForTimeout(800);
+  await p.waitForTimeout(1200);
+  console.log('receipt sheet stays open:', await p.locator('.s-sheet h2').allInnerTexts());
   console.log('saved in peek:', await p.evaluate(() => JSON.parse(localStorage.getItem('nestly:peek:beit-cohen-shor-finance-transactions')).length), 'transactions');
   // separation
   const real = () => p.evaluate(() => ({ scope: localStorage.getItem('nestly-active-user-scope'), items: JSON.parse(localStorage.getItem('nestly:family-real:beit-cohen-shor-shopping-items')).map(i => i.title + (i.purchased ? '✓' : '')).join(',') }));
@@ -40,7 +45,10 @@ const { chromium, devices } = require('playwright');
   console.log('other tab: not peeking:', await other.locator('.s-peek-banner').count() === 0, '| peek flag:', await other.evaluate(() => sessionStorage.getItem('nestly-peek')));
   await other.close();
   console.log('server calls while peeking:', serverCalls.length ? serverCalls.join(' ') : 'none');
-  // leave
+  // leave: one tap on the demo bar, with the receipt sheet open
+  const geo = await p.evaluate(() => ({ open: !!document.querySelector('.s-sheet'), barBottom: Math.round(document.querySelector('.s-peek-banner').getBoundingClientRect().bottom), sheetTop: Math.round(document.querySelector('.s-sheet')?.getBoundingClientRect().top ?? -1) }));
+  console.log('before leaving: sheet open:', geo.open, '| sheet starts below the bar:', geo.sheetTop >= geo.barBottom, JSON.stringify(geo));
+  if (name === 'iPhone') await p.screenshot({ path: __dirname + '/out/peek-receipt-open-iPhone.png' });
   await p.click('.s-peek-banner >> text=למסך הכניסה'); await p.waitForLoadState('networkidle'); await p.waitForTimeout(600);
   console.log('after leaving: sign-in shown:', await p.locator('text=להציץ בלי להתחבר').count() > 0, '| peek data left:', await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('nestly:peek:')).length), '| real:', JSON.stringify(await real()));
   console.log('errors:', errs.length ? errs.join(' / ') : 'none'); await ctx.close();
