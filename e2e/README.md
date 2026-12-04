@@ -30,3 +30,4 @@ for f in receipt-fix flow trips paid review setaside import refund installments 
 | prices.js | מחירי קבלה מגיעים לפריט בשם דומה (״לפי ״X״״), ולא לשם אחר |
 | review2.js | כספים: פעולות לפני תכנון; פוקוס בחלון; תשלומים; החזר מתוך הוצאה; שער אומדן |
 | nav.js | אחורה מטיול/חלון, שאלה לפני מחיקת הקלדה, תפריט במקלדת |
+| reset.js | איפוס בשני שלבים עם "אני מאשר" |

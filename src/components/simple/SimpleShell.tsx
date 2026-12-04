@@ -1,6 +1,7 @@
 "use client";
 
 import SyncBadge from "@/components/simple/SyncBadge";
+import StartOver from "@/components/simple/StartOver";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -88,6 +89,7 @@ export default function SimpleShell({
   const pathname = usePathname();
   const { session, membership } = useFamily();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [startOverOpen, setStartOverOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -239,6 +241,19 @@ export default function SimpleShell({
             >
               הצגת ההדרכה מחדש
             </button>
+            {membership?.role === "owner" && (
+              <button
+                type="button"
+                className="s-menu-item s-menu-danger"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setStartOverOpen(true);
+                }}
+              >
+                איפוס האפליקציה
+              </button>
+            )}
             <button
               type="button"
               className="s-menu-item s-menu-danger"
@@ -250,6 +265,8 @@ export default function SimpleShell({
           </div>
         )}
       </header>
+
+      <StartOver open={startOverOpen} onClose={() => setStartOverOpen(false)} />
 
       <main className="s-main" id="main-content">
         {children}

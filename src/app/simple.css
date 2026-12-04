@@ -3471,3 +3471,8 @@ h3 .s-icon {
   background: var(--s-in-soft);
   color: var(--s-in);
 }
+
+.s-primary.s-danger-fill:not(:disabled) {
+  background: var(--s-out);
+  color: #ffffff;
+}

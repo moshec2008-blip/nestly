@@ -4,10 +4,12 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase/client";
 import { storageKeys } from "@/lib/storageKeys";
 import {
+  getScopedStorageKey,
   getScopedStorageKeyForScope,
   getStorageDataChangeEventName,
   getStorageScopeEventName,
   setActiveStorageUserScope,
+  writeStorage,
 } from "@/utils/storage";
 
 /**
@@ -572,4 +574,43 @@ export function stopFamilySync() {
   scope = null;
   pulled = false;
   setStatus("idle");
+}
+
+/**
+ * "Reset": empty every shared area (shopping, tasks, money, receipts, trips...) for the whole family.
+ * The server does it, and only for the family's owner; then this device follows. Personal device settings stay.
+ * "read-only": not the owner. "pending": no connection, nothing was deleted.
+ */
+export async function resetFamilyData(): Promise<FlushResult> {
+  if (familyId) {
+    const { error } = await getSupabase().rpc("nestly_reset_family", { p_family: familyId });
+    if (error) {
+      return error.code === "42501" ? "read-only" : "pending";
+    }
+  }
+  // Without family sync (guest / preview) the data sits in the device's active scope.
+  const read = (key: string) => {
+    if (familyId) return readLocal(key);
+    const storageKey = getScopedStorageKey(key);
+    return storageKey ? window.localStorage.getItem(storageKey) : null;
+  };
+  for (const key of SYNCED_KEYS) {
+    const current = read(key) ?? shadow[key] ?? null;
+    if (current === null) continue;
+    let empty: string | null = null;
+    try {
+      const parsed = JSON.parse(current);
+      empty = Array.isArray(parsed) ? "[]" : parsed && typeof parsed === "object" ? "{}" : null;
+    } catch {
+      empty = null;
+    }
+    if (empty === null) continue;
+    // Already emptied on the server: agree on it here, so nothing old is pushed back.
+    if (familyId) shadow[key] = empty;
+    if (current === empty) continue;
+    if (familyId) writeLocal(key, empty);
+    else writeStorage(key, JSON.parse(empty));
+  }
+  saveShadow();
+  return familyId ? "saved" : "local";
 }
