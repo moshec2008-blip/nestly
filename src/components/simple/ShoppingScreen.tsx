@@ -24,6 +24,7 @@ import PaidPrompt from "@/components/simple/PaidPrompt";
 import { addDays, todayIso } from "@/components/simple/format";
 import SwipeRow from "@/components/simple/SwipeRow";
 import { Icon } from "@/components/simple/icons";
+import { priceSourceFor } from "@/components/simple/productMatch";
 import { CheckCircle, Chips, Empty, Sheet } from "@/components/simple/ui";
 
 const STARTERS = ["חלב", "לחם", "ביצים", "עגבניות", "מלפפונים", "גבינה", "פירות", "נייר טואלט"];
@@ -230,9 +231,10 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
     .sort((a, b) => (b.purchasedAt ?? "").localeCompare(a.purchasedAt ?? ""));
 
   const groupedToBuy = groupByDepartment(toBuy, (item) => normalizeDepartment(item.department, item.title));
-  const regularByTitle = new Map(regulars.map((regular) => [regular.title, regular]));
+  // The price of a product as last scanned, even when the list names it a little differently.
+  const priceOf = (title: string) => priceSourceFor(title, regulars);
   const estimates = toBuy.map((item) => {
-    const trend = priceTrend(regularByTitle.get(item.title.trim()));
+    const trend = priceTrend(priceOf(item.title));
     return trend ? trend.price * quantityOf(item) : null;
   });
   const estimateTotal = estimates.reduce<number>((sum, value) => sum + (value ?? 0), 0);
@@ -248,7 +250,7 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
     (item) => item.type === "expense" && item.category === "סופר" && item.date >= firstBought.slice(0, 10)
   );
   const unsettledEstimate = unsettled.reduce((sum, item) => {
-    const trend = priceTrend(regularByTitle.get(item.title.trim()));
+    const trend = priceTrend(priceOf(item.title));
     return sum + (trend ? trend.price * quantityOf(item) : 0);
   }, 0);
   const suggestions = (regulars.length > 0 ? regulars.map((r) => r.title) : items.length === 0 ? STARTERS : [])
@@ -336,14 +338,17 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
                     <button type="button" className="s-row-main" onClick={() => toggle(item.id)}>
                       <span className="s-row-title">{item.title}</span>
                       {(() => {
-                        const trend = priceTrend(regularByTitle.get(item.title.trim()));
-                        if (!trend) {
+                        const source = priceOf(item.title);
+                        const trend = priceTrend(source);
+                        if (!trend || !source) {
                           return item.buyer ? <span className="s-row-sub">נוסף ע״י {item.buyer}</span> : null;
                         }
                         return (
                           <span className="s-row-sub s-price-line">
                             {money.format(trend.price * quantityOf(item))}
                             <Trend change={trend.change} />
+                            {/* Matched by similar words: say which product the price is from. */}
+                            {source.title !== item.title.trim() && <span> · לפי ״{source.title}״</span>}
                           </span>
                         );
                       })()}

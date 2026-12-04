@@ -20,6 +20,7 @@ import {
 import { formatFriendlyDate, formatMoney, formatMonth, todayIso } from "@/components/simple/format";
 import { findMatchingExpense } from "@/components/simple/statementImport";
 import { splitInstallments } from "@/components/simple/installments";
+import { splitStuckPrice } from "@/components/simple/productMatch";
 import InstallmentsPicker from "@/components/simple/InstallmentsPicker";
 import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
 import { TRIP_CATEGORIES, TRIP_MONTH_CATEGORY, guessTripCategory } from "@/components/simple/trips";
@@ -346,14 +347,17 @@ export default function ScanReceipt({
 
     (result.items ?? []).forEach((item, index) => {
       if (chosen[index]) {
+        // A price the reader left stuck to the name ("ציפס 24.90") is the price.
+        const stuck = splitStuckPrice(item.name);
+        const price = item.price || stuck.price;
         rememberPurchase(
-          item.name,
+          stuck.name,
           item.unit === "kg"
             ? Math.max(0.1, Math.round((item.quantity || 1) * 100) / 100)
             : Math.max(1, Math.round(item.quantity || 1)),
           item.department,
           item.unit === "kg" ? "kg" : "unit",
-          item.price ? { lineTotal: item.price, date, store: title } : undefined
+          price ? { lineTotal: price, date, store: title } : undefined
         );
       }
     });
