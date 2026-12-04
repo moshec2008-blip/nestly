@@ -23,7 +23,16 @@ const SCREEN_NAMES: Record<string, string> = {
 };
 
 /** Send a suggestion to the people who build the app. */
-export function FeedbackSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function FeedbackSheet({
+  open,
+  onClose,
+  mineFirst = false,
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** Opened from "יש תגובה חדשה למשוב שלך": the answers come first. */
+  mineFirst?: boolean;
+}) {
   const { session, membership } = useFamily();
   const pathname = usePathname();
   const [kind, setKind] = useState<Kind>("idea");
@@ -55,7 +64,7 @@ export function FeedbackSheet({ open, onClose }: { open: boolean; onClose: () =>
   }
 
   return (
-    <Sheet open={open} title="💬 הצעות ושיפורים" onClose={close}>
+    <Sheet open={open} title={mineFirst ? "💬 התגובות למשוב שלך" : "💬 הצעות ושיפורים"} onClose={close}>
       {state === "sent" ? (
         <div className="s-form">
           <p className="s-detail">תודה רבה! 🙏 ההערה נשלחה ותיקרא בהקדם.</p>
@@ -65,6 +74,7 @@ export function FeedbackSheet({ open, onClose }: { open: boolean; onClose: () =>
         </div>
       ) : (
         <div className="s-form">
+          {mineFirst && <MyMessages open={open} />}
           <p className="s-detail">יש רעיון לשיפור? משהו לא עובד? כל הערה עוזרת לנו לעשות את האפליקציה טובה יותר.</p>
           <Chips options={KINDS} value={kind} onChange={setKind} />
           <textarea
@@ -87,7 +97,7 @@ export function FeedbackSheet({ open, onClose }: { open: boolean; onClose: () =>
           >
             {state === "sending" ? "שולחים…" : "שליחה"}
           </button>
-          <MyMessages open={open} />
+          {!mineFirst && <MyMessages open={open} />}
         </div>
       )}
     </Sheet>

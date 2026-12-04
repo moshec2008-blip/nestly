@@ -154,6 +154,29 @@ Deno.serve(async (req) => {
     return json({ ok: true, sent });
   }
 
+  // ---- An answer to someone's feedback: tell only the sender ---------------
+  // The answer itself stays in the app (not on the lock screen). Without push permission,
+  // or if the push fails, the answer is still waiting in the app.
+  if (body.type === "feedback-reply" && body.id) {
+    if (isShabbatWindow(localNow())) return json({ ok: true, skipped: "shabbat" });
+    const { data: item } = await admin.from("feedback").select("user_id,reply").eq("id", body.id).maybeSingle();
+    if (!item?.user_id || !item.reply) return json({ ok: true, sent: 0 });
+    const { data: senderSubs } = await admin.from("push_subscriptions").select("*").eq("user_id", item.user_id);
+    let sent = 0;
+    for (const sub of (senderSubs ?? []) as Sub[]) {
+      if (
+        await send(sub, {
+          title: "Nestly",
+          body: "יש תגובה חדשה למשוב שלך",
+          url: "/?feedback=mine",
+          tag: `feedback-reply-${body.id}`,
+        })
+      )
+        sent++;
+    }
+    return json({ ok: true, sent });
+  }
+
   // ---- Scheduled run ------------------------------------------------------
   const now = localNow();
   if (isShabbatWindow(now)) return json({ ok: true, skipped: "shabbat" });

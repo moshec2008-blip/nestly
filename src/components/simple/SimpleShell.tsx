@@ -153,6 +153,19 @@ export default function SimpleShell({
       return () => window.clearTimeout(timer);
     }
   }, [isAdmin]);
+  // "יש תגובה חדשה למשוב שלך" lands on /?feedback=mine: open the answers (anyone signed in).
+  const [mineFirst, setMineFirst] = useState(false);
+  useEffect(() => {
+    if (!session) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("feedback") !== "mine") return;
+    const timer = window.setTimeout(() => {
+      setMineFirst(true);
+      setFeedbackOpen(true);
+    }, 0);
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    return () => window.clearTimeout(timer);
+  }, [session]);
   const [quickAdd, setQuickAdd] = useState<QuickAddKind | "choose" | null>(null);
 
   // Screens can open the central add sheet on a specific form (e.g. from home).
@@ -346,7 +359,14 @@ export default function SimpleShell({
       <LoanAutopay />
       <FixedAutopay />
       <NotificationsSheet open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
-      <FeedbackSheet open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+      <FeedbackSheet
+        open={feedbackOpen}
+        mineFirst={mineFirst}
+        onClose={() => {
+          setFeedbackOpen(false);
+          setMineFirst(false);
+        }}
+      />
       {isAdmin && <FeedbackInbox open={inboxOpen} onClose={() => setInboxOpen(false)} />}
       <QuickAdd mode={quickAdd} onClose={() => setQuickAdd(null)} onChoose={setQuickAdd} />
     </div>
