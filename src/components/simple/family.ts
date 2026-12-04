@@ -1,5 +1,6 @@
 "use client";
 
+import { isPeeking } from "@/lib/peekMode";
 import { useEffect, useState } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
 import { getSupabase } from "@/lib/supabase/client";
@@ -47,7 +48,8 @@ export function useFamilySize(): number | null {
 
   useEffect(() => {
     if (!familyId) return;
-    if (process.env.NEXT_PUBLIC_NESTLY_PREVIEW === "1") {
+    // Preview build or peeking (no account): never ask the server.
+    if (process.env.NEXT_PUBLIC_NESTLY_PREVIEW === "1" || isPeeking()) {
       const timer = window.setTimeout(() => setSize(Number(window.localStorage.getItem("nestly-preview-family-size") ?? 1)), 0);
       return () => window.clearTimeout(timer);
     }

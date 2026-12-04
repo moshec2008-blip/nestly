@@ -1,5 +1,6 @@
 "use client";
 
+import { PEEK_RECEIPT, isPeeking } from "@/lib/peekMode";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
@@ -158,6 +159,12 @@ export default function ScanReceipt({
   function start() {
     setPages([]);
     setError("");
+    if (isPeeking()) {
+      // Peeking: a ready sample receipt shows what the AI finds — no camera, nothing sent anywhere.
+      setPhase("reading");
+      window.setTimeout(() => applyResult(PEEK_RECEIPT), 900);
+      return;
+    }
     inputRef.current?.click();
   }
 
@@ -195,6 +202,26 @@ export default function ScanReceipt({
       void addFilesRef.current(files, phaseRef.current !== "collect");
     });
   }, [acceptDrops]);
+
+  /** Show what was read, for review (nothing is saved yet). */
+  function applyResult(analysis: ScanResult) {
+    setResult(analysis);
+    setAmount(analysis.total ? String(analysis.total) : "");
+    setTitle(analysis.merchant ?? "");
+    setCategory(
+      (EXPENSE_CATEGORIES as readonly string[]).includes(analysis.category) ? analysis.category : "אחר"
+    );
+    setDate(plausibleReceiptDate(analysis.date));
+    setChosen((analysis.items ?? []).map(() => true));
+    const reviewDate = /^\d{4}-\d{2}-\d{2}$/.test(analysis.date ?? "") ? (analysis.date as string) : todayIso();
+    const seenBefore = Boolean(findSimilarReceipt(analysis.merchant ?? "", reviewDate, analysis.total ?? 0));
+    setDuplicate(seenBefore);
+    setSaveExpense(!seenBefore);
+    setUseExisting(true);
+    setTripCategory(guessTripCategory(analysis.category ?? "", analysis.merchant ?? ""));
+    savedRef.current = null;
+    setPhase("review");
+  }
 
   async function read() {
     if (pages.length === 0) return;
@@ -241,22 +268,7 @@ export default function ScanReceipt({
         return;
       }
 
-      setResult(analysis);
-      setAmount(analysis.total ? String(analysis.total) : "");
-      setTitle(analysis.merchant ?? "");
-      setCategory(
-        (EXPENSE_CATEGORIES as readonly string[]).includes(analysis.category) ? analysis.category : "אחר"
-      );
-      setDate(plausibleReceiptDate(analysis.date));
-      setChosen((analysis.items ?? []).map(() => true));
-      const reviewDate = /^\d{4}-\d{2}-\d{2}$/.test(analysis.date ?? "") ? (analysis.date as string) : todayIso();
-      const seenBefore = Boolean(findSimilarReceipt(analysis.merchant ?? "", reviewDate, analysis.total ?? 0));
-      setDuplicate(seenBefore);
-      setSaveExpense(!seenBefore);
-      setUseExisting(true);
-      setTripCategory(guessTripCategory(analysis.category ?? "", analysis.merchant ?? ""));
-      savedRef.current = null;
-      setPhase("review");
+      applyResult(analysis);
     } catch {
       setError("אין חיבור כרגע. בדקו את האינטרנט ונסו שוב.");
       setPhase("error");

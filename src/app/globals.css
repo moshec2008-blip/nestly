@@ -2800,3 +2800,19 @@ html.nestly-dark .app-premium .nestly-surface {
   border-color: #b42318;
   box-shadow: 0 0 0 4px rgba(180, 35, 24, 0.12);
 }
+
+/* "להציץ בלי להתחבר" — secondary to Google */
+.nestly-peek-button {
+  display: block;
+  width: 100%;
+  min-height: 50px;
+  border: 1.5px solid rgba(20, 22, 28, 0.16);
+  border-radius: 16px;
+  background: transparent;
+  color: #14161c;
+  font-size: 16px;
+  font-weight: 700;
+}
+.nestly-peek-button:active {
+  transform: scale(0.98);
+}

@@ -1,5 +1,7 @@
 "use client";
 
+import { PEEK_SCOPE, isPeeking } from "@/lib/peekMode";
+import { brand } from "@/lib/branding";
 import { SessionContext } from "next-auth/react";
 import type { Session as SupabaseSession } from "@supabase/supabase-js";
 import {
@@ -101,6 +103,16 @@ export default function AuthSessionProvider({
       const timeoutId = window.setTimeout(() => {
         setActiveStorageUserScope("preview");
         setMembership({ familyId: "preview", familyName: "", role: "owner" });
+        setPhase("ready");
+      }, 0);
+      return () => window.clearTimeout(timeoutId);
+    }
+
+    // "להציץ בלי להתחבר": a fictional family in this tab only. No session, no sync, no server —
+    // even if this browser is signed in, the real family is not read or changed here.
+    if (isPeeking()) {
+      const timeoutId = window.setTimeout(() => {
+        setMembership({ familyId: PEEK_SCOPE, familyName: brand.demoWorkspaceName, role: "owner" });
         setPhase("ready");
       }, 0);
       return () => window.clearTimeout(timeoutId);

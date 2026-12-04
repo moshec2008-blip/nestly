@@ -152,7 +152,7 @@ export default function HomeScreen() {
       action: () => openQuickAdd("appointment"),
     },
   ];
-  const showStart = !startDismissed && steps.some((step) => !step.done);
+  const showStart = !startDismissed && membership?.familyId !== "peek" && steps.some((step) => !step.done);
 
   const reminderSection = (
     <section className="h-section" data-tour="reminders">

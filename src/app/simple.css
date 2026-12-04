@@ -3546,3 +3546,42 @@ h3 .s-icon {
   background: var(--s-accent);
   border: 2px solid var(--s-canvas);
 }
+
+/* "מצב הדגמה" — a small steady bar while peeking */
+.s-peek-banner {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: calc(env(safe-area-inset-top) + 8px) 16px 8px;
+  background: var(--s-accent-soft);
+  border-bottom: 1px solid var(--s-line);
+}
+.s-peek-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--s-accent);
+}
+.s-peek-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.s-peek-actions .s-text-button {
+  min-height: 40px;
+  font-size: 14px;
+}
+.s-peek-banner .s-peek-start {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--s-primary);
+  color: var(--s-on-primary) !important;
+  font-size: 14px;
+  font-weight: 700;
+}

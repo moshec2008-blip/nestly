@@ -2,6 +2,8 @@
 
 import SyncBadge from "@/components/simple/SyncBadge";
 import StartOver from "@/components/simple/StartOver";
+import PeekBanner from "@/components/simple/PeekBanner";
+import { PEEK_SCOPE, exitPeek } from "@/lib/peekMode";
 import { AdminUsers, usePresence } from "@/components/simple/AdminUsers";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -92,6 +94,8 @@ export default function SimpleShell({
   const [menuOpen, setMenuOpen] = useState(false);
   const [startOverOpen, setStartOverOpen] = useState(false);
   const [usersOpen, setUsersOpen] = useState(false);
+  // Peeking (fictional family, no account): only what makes sense without an account.
+  const peek = membership?.familyId === PEEK_SCOPE;
   const unreadReplies = useUnreadReplies();
   usePresence();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -168,6 +172,7 @@ export default function SimpleShell({
   return (
     <div className="s-app" dir="rtl" lang="he">
       <SyncBadge />
+      <PeekBanner />
       <header className="s-topbar">
         <div className="s-topbar-inner">
           <div className="s-title-wrap">
@@ -195,6 +200,7 @@ export default function SimpleShell({
         {menuOpen && (
           <div className="s-menu" role="menu" id="s-personal-menu" aria-label="תפריט" ref={menuRef}>
             <p className="s-menu-name">{session?.user.email}</p>
+            {!peek && (
             <button
               type="button"
               className="s-menu-item"
@@ -206,11 +212,13 @@ export default function SimpleShell({
             >
               🔔 התראות (טלפון ומחשב)
             </button>
-            {membership?.role === "owner" && (
+            )}
+            {membership?.role === "owner" && !peek && (
               <Link href="/permissions" className="s-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}>
                 בני המשפחה והרשאות
               </Link>
             )}
+            {!peek && (
             <button
               type="button"
               className="s-menu-item"
@@ -223,6 +231,7 @@ export default function SimpleShell({
               💬 הצעות ושיפורים
               {unreadReplies > 0 && <span className="s-menu-badge">תשובה חדשה</span>}
             </button>
+            )}
             {isAdmin && (
               <button
                 type="button"
@@ -260,7 +269,7 @@ export default function SimpleShell({
             >
               הצגת ההדרכה מחדש
             </button>
-            {membership?.role === "owner" && (
+            {membership?.role === "owner" && !peek && (
               <button
                 type="button"
                 className="s-menu-item s-menu-danger"
@@ -277,9 +286,9 @@ export default function SimpleShell({
               type="button"
               className="s-menu-item s-menu-danger"
               role="menuitem"
-              onClick={() => void signOutEverywhere()}
+              onClick={() => (peek ? exitPeek() : void signOutEverywhere())}
             >
-              יציאה מהחשבון
+              {peek ? "יציאה מההדגמה" : "יציאה מהחשבון"}
             </button>
           </div>
         )}

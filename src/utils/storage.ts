@@ -73,9 +73,22 @@ export function getScopedStorageKeyForScope(scopeValue: string, key: string) {
   return scope ? `nestly:${scope}:${key}` : null;
 }
 
+// "להציץ בלי להתחבר" (src/lib/peekMode.ts): this tab uses its own space, whatever the device's scope is.
+function peekingInThisTab() {
+  try {
+    return window.sessionStorage.getItem("nestly-peek") === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function getActiveStorageUserScope() {
   if (typeof window === "undefined") {
     return null;
+  }
+
+  if (peekingInThisTab()) {
+    return "peek";
   }
 
   return window.localStorage.getItem(activeStorageUserScopeKey);
@@ -94,6 +107,11 @@ export function setActiveStorageUserScope(value: string) {
     return;
   }
 
+  // While peeking, never change the device's real scope.
+  if (peekingInThisTab()) {
+    return;
+  }
+
   const scope = normalizeStorageScope(value);
   const currentScope = getActiveStorageUserScope();
 
@@ -106,7 +124,7 @@ export function setActiveStorageUserScope(value: string) {
 }
 
 export function clearActiveStorageUserScope() {
-  if (typeof window === "undefined") {
+  if (typeof window === "undefined" || peekingInThisTab()) {
     return;
   }
 

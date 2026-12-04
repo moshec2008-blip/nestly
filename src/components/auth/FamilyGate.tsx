@@ -1,5 +1,6 @@
 "use client";
 
+import { enterPeek } from "@/lib/peekMode";
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
@@ -354,6 +355,12 @@ function SignIn() {
       )}
 
       <GoogleButton />
+
+      {/* A look with a fictional family, before any account. */}
+      <button type="button" className="nestly-peek-button mt-3" onClick={() => enterPeek()}>
+        להציץ בלי להתחבר
+      </button>
+      <p className="mt-1 text-[13px] font-medium text-[#676d7b]">אפשר לנסות עם נתוני דוגמה, בלי לפתוח חשבון</p>
 
       <div className="nestly-gate-switch mt-4" role="group" aria-label="כניסה או חשבון חדש">
         <button
