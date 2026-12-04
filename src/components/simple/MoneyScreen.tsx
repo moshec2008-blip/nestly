@@ -16,6 +16,7 @@ import { MoneyForm } from "@/components/simple/QuickAdd";
 import BudgetCard from "@/components/simple/BudgetCard";
 import SetAsideCard from "@/components/simple/SetAsideCard";
 import FixedCard from "@/components/simple/FixedCard";
+import ReportButton from "@/components/simple/ReportButton";
 import FileDrop from "@/components/simple/FileDrop";
 import MonthSummary from "@/components/simple/MonthSummary";
 import WealthCard from "@/components/simple/WealthCard";
@@ -191,6 +192,7 @@ export default function MoneyScreen() {
         </span>
         <span aria-hidden="true">‹</span>
       </Link>
+      <ReportButton month={key} />
 
       <section className="s-card">
         <header className="s-card-header">

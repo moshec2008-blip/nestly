@@ -3324,3 +3324,9 @@ h3 .s-icon {
     margin-inline-start: 44px;
   }
 }
+/* "הורדת דוח" — a row like טיולים, as a button */
+.s-report-link {
+  border-top: 0;
+  text-align: start;
+  cursor: pointer;
+}

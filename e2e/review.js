@@ -8,7 +8,7 @@ const seed = () => { if (localStorage.getItem('seeded')) return; localStorage.se
  for (const [name, opts] of [['iPhone', { ...devices['iPhone 14'] }], ['desktop', { viewport: { width: 1366, height: 900 } }]]) {
   console.log('==', name);
   const ctx = await b.newContext(opts); await ctx.addInitScript(seed);
-  await ctx.route('**/functions/v1/scan-receipt', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, analysis: { isReceipt: true, merchant: 'שופרסל', date: '2026-12-03', total: 30, category: 'סופר', items: [] } }) }));
+  await ctx.route('**/functions/v1/scan-receipt', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, analysis: { isReceipt: true, merchant: 'שופרסל', date: new Date().toISOString().slice(0, 10), total: 30, category: 'סופר', items: [] } }) }));
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   // A) home: tick payment task
   await p.goto('http://localhost:3100/', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
