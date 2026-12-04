@@ -6,6 +6,8 @@ import { useMoney } from "@/components/simple/data";
 import { formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
 import { Icon } from "@/components/simple/icons";
 import ScanReceipt from "@/components/simple/ScanReceipt";
+import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
+import { currencyName, formatForeign, formatRate } from "@/components/simple/currency";
 import {
   TRIP_CATEGORIES,
   TRIP_MONTH_CATEGORY,
@@ -36,6 +38,7 @@ function TripForm({ trip, onDone }: { trip?: Trip; onDone: (id: string) => void 
   const [saved, setSaved] = useState(trip?.saved ? String(trip.saved) : "");
   const [startDate, setStartDate] = useState(trip?.startDate ?? "");
   const [endDate, setEndDate] = useState(trip?.endDate ?? "");
+  const currency = useCurrencyChoice(trip?.currency ?? "ILS");
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -47,6 +50,7 @@ function TripForm({ trip, onDone }: { trip?: Trip; onDone: (id: string) => void 
       saved: toNumber(saved) > 0 ? Math.round(toNumber(saved)) : undefined,
       startDate: startDate || undefined,
       endDate: endDate || undefined,
+      currency: currency.foreign ? currency.currency : undefined,
     });
     onDone(id);
   }
@@ -81,6 +85,8 @@ function TripForm({ trip, onDone }: { trip?: Trip; onDone: (id: string) => void 
           <input className="s-input" type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
         </label>
       </div>
+      <CurrencyChips id="trip-currency-label" choice={currency} />
+      <p className="s-hint">הוצאות בטיול יירשמו במטבע הזה ויומרו לשקלים לפי השער של היום. התקציב — בשקלים.</p>
       <button type="submit" className="s-primary" disabled={!name.trim()}>
         {trip ? "שמירה" : "יצירת הטיול"}
       </button>
@@ -89,8 +95,9 @@ function TripForm({ trip, onDone }: { trip?: Trip; onDone: (id: string) => void 
 }
 
 /** Add an expense straight into the trip. */
-function TripExpenseForm({ tripId, onDone }: { tripId: string; onDone: () => void }) {
+function TripExpenseForm({ tripId, currency, onDone }: { tripId: string; currency?: string; onDone: () => void }) {
   const { add } = useMoney();
+  const fx = useCurrencyChoice(currency ?? "ILS");
   const [amount, setAmount] = useState("");
   const [title, setTitle] = useState("");
   const [tripCategory, setTripCategory] = useState<string>("אוכל");
@@ -99,10 +106,12 @@ function TripExpenseForm({ tripId, onDone }: { tripId: string; onDone: () => voi
   function submit(event: FormEvent) {
     event.preventDefault();
     const value = toNumber(amount);
-    if (!(value > 0)) return;
+    if (!(value > 0) || !fx.ready) return;
+    const { shekels, foreign } = fx.convert(value);
     add({
       type: "expense",
-      amount: value,
+      amount: shekels,
+      ...(foreign ? { foreign } : {}),
       title: title.trim() || tripCategory,
       category: TRIP_MONTH_CATEGORY,
       date,
@@ -115,13 +124,15 @@ function TripExpenseForm({ tripId, onDone }: { tripId: string; onDone: () => voi
   return (
     <form className="s-form" onSubmit={submit}>
       <label className="s-amount" data-type="expense">
-        <span aria-hidden="true">₪</span>
-        <input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} aria-label="סכום" placeholder="0" autoFocus />
+        <span aria-hidden="true">{fx.symbol}</span>
+        <input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} aria-label={fx.foreign ? `סכום ב${currencyName(fx.currency)}` : "סכום"} placeholder="0" autoFocus />
       </label>
+      <RateLine choice={fx} amount={toNumber(amount)} />
       <input className="s-input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="על מה? (לא חובה)" aria-label="על מה" />
       <Chips options={TRIP_CATEGORIES.map((item) => ({ id: item as string, label: item }))} value={tripCategory} onChange={setTripCategory} />
       <input className="s-input" type="date" value={date} onChange={(event) => setDate(event.target.value)} aria-label="תאריך" />
-      <button type="submit" className="s-primary" disabled={!(toNumber(amount) > 0)}>
+      <CurrencyChips id="trip-expense-currency" choice={fx} />
+      <button type="submit" className="s-primary" disabled={!(toNumber(amount) > 0) || !fx.ready}>
         הוספה לטיול
       </button>
     </form>
@@ -227,7 +238,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
             <button type="button" className="s-big-action s-big-out" onClick={() => setSheet("expense")}>
               <span aria-hidden="true">−</span> הוצאה בטיול
             </button>
-            <ScanReceipt className="s-big-action" tripId={trip.id} />
+            <ScanReceipt className="s-big-action" tripId={trip.id} currency={trip.currency} />
           </div>
           {candidates.length > 0 && (
             <button type="button" className="s-link-row" onClick={() => setSheet("assign")}>
@@ -278,6 +289,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
                     <span className="s-row-title">{item.title}</span>
                     <span className="s-row-sub">
                       {item.tripCategory ?? "אחר"} · {formatFriendlyDate(item.date)}
+                      {item.foreign ? ` · ${formatForeign(item.foreign.amount, item.foreign.currency)}` : ""}
                     </span>
                   </span>
                   <span className="s-money-amount" data-type="expense">
@@ -292,7 +304,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
       <p className="s-hint s-center">כל הוצאה בטיול נספרת פעם אחת — גם בכספים של החודש שבו היא נרשמה.</p>
 
       <Sheet open={sheet === "expense"} title={`הוצאה ב${trip.name}`} onClose={() => setSheet(null)}>
-        {sheet === "expense" && <TripExpenseForm tripId={trip.id} onDone={() => setSheet(null)} />}
+        {sheet === "expense" && <TripExpenseForm tripId={trip.id} currency={trip.currency} onDone={() => setSheet(null)} />}
       </Sheet>
 
       <Sheet open={sheet === "edit"} title="עריכת הטיול" onClose={() => setSheet(null)}>
@@ -368,6 +380,12 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
           <div className="s-form">
             <p className="s-detail">
               הוצאה של <strong>{formatMoney(selected.amount)}</strong>
+              {selected.foreign && (
+                <>
+                  {" "}
+                  · שולם {formatForeign(selected.foreign.amount, selected.foreign.currency)} לפי שער {formatRate(selected.foreign.rate)}
+                </>
+              )}
               <br />
               {formatFriendlyDate(selected.date)}
             </p>

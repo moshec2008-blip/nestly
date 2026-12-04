@@ -21,6 +21,8 @@ export type Trip = {
   startDate?: string;
   endDate?: string;
   ended?: boolean;
+  /** The currency most expenses are paid in (default shekels). */
+  currency?: string;
   createdAt: string;
 };
 
@@ -45,7 +47,8 @@ export function isTrip(value: unknown): value is Trip {
     optionalNumber(trip.saved) &&
     optionalText(trip.startDate) &&
     optionalText(trip.endDate) &&
-    (trip.ended === undefined || typeof trip.ended === "boolean")
+    (trip.ended === undefined || typeof trip.ended === "boolean") &&
+    optionalText(trip.currency)
   );
 }
 

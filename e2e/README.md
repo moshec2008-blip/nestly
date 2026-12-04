@@ -6,7 +6,7 @@
 pkill -f "next start"; pkill -f next-server
 NEXT_PUBLIC_NESTLY_PREVIEW=1 npx next build && (npx next start -p 3100 &)
 mkdir -p e2e/out
-for f in receipt-fix flow trips paid review setaside import refund installments fixed receipt-open report; do node e2e/$f.js; done
+for f in receipt-fix flow trips paid review setaside import refund installments fixed receipt-open report currency; do node e2e/$f.js; done
 ```
 
 כל קובץ רץ באייפון 14 ובמחשב 1366 ומדפיס מה נמצא בפועל; `errors: none` בסוף כל מכשיר.
@@ -26,3 +26,4 @@ for f in receipt-fix flow trips paid review setaside import refund installments 
 | `fixed.js` | תשלום קבוע שיורד לבד נרשם פעם אחת; ״משלמים בעצמנו״ ⇐ משימה ו״כמה שולם?״ עם הסכום |
 | `receipt-open.js` | סריקה ⇐ הוצאה אחת ⇐ סימן קבלה בשורה ⇐ ״פתיחת הקבלה״ ⇐ צילום אחרי רענון; קבלה ישנה בלי צילום; הוצאה בלי קבלה; קיצור לארכיון; פוקוס על הסכום |
 | `report.js` | ״הורדת דוח״: חודש ושנה ⇐ קובץ Excel מימין לשמאל, אותם סכומים כמו במסך, החזר מסומן ״החזר על …״ |
+| `currency.js` | טיול בדולרים ⇐ $100 = 327 ₪ לפי בנק ישראל; שער של הכרטיס; קבלה מחו״ל בטיול (בלי התאמה לשורת שקלים); הוצאה מהירה באירו; בלי שער ⇐ מקלידים; כפתור הוואטסאפ למעלה ברשימה |

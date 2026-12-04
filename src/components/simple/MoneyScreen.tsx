@@ -28,6 +28,12 @@ import { receiptPhotoUrl } from "@/components/simple/receiptPhotos";
 import { useTrips } from "@/components/simple/trips";
 import { REFUND_CATEGORY, moneyTotals } from "@/components/simple/moneyMath";
 import { installmentLabel } from "@/components/simple/installments";
+import { formatForeign, formatRate } from "@/components/simple/currency";
+
+/** A receipt shows its own currency (a receipt from abroad). */
+function receiptMoney(amount: number, currency?: string) {
+  return currency ? formatForeign(amount, currency) : formatMoney(amount);
+}
 
 function monthKey(year: number, month: number) {
   return `${year}-${String(month + 1).padStart(2, "0")}`;
@@ -218,11 +224,12 @@ export default function MoneyScreen() {
                             </span>
                           )}
                         </span>
-                        {(item.title !== item.category || item.installment) && (
+                        {(item.title !== item.category || item.installment || item.foreign) && (
                           <span className="s-row-sub">
                             {item.title !== item.category ? categoryLabel(item.category) : ""}
                             {item.title !== item.category && item.installment ? " · " : ""}
                             {installmentLabel(item)}
+                            {item.foreign ? `${item.title !== item.category || item.installment ? " · " : ""}${formatForeign(item.foreign.amount, item.foreign.currency)}` : ""}
                           </span>
                         )}
                       </span>
@@ -307,7 +314,7 @@ export default function MoneyScreen() {
                             {receipt.photos?.length ? " · יש צילום" : ""}
                           </span>
                         </span>
-                        <span className="s-money-amount">{formatMoney(receipt.total)}</span>
+                        <span className="s-money-amount">{receiptMoney(receipt.total, receipt.currency)}</span>
                         <span className="s-chev" aria-hidden="true">‹</span>
                       </button>
                     </li>
@@ -327,7 +334,7 @@ export default function MoneyScreen() {
         {openReceipt && (
           <div className="s-form">
             <p className="s-detail">
-              סה״כ <strong>{formatMoney(openReceipt.total)}</strong>
+              סה״כ <strong>{receiptMoney(openReceipt.total, openReceipt.currency)}</strong>
             </p>
             {(() => {
               const expense = openReceipt.expenseId
@@ -368,7 +375,7 @@ export default function MoneyScreen() {
                     <span className="s-row-title">{item.name}</span>
                     {item.quantity > 1 && <span className="s-row-sub">×{item.quantity}</span>}
                   </span>
-                  {item.price ? <span className="s-money-amount">{formatMoney(item.price)}</span> : null}
+                  {item.price ? <span className="s-money-amount">{receiptMoney(item.price, openReceipt.currency)}</span> : null}
                 </li>
               ))}
             </ul>
@@ -389,6 +396,12 @@ export default function MoneyScreen() {
           <div className="s-form">
             <p className="s-detail">
               {selected.type === "income" ? "הכנסה" : "הוצאה"} של <strong>{formatMoney(selected.amount)}</strong>
+              {selected.foreign && (
+                <>
+                  {" "}
+                  · שולם {formatForeign(selected.foreign.amount, selected.foreign.currency)} לפי שער {formatRate(selected.foreign.rate)}
+                </>
+              )}
               <br />
               {formatFriendlyDate(selected.date)}
               {selected.source === "statement"

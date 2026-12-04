@@ -21,6 +21,7 @@ import { formatFriendlyDate, formatMoney, formatMonth, todayIso } from "@/compon
 import { findMatchingExpense } from "@/components/simple/statementImport";
 import { splitInstallments } from "@/components/simple/installments";
 import InstallmentsPicker from "@/components/simple/InstallmentsPicker";
+import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
 import { TRIP_CATEGORIES, TRIP_MONTH_CATEGORY, guessTripCategory } from "@/components/simple/trips";
 import { Chips, Sheet } from "@/components/simple/ui";
 import { getSupabase } from "@/lib/supabase/client";
@@ -102,8 +103,11 @@ export default function ScanReceipt({
   dataTour,
   acceptDrops = false,
   tripId,
+  currency: tripCurrency,
   onSaved,
 }: {
+  /** The trip's currency: amounts on receipts from there are in it. */
+  currency?: string;
   /** Called once the receipt (and its expense) were saved. */
   onSaved?: () => void;
   /** Scanned from inside a trip: the expense belongs to it from the start. */
@@ -129,6 +133,8 @@ export default function ScanReceipt({
   const [useExisting, setUseExisting] = useState(true);
   const [installments, setInstallments] = useState(1);
   const [askInstallments, setAskInstallments] = useState(false);
+  const fx = useCurrencyChoice(tripCurrency ?? "ILS");
+  const [askCurrency, setAskCurrency] = useState(false);
   const [linkedOnSave, setLinkedOnSave] = useState(false);
   const { transactions, update } = useMoney();
   const [tripCategory, setTripCategory] = useState("אחר");
@@ -258,7 +264,8 @@ export default function ScanReceipt({
 
   const value = Number(amount.replace(/[^\d.]/g, ""));
   const match =
-    phase === "review" && saveExpense
+    // A receipt in another currency never equals a shekel line, so no match is looked for.
+    phase === "review" && saveExpense && !fx.foreign
       ? findMatchingExpense(
           // In installments the card charges the first payment, not the total.
           { amount: installments > 1 && value > 0 ? splitInstallments(value, installments, date)[0].amount : value, date, title },
@@ -283,9 +290,11 @@ export default function ScanReceipt({
         expenseId = match.id;
         if (tripId && !match.tripId) update(match.id, { tripId, tripCategory });
       } else {
+        const { shekels, foreign } = fx.convert(value);
         expenseId = addExpenseNow({
           type: "expense",
-          amount: value,
+          amount: shekels,
+          ...(foreign ? { foreign } : {}),
           title: title || (tripId ? tripCategory : category),
           category: tripId ? TRIP_MONTH_CATEGORY : category,
           date,
@@ -302,6 +311,7 @@ export default function ScanReceipt({
       merchant: title,
       date,
       total: value || 0,
+      ...(fx.foreign ? { currency: fx.currency } : {}),
       items: (result.items ?? []).filter((_, index) => chosen[index]),
       expenseId,
       ...(saved.photos ? { photos: saved.photos } : {}),
@@ -617,7 +627,7 @@ export default function ScanReceipt({
             {saveExpense && !linking && (
               <>
                 <label className="s-amount" data-type="expense">
-                  <span aria-hidden="true">₪</span>
+                  <span aria-hidden="true">{fx.symbol}</span>
                   <input
                     id="scan-amount"
                     inputMode="decimal"
@@ -626,6 +636,14 @@ export default function ScanReceipt({
                     aria-label="סכום"
                   />
                 </label>
+                <RateLine choice={fx} amount={value} />
+                {fx.foreign || askCurrency ? (
+                  <CurrencyChips id="scan-currency-label" choice={fx} />
+                ) : (
+                  <button type="button" className="s-text-button" onClick={() => setAskCurrency(true)}>
+                    שולם במטבע אחר?
+                  </button>
+                )}
                 <input
                   id="scan-title"
                   className="s-input"
@@ -696,7 +714,7 @@ export default function ScanReceipt({
               type="button"
               className="s-primary"
               onClick={() => void save()}
-              disabled={!saveExpense && chosenCount === 0}
+              disabled={(!saveExpense && chosenCount === 0) || (saveExpense && !linking && !fx.ready)}
             >
               אישור ושמירה
             </button>

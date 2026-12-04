@@ -336,6 +336,8 @@ export type MoneyInput = {
   installments?: number;
   /** Already one payment (a statement line "2 מתוך 6"). */
   installment?: { index: number; count: number };
+  /** Paid in another currency (`amount` is already in shekels). */
+  foreign?: { currency: string; amount: number; rate: number };
 };
 
 /**
@@ -354,6 +356,8 @@ function toTransactions(input: MoneyInput, source: NonNullable<FinanceTransactio
     ...(input.refundOf ? { refundOf: input.refundOf } : {}),
   };
   const date = input.date || todayIso();
+  // The original currency belongs to one payment; installments are shekels only.
+  const foreign = input.foreign && !((input.installments ?? 1) > 1) ? { foreign: input.foreign } : {};
   const count = input.type === "expense" ? (input.installments ?? 1) : 1;
   if (count > 1) {
     const group = createUuid();
@@ -372,6 +376,7 @@ function toTransactions(input: MoneyInput, source: NonNullable<FinanceTransactio
       id: createUuid(),
       amount: input.amount,
       date,
+      ...foreign,
       ...(note
         ? {
             installment: {
@@ -533,6 +538,8 @@ export type ScannedReceipt = {
   expenseId?: string;
   /** Original photos in the private `receipt-photos` bucket (family/receipt-n.jpg). */
   photos?: string[];
+  /** The receipt's currency when not shekels (total and prices are in it). */
+  currency?: string;
 };
 
 function isScannedReceipt(value: unknown): value is ScannedReceipt {

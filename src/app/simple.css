@@ -3330,3 +3330,55 @@ h3 .s-icon {
   text-align: start;
   cursor: pointer;
 }
+/* Sending the list: at the top of the list, where it is seen */
+.s-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.s-share-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--s-in-soft);
+  color: #107a41;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.s-share-pill:active {
+  transform: scale(0.97);
+}
+@media (prefers-color-scheme: dark) {
+  .s-share-pill {
+    color: #4cd08a;
+  }
+}
+/* Another currency: chips for the common ones, a list for the rest, the rate in one quiet line */
+.s-currency-row {
+  display: grid;
+  gap: 8px;
+}
+.s-currency-other {
+  max-width: 220px;
+}
+.s-rate {
+  display: grid;
+  gap: 4px;
+  margin-top: -4px;
+}
+.s-rate-line {
+  margin: 0;
+  font-size: 15px;
+  color: var(--s-ink-soft);
+}
+.s-rate-line strong {
+  color: var(--s-ink);
+}
+.s-rate .s-text-button {
+  justify-self: start;
+}

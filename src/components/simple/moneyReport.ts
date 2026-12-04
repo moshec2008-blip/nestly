@@ -2,6 +2,7 @@ import type { FinanceTransaction } from "@/data/finance";
 import type { ScannedReceipt } from "@/components/simple/data";
 import { categoryLabel } from "@/components/simple/data";
 import { installmentLabel } from "@/components/simple/installments";
+import { formatForeign, formatRate } from "@/components/simple/currency";
 import { isCategoryRefund, moneyTotals } from "@/components/simple/moneyMath";
 import { categoryTotals } from "@/components/simple/monthSummary";
 
@@ -44,6 +45,7 @@ function kindOf(item: FinanceTransaction): string {
 function noteOf(item: FinanceTransaction, hasReceipt: boolean): string {
   return [
     installmentLabel(item),
+    item.foreign ? `שולם ${formatForeign(item.foreign.amount, item.foreign.currency)} לפי שער ${formatRate(item.foreign.rate)}` : "",
     item.source === "statement" ? "מתדפיס" : item.source === "receipt_scan" ? "מקבלה" : "",
     hasReceipt ? "יש קבלה" : "",
     item.id.startsWith("fixed-") ? "תשלום קבוע" : item.id.startsWith("loan-") ? "החזר הלוואה" : "",

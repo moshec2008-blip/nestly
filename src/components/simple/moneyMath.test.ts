@@ -51,3 +51,16 @@ describe("refunds", () => {
     expect(guessIncomeCategory("משכורת")).toBeNull();
   });
 });
+
+import { currencySymbol, formatRate, toShekels } from "@/components/simple/currency";
+describe("currency", () => {
+  it("converts to the agora and shows sensible symbols and rates", () => {
+    expect(toShekels(100, 3.27)).toBe(327);
+    expect(toShekels(12.5, 3.5405)).toBe(44.26);
+    expect(currencySymbol("USD")).toBe("$");
+    expect(currencySymbol("EUR")).toBe("€");
+    expect(currencySymbol("ILS")).toBe("₪");
+    expect(formatRate(3.27)).toBe("3.27");
+    expect(formatRate(0.020392)).toBe("0.0204");
+  });
+});

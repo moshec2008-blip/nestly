@@ -15,6 +15,8 @@ import { addDays, formatFriendlyDate, formatMoney, todayIso } from "@/components
 import { guessExpenseCategory, guessIncomeCategory, splitAmountLine } from "@/components/simple/categoryGuess";
 import { REFUND_CATEGORY } from "@/components/simple/moneyMath";
 import InstallmentsPicker from "@/components/simple/InstallmentsPicker";
+import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
+import { currencyName, formatForeign } from "@/components/simple/currency";
 import { Chips, Sheet } from "@/components/simple/ui";
 import { Icon, type IconName } from "@/components/simple/icons";
 
@@ -90,6 +92,7 @@ export function MoneyForm({
   const [date, setDate] = useState(todayIso());
   const [details, setDetails] = useState(false);
   const [installments, setInstallments] = useState(1);
+  const fx = useCurrencyChoice("ILS");
   const value = Number(amount.replace(/[^\d.]/g, ""));
 
   // Amount and "on what" are enough; the category follows from the words
@@ -111,10 +114,12 @@ export function MoneyForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!(finalValue > 0)) return;
+    if (!(finalValue > 0) || !fx.ready) return;
+    const { shekels, foreign } = fx.convert(finalValue);
     add({
       type,
-      amount: finalValue,
+      amount: shekels,
+      ...(foreign ? { foreign } : {}),
       title: finalTitle,
       category,
       date: when === "today" ? todayIso() : when === "yesterday" ? addDays(todayIso(), -1) : date,
@@ -127,7 +132,7 @@ export function MoneyForm({
   return (
     <form onSubmit={submit} className="s-form">
       <label className="s-amount" data-type={type}>
-        <span aria-hidden="true">₪</span>
+        <span aria-hidden="true">{fx.symbol}</span>
         <input
           id="quick-amount"
           inputMode="decimal"
@@ -157,6 +162,8 @@ export function MoneyForm({
         aria-label={type === "expense" ? "על מה" : "מאיפה"}
       />
 
+      <RateLine choice={fx} amount={finalValue} />
+
       <button
         type="button"
         className="s-quick-details"
@@ -168,6 +175,7 @@ export function MoneyForm({
           {refundOf ? ` על ${categoryLabel(refundOf)}` : ""}
           {guessed && !picked ? " (לפי מה שכתבת)" : ""} · {whenLabel}
           {installments > 1 ? ` · ${installments} תשלומים` : ""}
+          {fx.foreign ? ` · ${currencyName(fx.currency)}` : ""}
         </span>
         <span className="s-quick-change">{details ? "סגירה" : "שינוי"}</span>
       </button>
@@ -200,6 +208,7 @@ export function MoneyForm({
               </p>
             </>
           )}
+          <CurrencyChips id="quick-currency-label" choice={fx} />
           <p className="s-label" id="quick-when-label">מתי?</p>
           <div aria-labelledby="quick-when-label">
             <Chips
@@ -234,9 +243,9 @@ export function MoneyForm({
         </>
       )}
 
-      <button type="submit" className="s-primary" disabled={!(finalValue > 0)}>
+      <button type="submit" className="s-primary" disabled={!(finalValue > 0) || !fx.ready}>
         {type === "expense" ? "שמירת ההוצאה" : "שמירת ההכנסה"}
-        {oneLine ? ` · ${formatMoney(finalValue)}` : ""}
+        {oneLine ? ` · ${fx.foreign ? formatForeign(finalValue, fx.currency) : formatMoney(finalValue)}` : ""}
       </button>
     </form>
   );

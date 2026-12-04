@@ -23,6 +23,8 @@ export type FinanceTransaction = {
   refundOf?: string;
   /** One payment of a purchase in installments; `group` is shared by all its payments. */
   installment?: { group: string; index: number; count: number; total: number };
+  /** Paid in another currency: `amount` is in shekels, this is what was paid. */
+  foreign?: { currency: string; amount: number; rate: number };
 };
 
 export function isFinanceTransaction(
@@ -51,6 +53,12 @@ export function isFinanceTransaction(
     (transaction.tripId === undefined || typeof transaction.tripId === "string") &&
     (transaction.tripCategory === undefined || typeof transaction.tripCategory === "string") &&
     (transaction.refundOf === undefined || typeof transaction.refundOf === "string") &&
+    (transaction.foreign === undefined ||
+      (typeof transaction.foreign === "object" &&
+        transaction.foreign !== null &&
+        typeof transaction.foreign.currency === "string" &&
+        typeof transaction.foreign.amount === "number" &&
+        typeof transaction.foreign.rate === "number")) &&
     (transaction.installment === undefined ||
       (typeof transaction.installment === "object" &&
         transaction.installment !== null &&

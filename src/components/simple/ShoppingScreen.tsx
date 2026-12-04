@@ -289,7 +289,30 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
       <section className="s-card" data-tour="shop-list">
         <header className="s-card-header">
           <h2>לקנות</h2>
-          <span className="s-count">{toBuy.length}</span>
+          <div className="s-header-actions">
+            {toBuy.length > 0 && (
+              <a
+                className="s-share-pill"
+                href={whatsappLink(
+              groupedToBuy.map(([department, list]) => [
+                department,
+                list.map((item) =>
+                  unitOf(item) === "kg"
+                    ? `${item.title} ${formatQuantity(quantityOf(item), "kg")}`
+                    : quantityOf(item) > 1
+                      ? `${item.title} ×${quantityOf(item)}`
+                      : item.title
+                ),
+              ])
+            )}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Icon name="send" size={16} /> שליחה בוואטסאפ
+              </a>
+            )}
+            <span className="s-count">{toBuy.length}</span>
+          </div>
         </header>
         {toBuy.length > 0 && estimateTotal > 0 && (
           <div className="s-estimate">
@@ -339,27 +362,6 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
               </ul>
             </div>
           ))
-        )}
-        {toBuy.length > 0 && (
-          <a
-            className="s-card-link s-whatsapp"
-            href={whatsappLink(
-              groupedToBuy.map(([department, list]) => [
-                department,
-                list.map((item) =>
-                  unitOf(item) === "kg"
-                    ? `${item.title} ${formatQuantity(quantityOf(item), "kg")}`
-                    : quantityOf(item) > 1
-                      ? `${item.title} ×${quantityOf(item)}`
-                      : item.title
-                ),
-              ])
-            )}
-            target="_blank"
-            rel="noreferrer"
-          >
-            שליחת הרשימה בוואטסאפ
-          </a>
         )}
       </section>
 
