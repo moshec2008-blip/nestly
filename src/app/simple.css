@@ -8,7 +8,7 @@
   --s-ink-faint: #676d7b;
   --s-line: rgba(21, 23, 28, 0.08);
   --s-fill: rgba(21, 23, 28, 0.05);
-  --s-primary: #15171c;
+  --s-primary: #1f2340; /* the logo navy */
   --s-on-primary: #ffffff;
   --s-accent: #8a5c10;
   --s-accent-soft: #f6ead2;
@@ -40,7 +40,7 @@
     --s-line: rgba(255, 255, 255, 0.08);
     --s-fill: rgba(255, 255, 255, 0.07);
     --s-primary: #f3f1ec;
-    --s-on-primary: #15171c;
+    --s-on-primary: #1f2340;
     --s-accent: #e0b867;
     --s-accent-soft: rgba(224, 184, 103, 0.16);
     --s-in: #5fd3a1;
@@ -1359,7 +1359,7 @@
   border-radius: 28px;
   background:
     radial-gradient(120% 90% at 100% 0%, rgba(224, 184, 103, 0.22), transparent 55%),
-    linear-gradient(160deg, #1d2028 0%, #121419 100%);
+    linear-gradient(160deg, #272b4b 0%, #161a30 100%);
   color: #f6f3ec;
   text-decoration: none;
   box-shadow: 0 18px 40px rgba(18, 20, 25, 0.22);
@@ -1742,7 +1742,7 @@
   min-height: 50px;
   border: 0;
   border-radius: 16px;
-  background: #15171c;
+  background: #1f2340;
   color: #ffffff !important;
   font-size: 17px;
   font-weight: 800;
@@ -2312,7 +2312,7 @@
   border-radius: 28px;
   background:
     radial-gradient(120% 90% at 100% 0%, rgba(224, 184, 103, 0.22), transparent 55%),
-    linear-gradient(160deg, #1d2028 0%, #121419 100%);
+    linear-gradient(160deg, #272b4b 0%, #161a30 100%);
   color: #f6f3ec;
 }
 
@@ -2890,7 +2890,7 @@
   padding-block: 6px;
   padding-inline: 18px 8px;
   border-radius: 16px;
-  background: #1d2028;
+  background: #1f2340;
   color: #f6f3ec;
   box-shadow: 0 12px 30px rgba(18, 20, 25, 0.25);
   font-size: 15px;
