@@ -33,6 +33,7 @@ const clean = (t) => t.replace(/\s+/g, ' ').trim();
   await p.click('.s-sheet .s-amount input'); await p.keyboard.type('600');
   await p.click('.s-quick-details'); await p.click('.s-sheet .s-chip:text-is("3")'); await p.waitForTimeout(200);
   console.log('installments hint:', clean(await p.locator('.s-sheet .s-hint:has-text("תשלומים")').first().innerText()));
+  p.once('dialog', d => d.accept()); // something was typed: closing asks first
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   console.log('focus back on button:', await p.evaluate(() => document.activeElement?.className.includes('s-big-out')));
   // 3. refund from the expense

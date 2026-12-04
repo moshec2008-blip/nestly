@@ -3,7 +3,7 @@
 import SyncBadge from "@/components/simple/SyncBadge";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
 import { FeedbackInbox, FeedbackSheet, useIsAppAdmin } from "@/components/simple/Feedback";
 import NotificationsSheet from "@/components/simple/NotificationsSheet";
@@ -88,6 +88,46 @@ export default function SimpleShell({
   const pathname = usePathname();
   const { session, membership } = useFamily();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // The personal menu: first item focused on open, arrows move, Escape closes back to the button,
+  // a tap outside closes it.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    const timer = window.setTimeout(() => items()[0]?.focus(), 0);
+    function onKey(event: KeyboardEvent) {
+      const list = items();
+      const index = list.indexOf(document.activeElement as HTMLElement);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        list[(index + step + list.length) % list.length]?.focus();
+      } else if (event.key === "Home" || event.key === "End") {
+        event.preventDefault();
+        (event.key === "Home" ? list[0] : list[list.length - 1])?.focus();
+      } else if (event.key === "Tab") {
+        // Leaving the menu with Tab closes it.
+        setMenuOpen(false);
+      }
+    }
+    function onPointer(event: PointerEvent) {
+      const target = event.target as Node;
+      if (!menuRef.current?.contains(target) && !menuButtonRef.current?.contains(target)) setMenuOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [menuOpen]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
@@ -134,16 +174,19 @@ export default function SimpleShell({
               type="button"
               className="s-avatar"
               data-tour="menu"
+              ref={menuButtonRef}
               onClick={() => setMenuOpen((value) => !value)}
               aria-label="תפריט"
+              aria-haspopup="menu"
               aria-expanded={menuOpen}
+              aria-controls={menuOpen ? "s-personal-menu" : undefined}
             >
               {initial}
             </button>
           </div>
         </div>
         {menuOpen && (
-          <div className="s-menu" role="menu">
+          <div className="s-menu" role="menu" id="s-personal-menu" aria-label="תפריט" ref={menuRef}>
             <p className="s-menu-name">{session?.user.email}</p>
             <button
               type="button"

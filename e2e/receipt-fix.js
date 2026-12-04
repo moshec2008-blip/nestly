@@ -22,7 +22,7 @@ const FIN = 'nestly:preview:beit-cohen-shor-finance-transactions', REC = 'nestly
   console.log('match box shown:', await p.locator('.s-match').count() > 0);
   await p.click('text=אישור ושמירה'); await p.waitForSelector('.s-outcomes');
   console.log('saved:', (await p.locator('.s-outcomes li').allInnerTexts()).join(' || '));
-  await p.click('.s-sheet button.s-text-button:has-text("סגירה")').catch(()=>{});
+  await p.click('.s-sheet button.s-text-button:has-text("סגירה")').catch(()=>{}); await p.waitForTimeout(300);
   await p.reload({waitUntil:'networkidle'}); await p.waitForTimeout(500);
   const sec = p.locator('[data-tour="receipts"]');
   await sec.scrollIntoViewIfNeeded();

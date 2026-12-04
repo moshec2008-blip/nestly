@@ -443,17 +443,29 @@ export default function TripsScreen() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
-  // From the money screen, ?id= opens a trip directly.
+  // The open trip lives in the address (?id=): a direct link opens it, and opening a trip from the
+  // list is a history step, so the browser's Back returns to the list.
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("id");
-    if (!id) return;
-    const timer = window.setTimeout(() => setOpenId(id), 0);
-    return () => window.clearTimeout(timer);
+    const sync = () => setOpenId(new URLSearchParams(window.location.search).get("id"));
+    const timer = window.setTimeout(sync, 0);
+    window.addEventListener("popstate", sync);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("popstate", sync);
+    };
   }, []);
 
   function open(id: string | null) {
+    if (id) {
+      window.history.pushState({ nestlyTripFromList: true }, "", `/trips?id=${id}`);
+    } else if (window.history.state?.nestlyTripFromList) {
+      // Opened from the list: going back is the same as "all trips".
+      window.history.back();
+    } else {
+      // Opened by a direct link: there is no list behind it, so put it in place.
+      window.history.replaceState(window.history.state, "", "/trips");
+    }
     setOpenId(id);
-    window.history.replaceState(null, "", id ? `/trips?id=${id}` : "/trips");
     window.scrollTo({ top: 0 });
   }
 

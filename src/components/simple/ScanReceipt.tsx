@@ -24,7 +24,7 @@ import { splitStuckPrice } from "@/components/simple/productMatch";
 import InstallmentsPicker from "@/components/simple/InstallmentsPicker";
 import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
 import { TRIP_CATEGORIES, TRIP_MONTH_CATEGORY, guessTripCategory } from "@/components/simple/trips";
-import { Chips, Sheet } from "@/components/simple/ui";
+import { Chips, Sheet, leavingSheet } from "@/components/simple/ui";
 import { getSupabase } from "@/lib/supabase/client";
 import { Icon } from "@/components/simple/icons";
 import { saveReceiptPhotos } from "@/components/simple/receiptPhotos";
@@ -558,6 +558,7 @@ export default function ScanReceipt({
                 href={`/finance?receipt=${savedInfo.receiptId}`}
                 className="s-primary s-link-button"
                 onClick={(event) => {
+                  if (pathname !== "/finance") leavingSheet();
                   setPhase("idle");
                   if (pathname === "/finance") {
                     // Already on the money screen: open the receipt in place.

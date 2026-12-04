@@ -6,6 +6,21 @@ import { useEffect, useRef, type ReactNode } from "react";
 // (By the time a sheet's effect runs, a field inside it may already hold focus.)
 let lastOutside: HTMLElement | null = null;
 let trackingFocus = false;
+let sheetSeq = 0;
+let leaving = false;
+
+/**
+ * Call right before closing a sheet in order to go to another page: the sheet's history step
+ * is then left in place (as the page you came from) instead of being taken back,
+ * which would cancel the navigation.
+ */
+export function leavingSheet() {
+  leaving = true;
+  window.setTimeout(() => {
+    leaving = false;
+  }, 1000);
+}
+const LOSE_TYPED = "לסגור בלי לשמור? מה שהקלדתם יימחק.";
 function trackFocusOutsideSheets() {
   if (trackingFocus || typeof document === "undefined") return;
   trackingFocus = true;
@@ -50,6 +65,12 @@ export function Sheet({
     closeRef.current = onClose;
   }, [onClose]);
   useEffect(trackFocusOutsideSheets, []);
+  // Typed into since it opened: closing by Back / Escape / a tap outside asks first.
+  const dirtyRef = useRef(false);
+  const requestClose = () => {
+    if (dirtyRef.current && !window.confirm(LOSE_TYPED)) return;
+    closeRef.current();
+  };
 
   useEffect(() => {
     if (!open) {
@@ -57,6 +78,31 @@ export function Sheet({
     }
     // Where focus was before opening: it goes back there on close.
     const opener = lastOutside;
+    dirtyRef.current = false;
+    const markDirty = () => {
+      dirtyRef.current = true;
+    };
+    const sheetEl = sheetRef.current;
+    sheetEl?.addEventListener("input", markDirty, true);
+
+    // The browser's Back closes the sheet (and stays on this screen): the sheet is one history step.
+    const token = ++sheetSeq;
+    const state = window.history.state ?? {};
+    if (state.nestlySheet) {
+      // Another sheet just handed over (one closed, the next opened): reuse its step.
+      window.history.replaceState({ ...state, nestlySheet: token }, "");
+    } else {
+      window.history.pushState({ ...state, nestlySheet: token }, "");
+    }
+    function onPop() {
+      if (window.history.state?.nestlySheet === token) return;
+      if (dirtyRef.current && !window.confirm(LOSE_TYPED)) {
+        window.history.pushState({ ...(window.history.state ?? {}), nestlySheet: token }, "");
+        return;
+      }
+      closeRef.current();
+    }
+    window.addEventListener("popstate", onPop);
 
     function focusables() {
       return Array.from(
@@ -68,7 +114,7 @@ export function Sheet({
 
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        closeRef.current();
+        requestClose();
         return;
       }
       // Keep Tab inside the sheet.
@@ -118,6 +164,21 @@ export function Sheet({
       viewport?.removeEventListener("resize", fit);
       viewport?.removeEventListener("scroll", fit);
       document.removeEventListener("keydown", onKey);
+      sheetEl?.removeEventListener("input", markDirty, true);
+      window.removeEventListener("popstate", onPop);
+      // Closed from inside (save, ×, Escape): take back the history step it added,
+      // unless another sheet took it over or the app moved to another page.
+      if (window.history.state?.nestlySheet === token) {
+        if (leaving) {
+          const { nestlySheet: _drop, ...rest } = window.history.state ?? {};
+          void _drop;
+          window.history.replaceState(rest, "");
+        } else {
+          window.setTimeout(() => {
+            if (window.history.state?.nestlySheet === token) window.history.back();
+          }, 0);
+        }
+      }
       document.body.style.overflow = previous;
       if (opener && opener.isConnected) {
         opener.focus({ preventScroll: true });
@@ -136,7 +197,7 @@ export function Sheet({
       role="presentation"
       onClick={(event) => {
         if (event.target === event.currentTarget) {
-          onClose();
+          requestClose();
         }
       }}
     >

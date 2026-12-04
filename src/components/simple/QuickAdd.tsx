@@ -17,7 +17,7 @@ import { REFUND_CATEGORY } from "@/components/simple/moneyMath";
 import InstallmentsPicker from "@/components/simple/InstallmentsPicker";
 import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
 import { currencyName, formatForeign } from "@/components/simple/currency";
-import { Chips, Sheet } from "@/components/simple/ui";
+import { Chips, Sheet, leavingSheet } from "@/components/simple/ui";
 import { Icon, type IconName } from "@/components/simple/icons";
 
 export type QuickAddKind = "shopping" | "expense" | "income" | "task" | "appointment";
@@ -366,6 +366,7 @@ export default function QuickAdd({
   const router = useRouter();
 
   function done(target: string) {
+    leavingSheet();
     onClose();
     router.push(target);
   }
