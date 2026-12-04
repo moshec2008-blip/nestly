@@ -81,10 +81,13 @@ export function CurrencyChips({ id, choice }: { id: string; choice: CurrencyChoi
 }
 
 /** "= 327 ₪ · לפי שער 3.27 (בנק ישראל)" with a way to type the card's own rate. */
-export function RateLine({ choice, amount }: { choice: CurrencyChoiceState; amount: number }) {
+export function RateLine({ choice, amount, date }: { choice: CurrencyChoiceState; amount: number; date?: string }) {
   const [editing, setEditing] = useState(false);
   if (!choice.foreign) return null;
   const source = choice.table?.sources?.[0];
+  const rateDate = choice.table?.date;
+  // The official rate is of one day; for an expense on another day it is only an estimate.
+  const estimate = !choice.typed && Boolean(date && rateDate && date !== rateDate);
 
   return (
     <div className="s-rate" role="group" aria-label="המרה לשקלים">
@@ -96,8 +99,11 @@ export function RateLine({ choice, amount }: { choice: CurrencyChoiceState; amou
                 = <strong>{formatMoney(toShekels(amount, choice.rate))}</strong> ·{" "}
               </>
             ) : null}
-            {choice.typed ? "לפי השער שהקלדתם" : "לפי שער"} {formatRate(choice.rate)} ₪ ל־{choice.symbol}
-            {!choice.typed && source ? ` (${source}${choice.table?.date ? `, ${formatFriendlyDate(choice.table.date)}` : ""})` : ""}
+            {choice.typed ? "לפי השער שהקלדתם" : estimate ? "אומדן לפי שער" : "לפי שער"} {formatRate(choice.rate)} ₪ ל־
+            {choice.symbol}
+            {!choice.typed && source
+              ? ` (${source}${rateDate ? `, ${estimate ? `מ־${Number(rateDate.slice(8))}.${Number(rateDate.slice(5, 7))}` : formatFriendlyDate(rateDate)}` : ""})`
+              : ""}
           </>
         ) : choice.loading ? (
           "מביאים את השער של היום…"

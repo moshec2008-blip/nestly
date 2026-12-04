@@ -1,6 +1,34 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+
+// The last element focused outside any sheet: where focus returns when a sheet closes.
+// (By the time a sheet's effect runs, a field inside it may already hold focus.)
+let lastOutside: HTMLElement | null = null;
+let trackingFocus = false;
+function trackFocusOutsideSheets() {
+  if (trackingFocus || typeof document === "undefined") return;
+  trackingFocus = true;
+  document.addEventListener(
+    "focusin",
+    (event) => {
+      const target = event.target as HTMLElement | null;
+      if (target && typeof target.closest === "function" && !target.closest(".s-sheet")) {
+        lastOutside = target;
+      }
+    },
+    true
+  );
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      // Safari does not focus a tapped button: remember it anyway.
+      const target = (event.target as HTMLElement | null)?.closest?.("button, a, input") as HTMLElement | null;
+      if (target && !target.closest(".s-sheet")) lastOutside = target;
+    },
+    true
+  );
+}
 
 /** Bottom sheet used for every "add" form: thumb-reachable, one job each. */
 export function Sheet({
@@ -14,26 +42,88 @@ export function Sheet({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const sheetRef = useRef<HTMLElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  // The latest onClose, so a new function each render does not re-run the open/close effect.
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
+  useEffect(trackFocusOutsideSheets, []);
+
   useEffect(() => {
     if (!open) {
       return;
     }
+    // Where focus was before opening: it goes back there on close.
+    const opener = lastOutside;
+
+    function focusables() {
+      return Array.from(
+        sheetRef.current?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        ) ?? []
+      ).filter((element) => element.offsetParent !== null);
+    }
 
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        onClose();
+        closeRef.current();
+        return;
+      }
+      // Keep Tab inside the sheet.
+      if (event.key === "Tab" && sheetRef.current) {
+        const items = focusables();
+        if (items.length === 0) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        const active = document.activeElement;
+        if (event.shiftKey && (active === first || !sheetRef.current.contains(active))) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (active === last || !sheetRef.current.contains(active))) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     }
+
+    // A field with autoFocus (like the amount) keeps it; otherwise focus the sheet itself.
+    const focusTimer = window.setTimeout(() => {
+      if (sheetRef.current && !sheetRef.current.contains(document.activeElement)) {
+        sheetRef.current.focus();
+      }
+    }, 0);
+
+    // iPhone: the keyboard covers the bottom of the screen. Fit the sheet to the visible part,
+    // so the save button can always be reached.
+    const viewport = window.visualViewport;
+    function fit() {
+      const backdrop = backdropRef.current;
+      if (!backdrop || !viewport) return;
+      backdrop.style.top = `${viewport.offsetTop}px`;
+      backdrop.style.height = `${viewport.height}px`;
+      backdrop.style.bottom = "auto";
+    }
+    fit();
+    viewport?.addEventListener("resize", fit);
+    viewport?.addEventListener("scroll", fit);
 
     document.addEventListener("keydown", onKey);
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
     return () => {
+      window.clearTimeout(focusTimer);
+      viewport?.removeEventListener("resize", fit);
+      viewport?.removeEventListener("scroll", fit);
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = previous;
+      if (opener && opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
     };
-  }, [onClose, open]);
+  }, [open]);
 
   if (!open) {
     return null;
@@ -41,6 +131,7 @@ export function Sheet({
 
   return (
     <div
+      ref={backdropRef}
       className="s-sheet-backdrop"
       role="presentation"
       onClick={(event) => {
@@ -49,7 +140,7 @@ export function Sheet({
         }
       }}
     >
-      <section className="s-sheet" role="dialog" aria-modal="true" aria-label={title}>
+      <section ref={sheetRef} className="s-sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
         <div className="s-sheet-grip" aria-hidden="true" />
         <div className="s-sheet-header">
           <h2>{title}</h2>

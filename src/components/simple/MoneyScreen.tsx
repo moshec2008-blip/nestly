@@ -11,7 +11,7 @@ import {
   useReceipts,
   type ScannedReceipt,
 } from "@/components/simple/data";
-import { formatFriendlyDate, formatMoney, formatMonth } from "@/components/simple/format";
+import { formatFriendlyDate, formatMoney, formatMonth, todayIso } from "@/components/simple/format";
 import { MoneyForm } from "@/components/simple/QuickAdd";
 import BudgetCard from "@/components/simple/BudgetCard";
 import SetAsideCard from "@/components/simple/SetAsideCard";
@@ -40,7 +40,7 @@ function monthKey(year: number, month: number) {
 }
 
 export default function MoneyScreen() {
-  const { transactions, remove, update } = useMoney();
+  const { transactions, remove, update, add } = useMoney();
   const now = new Date();
   const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() });
   const [adding, setAdding] = useState<"income" | "expense" | null>(null);
@@ -164,8 +164,7 @@ export default function MoneyScreen() {
         </div>
       </section>
 
-      <BudgetCard month={key} isCurrentMonth={isCurrentMonth} />
-
+      {/* Daily actions first (add, scan, find a receipt); planning tools below. */}
       <div className="s-row-2" data-tour="money-buttons">
         <button type="button" className="s-big-action s-big-out" onClick={() => setAdding("expense")}>
           <span aria-hidden="true">−</span> הוצאה
@@ -186,6 +185,7 @@ export default function MoneyScreen() {
         </a>
       )}
       <FileDrop />
+      <BudgetCard month={key} isCurrentMonth={isCurrentMonth} />
       <FixedCard />
       <SetAsideCard />
       <WealthCard />
@@ -436,6 +436,23 @@ export default function MoneyScreen() {
                 </button>
               ) : null;
             })()}
+            {selected.type === "expense" && (
+              <RefundOnExpense
+                key={selected.id}
+                expense={selected}
+                onSave={(amount) => {
+                  add({
+                    type: "income",
+                    amount,
+                    title: `החזר · ${selected.title}`,
+                    category: REFUND_CATEGORY,
+                    refundOf: selected.category,
+                    date: todayIso(),
+                  });
+                  setSelected(null);
+                }}
+              />
+            )}
             {(() => {
               const trip = selected.tripId ? trips.find((item) => item.id === selected.tripId) : undefined;
               return trip ? (
@@ -502,6 +519,32 @@ export default function MoneyScreen() {
           </div>
         )}
       </Sheet>
+    </div>
+  );
+}
+
+/** "Got money back on this?" — a refund recorded right from the expense, lowering its category. */
+function RefundOnExpense({ expense, onSave }: { expense: FinanceTransaction; onSave: (amount: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState(String(expense.amount));
+  const value = Number(amount.replace(/[^\d.]/g, ""));
+  if (!open) {
+    return (
+      <button type="button" className="s-text-button" onClick={() => setOpen(true)}>
+        קיבלתם החזר על ההוצאה הזו?
+      </button>
+    );
+  }
+  return (
+    <div className="s-refund-inline" role="group" aria-label="החזר על ההוצאה">
+      <label className="s-field">
+        <span className="s-label">כמה הוחזר?</span>
+        <input className="s-input" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} autoFocus />
+      </label>
+      <p className="s-hint">יירשם היום, ויוריד מההוצאות על {categoryLabel(expense.category)}. לא ייספר כהכנסה.</p>
+      <button type="button" className="s-primary" disabled={!(value > 0)} onClick={() => onSave(value)}>
+        שמירת ההחזר
+      </button>
     </div>
   );
 }

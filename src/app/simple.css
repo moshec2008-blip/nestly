@@ -743,7 +743,7 @@
 .s-sheet {
   width: 100%;
   max-width: 560px;
-  max-height: 92dvh;
+  max-height: min(92dvh, calc(100% - 16px));
   overflow-y: auto;
   border-radius: 28px 28px 0 0;
   background: var(--s-canvas);
@@ -3426,4 +3426,48 @@ h3 .s-icon {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   direction: ltr;
+}
+
+/* Refund right from an expense */
+.s-refund-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--s-in-soft);
+}
+
+.s-ai-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.s-ai-note svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+/* Saved on the device vs. sent to the family */
+.s-sync-badge {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 8px);
+  left: 50%;
+  z-index: 70;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--s-warn-soft);
+  color: var(--s-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: var(--s-shadow);
+}
+.s-sync-badge[data-state="back"] {
+  background: var(--s-in-soft);
+  color: var(--s-in);
 }

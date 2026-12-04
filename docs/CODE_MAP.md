@@ -42,3 +42,4 @@
 - `npx tsc --noEmit -p . && npx eslint src/components/simple && npx vitest run | grep Tests`
 - תצוגה + תסריטים: `e2e/README.md`. להדפיס רק סיכום: `node e2e/<x>.js 2>&1 | grep -E "^==|errors"`. בשינוי מקומי — רק התסריט הרלוונטי; לפני פרסום — כולם.
 - `src/components/simple/productMatch.ts` — התאמת פריט ברשימה למוצר קבוע עם מחיר (מילים דומות), ופירוק מחיר שנדבק לשם מוצר בקבלה.
+- `src/components/simple/SyncBadge.tsx` — חיווי "נשמר במכשיר" מול "נשלח למשפחה" (מנוי ל־syncEngine).

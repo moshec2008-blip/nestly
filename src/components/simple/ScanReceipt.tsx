@@ -456,6 +456,9 @@ export default function ScanReceipt({
                 <Icon name="camera" /> עוד חלק של אותה קבלה
               </button>
             )}
+            <p className="s-hint s-ai-note">
+              <Icon name="lock" size={14} /> הצילום נשלח לקריאה אוטומטית (AI) רק כדי למלא את הפרטים. שום דבר לא נשמר עד שתאשרו.
+            </p>
             <button type="button" className="s-primary" onClick={() => void read()} disabled={pages.length === 0}>
               סיימתי — לקרוא את הקבלה
             </button>
@@ -640,7 +643,7 @@ export default function ScanReceipt({
                     aria-label="סכום"
                   />
                 </label>
-                <RateLine choice={fx} amount={value} />
+                <RateLine choice={fx} amount={value} date={date} />
                 {fx.foreign || askCurrency ? (
                   <CurrencyChips id="scan-currency-label" choice={fx} />
                 ) : (

@@ -127,7 +127,7 @@ function TripExpenseForm({ tripId, currency, onDone }: { tripId: string; currenc
         <span aria-hidden="true">{fx.symbol}</span>
         <input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} aria-label={fx.foreign ? `סכום ב${currencyName(fx.currency)}` : "סכום"} placeholder="0" autoFocus />
       </label>
-      <RateLine choice={fx} amount={toNumber(amount)} />
+      <RateLine choice={fx} amount={toNumber(amount)} date={date} />
       <input className="s-input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="על מה? (לא חובה)" aria-label="על מה" />
       <Chips options={TRIP_CATEGORIES.map((item) => ({ id: item as string, label: item }))} value={tripCategory} onChange={setTripCategory} />
       <input className="s-input" type="date" value={date} onChange={(event) => setDate(event.target.value)} aria-label="תאריך" />

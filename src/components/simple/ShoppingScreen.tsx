@@ -348,7 +348,7 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
                             {money.format(trend.price * quantityOf(item))}
                             <Trend change={trend.change} />
                             {/* Matched by similar words: say which product the price is from. */}
-                            {source.title !== item.title.trim() && <span> · לפי ״{source.title}״</span>}
+                            {source.title !== item.title.trim() && <span> · משוער, לפי ״{source.title}״</span>}
                           </span>
                         );
                       })()}

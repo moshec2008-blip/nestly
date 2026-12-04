@@ -34,7 +34,7 @@ export default function InstallmentsPicker({
           {parts[0].amount === parts[1].amount
             ? `${value} תשלומים של ${formatMoney(parts[1].amount)}`
             : `${formatMoney(parts[0].amount)} ואז ${value - 1} × ${formatMoney(parts[1].amount)}`}{" "}
-          · {installmentRange(date, value)}. כל חודש נספר רק התשלום שלו.
+          · {installmentRange(date, value)}. בחודש הקנייה ייספרו {formatMoney(parts[0].amount)} בלבד, ובכל חודש אחר רק התשלום שלו.
         </p>
       )}
     </>

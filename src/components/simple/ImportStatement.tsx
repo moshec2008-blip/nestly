@@ -262,6 +262,9 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
             <div className="s-spinner" aria-hidden="true" />
             <p>קוראים את התדפיס… זה לוקח כמה שניות.</p>
             {slow && <p className="s-hint">תדפיס ארוך לוקח קצת יותר זמן. עוד רגע…</p>}
+            <p className="s-hint s-ai-note">
+              <Icon name="lock" size={14} /> התדפיס נקרא אוטומטית (AI) רק כדי להציג לכם את השורות. שום דבר לא נשמר עד שתאשרו.
+            </p>
           </div>
         )}
 

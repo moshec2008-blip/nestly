@@ -162,7 +162,7 @@ export function MoneyForm({
         aria-label={type === "expense" ? "על מה" : "מאיפה"}
       />
 
-      <RateLine choice={fx} amount={finalValue} />
+      <RateLine choice={fx} amount={finalValue} date={date} />
 
       <button
         type="button"

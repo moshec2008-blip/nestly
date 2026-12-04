@@ -1,5 +1,6 @@
 "use client";
 
+import SyncBadge from "@/components/simple/SyncBadge";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -120,6 +121,7 @@ export default function SimpleShell({
 
   return (
     <div className="s-app" dir="rtl" lang="he">
+      <SyncBadge />
       <header className="s-topbar">
         <div className="s-topbar-inner">
           <div className="s-title-wrap">
