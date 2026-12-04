@@ -175,7 +175,8 @@ export default function FamilyMembersManager() {
       {isOwner && (
         <section className="s-card">
           <header className="s-card-header s-card-header-stack">
-            <h2>שם המשפחה</h2>
+            <h2>איך לקרוא לבית?</h2>
+            <p className="s-hint">מופיע בראש מסך הבית. כל שם שתרצו, או להשאיר ריק ואז יופיע Nestly.</p>
           </header>
           <form
             className="s-form s-pad"
@@ -187,7 +188,8 @@ export default function FamilyMembersManager() {
           >
             <input
               id="family-name"
-              aria-label="שם המשפחה"
+              aria-label="שם לבית"
+              placeholder="למשל: הבית שלנו"
               className="s-input"
               value={familyName}
               onChange={(event) => {
@@ -195,7 +197,7 @@ export default function FamilyMembersManager() {
                 setNameSaved(false);
               }}
             />
-            <button type="submit" className="s-primary" disabled={!familyName.trim()}>
+            <button type="submit" className="s-primary">
               {nameSaved ? "נשמר ✓" : "שמירת השם"}
             </button>
           </form>

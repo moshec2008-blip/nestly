@@ -100,7 +100,7 @@ export default function AuthSessionProvider({
     if (process.env.NEXT_PUBLIC_NESTLY_PREVIEW === "1") {
       const timeoutId = window.setTimeout(() => {
         setActiveStorageUserScope("preview");
-        setMembership({ familyId: "preview", familyName: "תצוגה", role: "owner" });
+        setMembership({ familyId: "preview", familyName: "", role: "owner" });
         setPhase("ready");
       }, 0);
       return () => window.clearTimeout(timeoutId);
@@ -242,12 +242,11 @@ export default function AuthSessionProvider({
       retry: () => setAttempt((value) => value + 1),
       finishOnboarding: async (familyName: string) => {
         const name = familyName.trim();
-        if (membership && name) {
+        // Any name, or none at all (the title then shows the app name).
+        if (membership) {
           await getSupabase().from("families").update({ name }).eq("id", membership.familyId);
         }
-        setMembership((current) =>
-          current ? { ...current, familyName: name || current.familyName, isNew: false } : current
-        );
+        setMembership((current) => (current ? { ...current, familyName: name, isNew: false } : current));
       },
     }),
     [membership, phase, recovering, session]

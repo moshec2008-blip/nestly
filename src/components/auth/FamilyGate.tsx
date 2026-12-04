@@ -107,8 +107,9 @@ function GoogleButton() {
 }
 
 function Onboarding() {
-  const { membership, finishOnboarding } = useFamily();
-  const [name, setName] = useState(membership?.familyName ?? "");
+  const { finishOnboarding } = useFamily();
+  // Starts empty: the family picks any name, or none (then the app shows Nestly).
+  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent) {
@@ -124,7 +125,7 @@ function Onboarding() {
         איך לקרוא למשפחה שלכם?
       </h1>
       <p className="mx-auto mt-2 max-w-[300px] text-[15px] font-medium leading-6 text-[#5b6170]">
-        זה המרחב הפרטי שלכם. אחר כך תוכלו להזמין בני משפחה ולבחור מה כל אחד רואה.
+        כל שם שתרצו, או להשאיר ריק. אפשר לשנות אחר כך בתפריט, ב״בני המשפחה״.
       </p>
       <form onSubmit={submit} className="mt-7 space-y-3 text-right">
         <input
@@ -132,7 +133,8 @@ function Onboarding() {
           value={name}
           onChange={(event) => setName(event.target.value)}
           className="nestly-gate-input"
-          placeholder="למשל: בית כהן"
+          placeholder="למשל: הבית שלנו"
+          aria-label="שם לבית"
           autoFocus
         />
         <button

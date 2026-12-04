@@ -75,8 +75,11 @@ export default function SimpleShell({
   children,
   action,
   tour,
+  tagline,
 }: {
   title: string;
+  /** A short line under the title (the app slogan on a home with no family name). */
+  tagline?: string;
   children: ReactNode;
   action?: ReactNode;
   tour?: TourId;
@@ -119,7 +122,10 @@ export default function SimpleShell({
     <div className="s-app" dir="rtl" lang="he">
       <header className="s-topbar">
         <div className="s-topbar-inner">
-          <h1 className="s-title">{title}</h1>
+          <div className="s-title-wrap">
+            <h1 className="s-title">{title}</h1>
+            {tagline && <p className="s-tagline">{tagline}</p>}
+          </div>
           <div className="s-topbar-actions">
             {action}
             <button

@@ -3382,3 +3382,14 @@ h3 .s-icon {
 .s-rate .s-text-button {
   justify-self: start;
 }
+
+/* Title + optional slogan (home with no family name) */
+.s-title-wrap {
+  min-width: 0;
+}
+.s-tagline {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--s-accent);
+}
