@@ -747,6 +747,10 @@
   overflow-y: auto;
   border-radius: 28px 28px 0 0;
   background: var(--s-canvas);
+  /* Its own text color: a sheet opened from a dark card (home money) must not inherit light text. */
+  color: var(--s-ink);
+  text-align: start;
+  font-weight: 400;
   padding-bottom: calc(env(safe-area-inset-bottom) + 18px);
   animation: s-rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
