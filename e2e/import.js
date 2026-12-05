@@ -14,7 +14,7 @@ const FIN = 'nestly:preview:beit-cohen-shor-finance-transactions';
     { date: '2026-12-02', description: 'חברת החשמל', amount: 400, direction: 'out', category: 'חשבונות' } ] } }) }));
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
-  await p.setInputFiles('input[accept^=".xlsx"]', __dirname + '/sample-statement.csv'); await p.waitForSelector('.s-import-category');
+  await p.setInputFiles('input[accept^=".xlsx"]', __dirname + '/sample-statement.csv'); console.log('consent before sending:', await p.locator('text=לשלוח לקריאה').isVisible()); await p.click('text=לשלוח לקריאה'); await p.waitForSelector('.s-import-category');
   const cats = await p.locator('.s-import-category').evaluateAll(els => els.map(e => e.value));
   console.log('review categories:', cats.join(', '));
   await p.click('.s-sheet button:has-text("שמירת")'); await p.waitForTimeout(400);

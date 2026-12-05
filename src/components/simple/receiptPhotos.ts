@@ -1,11 +1,14 @@
 "use client";
 
 import { getSupabase } from "@/lib/supabase/client";
+import { decryptPhoto, encryptPhoto, keyMode } from "@/lib/e2ee/familyKeys";
 
 /**
  * Original receipt photos.
  * Family members: private Supabase Storage bucket `receipt-photos`,
  * path `<familyId>/<receiptId>-<n>.jpg`, readable per the finance permission.
+ * End-to-end encrypted families: the file is encrypted on this device first and stored as
+ * `<path>.enc` (while moving, both are kept until the family verified the encrypted copy).
  * Without a family (guest/preview): kept on this device in IndexedDB,
  * path `local:<receiptId>-<n>`.
  */
@@ -60,11 +63,29 @@ export async function saveReceiptPhotos(
 
     if (familyId) {
       const path = `${familyId}/${receiptId}-${index + 1}.${extension}`;
-      const { error } = await getSupabase()
-        .storage.from(BUCKET)
-        .upload(path, blob, { contentType: page.mimeType, upsert: true });
-      if (error) throw error;
-      paths.push(path);
+      const mode = keyMode("nestly-receipts");
+      if (mode !== "encrypted") {
+        const { error } = await getSupabase()
+          .storage.from(BUCKET)
+          .upload(path, blob, { contentType: page.mimeType, upsert: true });
+        if (error) throw error;
+      }
+      if (mode !== "plain") {
+        try {
+          const sealed = await encryptPhoto(path, new Uint8Array(await blob.arrayBuffer()));
+          const { error } = await getSupabase()
+            .storage.from(BUCKET)
+            .upload(path + ".enc", new Blob([sealed], { type: "application/octet-stream" }), {
+              contentType: "application/octet-stream",
+              upsert: true,
+            });
+          if (error) throw error;
+        } catch (problem) {
+          // While moving, the readable copy is enough (the check step adds the encrypted one).
+          if (mode === "encrypted") throw problem;
+        }
+      }
+      paths.push(mode === "encrypted" ? path + ".enc" : path);
     } else {
       const path = `local:${receiptId}-${index + 1}`;
       await withStore("readwrite", (store) => store.put(blob, path));
@@ -81,6 +102,15 @@ export async function receiptPhotoUrl(path: string): Promise<string> {
     const blob = await withStore<Blob | undefined>("readonly", (store) => store.get(path) as IDBRequest<Blob | undefined>);
     if (!blob) throw new Error("missing");
     return URL.createObjectURL(blob);
+  }
+
+  if (path.endsWith(".enc")) {
+    // Downloaded as ciphertext and opened here; the server never sees the photo.
+    const { data, error } = await getSupabase().storage.from(BUCKET).download(path);
+    if (error || !data) throw error ?? new Error("missing");
+    const plain = await decryptPhoto(path, new Uint8Array(await data.arrayBuffer()));
+    const type = /\.pdf\.enc$/.test(path) ? "application/pdf" : "image/jpeg";
+    return URL.createObjectURL(new Blob([plain], { type }));
   }
 
   const { data, error } = await getSupabase().storage.from(BUCKET).createSignedUrl(path, 300);

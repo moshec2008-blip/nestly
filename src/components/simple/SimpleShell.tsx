@@ -2,6 +2,7 @@
 
 import SyncBadge from "@/components/simple/SyncBadge";
 import StartOver from "@/components/simple/StartOver";
+import EncryptionSheet, { EncryptionNotice, useE2EE } from "@/components/simple/EncryptionSheet";
 import PeekBanner from "@/components/simple/PeekBanner";
 import { PEEK_SCOPE, exitPeek } from "@/lib/peekMode";
 import { AdminUsers, usePresence } from "@/components/simple/AdminUsers";
@@ -13,6 +14,7 @@ import { FeedbackInbox, FeedbackSheet, useIsAppAdmin, useUnreadReplies } from "@
 import NotificationsSheet from "@/components/simple/NotificationsSheet";
 import QuickAdd, { type QuickAddKind } from "@/components/simple/QuickAdd";
 import Tour, { resetTours, type TourId } from "@/components/simple/Tour";
+import Welcome, { shouldWelcome } from "@/components/simple/Welcome";
 import { LoanAutopay } from "@/components/simple/WealthCard";
 import { FixedAutopay } from "@/components/simple/FixedCard";
 import { signOutEverywhere } from "@/lib/supabase/client";
@@ -94,6 +96,14 @@ export default function SimpleShell({
   const [menuOpen, setMenuOpen] = useState(false);
   const [startOverOpen, setStartOverOpen] = useState(false);
   const [usersOpen, setUsersOpen] = useState(false);
+  const [e2eeOpen, setE2eeOpen] = useState(false);
+  // First visit: a short welcome, then the tour (null = not checked yet).
+  const [welcome, setWelcome] = useState<boolean | null>(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setWelcome(shouldWelcome()), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const e2ee = useE2EE();
   // Peeking (fictional family, no account): only what makes sense without an account.
   const peek = membership?.familyId === PEEK_SCOPE;
   const unreadReplies = useUnreadReplies();
@@ -271,6 +281,19 @@ export default function SimpleShell({
                 📊 משתמשים וכניסות
               </button>
             )}
+            {e2ee.kind !== "off" && !peek && (
+              <button
+                type="button"
+                className="s-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setE2eeOpen(true);
+                }}
+              >
+                🔒 הצפנה
+              </button>
+            )}
             <button
               type="button"
               className="s-menu-item"
@@ -308,6 +331,13 @@ export default function SimpleShell({
       </header>
 
       <StartOver open={startOverOpen} onClose={() => setStartOverOpen(false)} />
+      <EncryptionSheet
+        open={e2eeOpen}
+        onClose={() => setE2eeOpen(false)}
+        isOwner={membership?.role === "owner"}
+        myUserId={session?.user?.id ?? null}
+      />
+      <EncryptionNotice onOpen={() => setE2eeOpen(true)} />
       {isAdmin && <AdminUsers open={usersOpen} onClose={() => setUsersOpen(false)} />}
 
       <main className="s-main" id="main-content">
@@ -355,7 +385,8 @@ export default function SimpleShell({
         </div>
       </nav>
 
-      {tour && <Tour id={tour} />}
+      {welcome && !peek && <Welcome onDone={() => setWelcome(false)} />}
+      {tour && (welcome === false || (welcome && peek)) && <Tour id={tour} />}
       <LoanAutopay />
       <FixedAutopay />
       <NotificationsSheet open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />

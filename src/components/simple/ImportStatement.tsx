@@ -30,7 +30,7 @@ import { Sheet } from "@/components/simple/ui";
 import { getSupabase } from "@/lib/supabase/client";
 import { Icon } from "@/components/simple/icons";
 
-type Phase = "idle" | "reading" | "review" | "error" | "saved";
+type Phase = "idle" | "consent" | "reading" | "review" | "error" | "saved";
 
 type Payload = { text?: string; files?: Array<{ data: string; mimeType: string }> };
 
@@ -92,6 +92,9 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
   const [lines, setLines] = useState<StatementLine[]>([]);
   const [chosen, setChosen] = useState<boolean[]>([]);
   const [savedCount, setSavedCount] = useState(0);
+  // What was picked, read on this device; sent for AI reading only after the user chooses so.
+  const pendingRef = useRef<Payload | null>(null);
+  const [pickedNames, setPickedNames] = useState<string[]>([]);
 
   async function onFiles(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
@@ -121,6 +124,18 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
       return;
     }
 
+    pendingRef.current = payload;
+    setPickedNames(files.map((file) => file.name));
+    setPhase("consent");
+  }
+
+  /** Only after the user chose it: send the statement for AI reading. */
+  async function send() {
+    const payload = pendingRef.current;
+    if (!payload) return;
+    pendingRef.current = null;
+    setPhase("reading");
+    setError("");
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 120_000);
     const slowHint = window.setTimeout(() => setSlow(true), 15_000);
@@ -257,14 +272,36 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
         title={phase === "review" ? `מה מצאנו${source ? ` · ${source}` : ""}` : phase === "saved" ? "נשמר" : "ייבוא תדפיס"}
         onClose={() => setPhase("idle")}
       >
+        {phase === "consent" && (
+          <div className="s-form">
+            <p className="s-detail">
+              {pickedNames.length === 1 ? `הקובץ ״${pickedNames[0]}״` : `${pickedNames.length} קבצים`} מוכן לקריאה.
+            </p>
+            <p className="s-hint s-ai-note">
+              <Icon name="lock" size={14} /> כדי לזהות את התנועות, התדפיס יישלח לקריאה אוטומטית (AI) אצל Google.
+              הוא לא נשמר אצלנו בגלל הקריאה, ושום תנועה לא נשמרת עד שתאשרו.
+            </p>
+            <button type="button" className="s-primary" onClick={() => void send()}>
+              לשלוח לקריאה
+            </button>
+            <button
+              type="button"
+              className="s-text-button"
+              onClick={() => {
+                pendingRef.current = null;
+                setPhase("idle");
+              }}
+            >
+              לא לשלוח — אוסיף ידנית (בכפתור ה־+)
+            </button>
+          </div>
+        )}
+
         {phase === "reading" && (
           <div className="s-scan-wait" role="status">
             <div className="s-spinner" aria-hidden="true" />
             <p>קוראים את התדפיס… זה לוקח כמה שניות.</p>
             {slow && <p className="s-hint">תדפיס ארוך לוקח קצת יותר זמן. עוד רגע…</p>}
-            <p className="s-hint s-ai-note">
-              <Icon name="lock" size={14} /> התדפיס נקרא אוטומטית (AI) רק כדי להציג לכם את השורות. שום דבר לא נשמר עד שתאשרו.
-            </p>
           </div>
         )}
 

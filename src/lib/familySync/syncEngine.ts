@@ -4,6 +4,16 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase/client";
 import { storageKeys } from "@/lib/storageKeys";
 import {
+  ENC_SUFFIX,
+  decodeValue,
+  e2eeBlocked,
+  e2eeReady,
+  encodeValue,
+  getE2EEState,
+  keyMode,
+  loadE2EE,
+} from "@/lib/e2ee/familyKeys";
+import {
   getScopedStorageKey,
   getScopedStorageKeyForScope,
   getStorageDataChangeEventName,
@@ -64,6 +74,9 @@ let lastPullAttempt = 0;
 let status: SyncStatus = "idle";
 const statusListeners = new Set<(value: SyncStatus) => void>();
 const readOnlyKeys = new Set<string>();
+// End-to-end encrypted keys this device cannot open yet (waiting for approval): never applied
+// locally and never pushed, so a device without the key cannot overwrite the family's data.
+const lockedKeys = new Set<string>();
 
 function setStatus(next: SyncStatus) {
   if (status === next) {
@@ -285,6 +298,20 @@ function applyRemote(key: string, value: unknown) {
   }
 }
 
+/**
+ * A device without the family key (never approved, or revoked) keeps no readable copy of
+ * encrypted data: a lost or revoked phone stops showing it on its next sync.
+ */
+function forgetLocalCopy(key: string) {
+  const kind = getE2EEState().kind;
+  if (kind !== "no-device" && kind !== "pending") return;
+  const storageKey = scopedKey(key);
+  if (!storageKey || window.localStorage.getItem(storageKey) === null) return;
+  window.localStorage.removeItem(storageKey);
+  delete shadow[key];
+  window.dispatchEvent(new CustomEvent(getStorageDataChangeEventName(), { detail: { key, source: "family-sync" } }));
+}
+
 async function pullAll() {
   if (!familyId) {
     return;
@@ -296,6 +323,7 @@ async function pullAll() {
 
   pulling = true;
   setStatus("syncing");
+  if (getE2EEState().kind === "error") await loadE2EE(familyId);
   let data: StateRow[] | null = null;
   let error: unknown = null;
   try {
@@ -317,14 +345,23 @@ async function pullAll() {
   }
 
   const remoteKeys = new Set<string>();
-  data.forEach((row) => {
+  for (const row of data) {
     if (!SYNCED_KEYS.includes(row.key)) {
-      return;
+      continue;
     }
 
     remoteKeys.add(row.key);
-    applyRemote(row.key, row.value);
-  });
+    let value: unknown;
+    try {
+      value = await decodeValue(row.key, row.value);
+    } catch {
+      lockedKeys.add(row.key);
+      forgetLocalCopy(row.key);
+      continue;
+    }
+    lockedKeys.delete(row.key);
+    applyRemote(row.key, value);
+  }
 
   // A key we synced before that the server no longer returns was deleted or
   // is no longer visible to this member (permissions changed): drop the
@@ -371,12 +408,21 @@ async function pushDirty() {
     return;
   }
 
+  if (e2eeBlocked()) {
+    // Until this device knows which keys are encrypted, it pushes nothing.
+    return;
+  }
+
   pushing = true;
   let hadError = false;
 
   try {
     for (const key of SYNCED_KEYS) {
-      if (readOnlyKeys.has(key)) {
+      if (readOnlyKeys.has(key) || lockedKeys.has(key)) {
+        continue;
+      }
+      const mode = keyMode(key);
+      if (mode === "encrypted" && !e2eeReady()) {
         continue;
       }
 
@@ -393,12 +439,24 @@ async function pushDirty() {
       }
 
       setStatus("syncing");
+      const parsed = JSON.parse(local);
       const { error } = await getSupabase()
         .from("family_state")
         .upsert(
-          { family_id: familyId, key, value: JSON.parse(local) },
+          // Encrypted keys leave this device only as ciphertext.
+          { family_id: familyId, key, value: mode === "encrypted" ? await encodeValue(key, parsed) : parsed },
           { onConflict: "family_id,key" }
         );
+
+      if (!error && mode === "dual" && e2eeReady()) {
+        // While moving: keep the encrypted copy current too (checked before the readable one goes).
+        await getSupabase()
+          .from("family_state")
+          .upsert(
+            { family_id: familyId, key: key + ENC_SUFFIX, value: await encodeValue(key, parsed) },
+            { onConflict: "family_id,key" }
+          );
+      }
 
       if (!error) {
         shadow[key] = local;
@@ -508,6 +566,8 @@ export async function startFamilySync(nextFamilyId: string) {
 
   // Pull into the family scope before activating it, so screens open on the
   // shared data instead of momentarily writing empty defaults over it.
+  // First learn which keys are end-to-end encrypted, and open them if this device can.
+  await loadE2EE(nextFamilyId);
   await pullAll();
   setActiveStorageUserScope(scope);
   window.dispatchEvent(new CustomEvent(getStorageScopeEventName()));
@@ -528,9 +588,18 @@ export async function startFamilySync(nextFamilyId: string) {
         if (!row.key || !SYNCED_KEYS.includes(row.key)) {
           return;
         }
+        const key = row.key;
 
-        applyRemote(row.key, row.value);
-        saveShadow();
+        void decodeValue(key, row.value)
+          .then((value) => {
+            lockedKeys.delete(key);
+            applyRemote(key, value);
+            saveShadow();
+          })
+          .catch(() => {
+            lockedKeys.add(key);
+            forgetLocalCopy(key);
+          });
       }
     )
     .on(
@@ -546,6 +615,16 @@ export async function startFamilySync(nextFamilyId: string) {
         void pullAll();
       }
     )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "family_crypto", filter: `family_id=eq.${nextFamilyId}` },
+      () => void refreshE2EE()
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "family_devices", filter: `family_id=eq.${nextFamilyId}` },
+      () => void refreshE2EE()
+    )
     .subscribe();
 
   window.addEventListener(getStorageDataChangeEventName(), handleDataChange);
@@ -554,6 +633,14 @@ export async function startFamilySync(nextFamilyId: string) {
   pushTimer = window.setInterval(() => {
     void pushDirty();
   }, PUSH_INTERVAL_MS);
+}
+
+/** Keys changed (approved, rotated, moved to encrypted-only): reload them and re-read the data. */
+export async function refreshE2EE() {
+  if (!familyId) return;
+  await loadE2EE(familyId);
+  lockedKeys.clear();
+  await pullAll();
 }
 
 export function stopFamilySync() {

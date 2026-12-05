@@ -521,10 +521,19 @@ export default function ScanReceipt({
               </button>
             )}
             <p className="s-hint s-ai-note">
-              <Icon name="lock" size={14} /> הצילום נשלח לקריאה אוטומטית (AI) רק כדי למלא את הפרטים. שום דבר לא נשמר עד שתאשרו.
+              <Icon name="lock" size={14} /> ״לקרוא את הקבלה״ שולח את הצילום לקריאה אוטומטית (AI) אצל Google, רק כדי למלא
+              את הפרטים. שום דבר לא נשמר עד שתאשרו. אפשר גם בלי AI: למלא בעצמכם, והצילום יישמר עם הקבלה.
             </p>
             <button type="button" className="s-primary" onClick={() => void read()} disabled={pages.length === 0}>
               סיימתי — לקרוא את הקבלה
+            </button>
+            <button
+              type="button"
+              className="s-secondary-button"
+              disabled={pages.length === 0}
+              onClick={() => applyResult({ isReceipt: true, merchant: "", total: 0, category: "אחר", items: [] })}
+            >
+              למלא בעצמי, בלי AI
             </button>
             {pages.length < MAX_PAGES && (
               <button type="button" className="s-text-button" onClick={() => galleryRef.current?.click()}>
