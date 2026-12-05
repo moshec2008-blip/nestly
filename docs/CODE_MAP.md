@@ -29,6 +29,8 @@
 | תקציב / סיכום | `budget.ts`+`BudgetCard.tsx`; `monthSummary.ts`+`MonthSummary.tsx` (`businessKey`, `groupByBusiness`) |
 | תדפיסים | `statementImport.ts` (`findExisting`, `findMatchingExpense`, `isCardTotal`), `ImportStatement.tsx` |
 | סנכרון | `src/lib/familySync/syncEngine.ts` | shadow לכל מפתח; אין דחיפה לפני קריאה ראשונה (`pulled`); ריק שלא סונכרן לא נדחף; `flushFamilySync`, `getSyncedFamilyId` |
+| הצפנה מקצה לקצה | `src/lib/e2ee/crypto.ts` (AES-GCM, עטיפה ECDH, קוד שחזור, מעטפה `{nestly_enc}`, קבצים `NENC1`), `src/lib/e2ee/familyKeys.ts` (מצב `loadE2EE`, `keyMode` plain/dual/encrypted, `encodeValue/decodeValue`, `encryptPhoto`, הפעלה/אישור מכשיר/שחזור/ביטול/מעבר), `EncryptionSheet.tsx` (תפריט ← הצפנה, `EncryptionNotice`). syncEngine מפענח/מצפין לפי `keyMode`. פיילוט: טבלת `e2ee_pilot`. הסבר מלא: `docs/E2EE.md` |
+| ברוכים הבאים | `Welcome.tsx` (`shouldWelcome`, dialog; אומר ״מוצפן מקצה לקצה״ רק כשהמשפחה באמת במצב done) — ב־SimpleShell לפני הסיור |
 | מפתחות | `src/lib/storageKeys.ts` + `userScopedStorageKeys` ב־`src/utils/storage.ts` (חובה בשניהם) |
 | עברית | `src/utils/hebrewDate.ts` (`formatHebrewDate`) |
 

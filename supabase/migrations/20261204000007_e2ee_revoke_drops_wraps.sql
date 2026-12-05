@@ -11,5 +11,3 @@ end $$;
 drop trigger if exists e2ee_device_revoked on public.family_devices;
 create trigger e2ee_device_revoked after update on public.family_devices
   for each row execute function nestly_private.e2ee_device_revoked();
-delete from public.family_key_wraps w using public.family_devices d
- where w.slot = 'device:' || d.id::text and d.status = 'revoked';

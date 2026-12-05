@@ -15,7 +15,17 @@ export function shouldWelcome() {
   }
 }
 
-export default function Welcome({ onDone }: { onDone: () => void }) {
+export default function Welcome({
+  onDone,
+  signedIn,
+  encrypted,
+}: {
+  onDone: () => void;
+  /** Signed in with a Google account (not a guest on this device). */
+  signedIn: boolean;
+  /** This family's money data is end-to-end encrypted (only then is it said). */
+  encrypted: boolean;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -41,6 +51,12 @@ export default function Welcome({ onDone }: { onDone: () => void }) {
       <p>
         שמחים שהגעתם. כאן כל מה שהבית צריך — קניות, משימות ותורים, וכספים — במקום אחד, רגוע ופשוט.
       </p>
+      {signedIn && (
+        <p className="s-welcome-safe">
+          <span aria-hidden="true">🔒</span> נכנסתם עם חשבון Google אישי. רק בני המשפחה שתזמינו רואים את המידע של הבית.
+          {encrypted && " הכספים והקבלות מוצפנים מקצה לקצה במכשירים שלכם — גם אנחנו לא יכולים לקרוא אותם."}
+        </p>
+      )}
       <p className="s-hint">מתחילים בקטן: מוסיפים דבר אחד, והשאר כבר יסתדר.</p>
       <button type="button" className="s-primary" autoFocus onClick={done}>
         בואו נתחיל

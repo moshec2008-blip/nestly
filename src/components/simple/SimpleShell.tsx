@@ -385,7 +385,13 @@ export default function SimpleShell({
         </div>
       </nav>
 
-      {welcome && !peek && <Welcome onDone={() => setWelcome(false)} />}
+      {welcome && !peek && (
+        <Welcome
+          onDone={() => setWelcome(false)}
+          signedIn={Boolean(session)}
+          encrypted={e2ee.kind === "ready" && e2ee.row.phase === "done"}
+        />
+      )}
       {tour && (welcome === false || (welcome && peek)) && <Tour id={tour} />}
       <LoanAutopay />
       <FixedAutopay />

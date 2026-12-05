@@ -3678,3 +3678,11 @@ h3 .s-icon {
   font-size: 26px;
   color: var(--s-accent);
 }
+
+.s-welcome-safe {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--s-accent-soft);
+  font-size: 14px;
+  text-align: start;
+}
