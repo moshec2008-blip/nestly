@@ -136,7 +136,11 @@ function TripExpenseForm({ tripId, currency, onDone }: { tripId: string; currenc
         <input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} aria-label={fx.foreign ? `סכום ב${currencyName(fx.currency)}` : "סכום"} placeholder="0" autoFocus />
       </label>
       <div className="s-count-row">
-        <span className="s-label" id="trip-count-label">{count > 1 ? "הסכום למעלה הוא ליחידה אחת, כפול" : "כמה? (למשל כרטיסים)"}</span>
+        <span className="s-label" id="trip-count-label">{count === 1
+            ? "כמה? (למשל כרטיסים)"
+            : tripCategory === "טיסות" || tripCategory === "אטרקציות"
+              ? "מחיר לכרטיס אחד × כמה כרטיסים"
+              : "מחיר לאחד × כמה"}</span>
         <div className="s-stepper" role="group" aria-labelledby="trip-count-label">
           <button type="button" onClick={() => setCount((n) => Math.max(1, n - 1))} disabled={count <= 1} aria-label="אחד פחות">
             −
