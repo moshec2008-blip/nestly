@@ -10,7 +10,7 @@ async function a11y(p, label) { if (!axe) return; await p.addScriptTag({ content
   console.log('==', name);
   const ctx = await b.newContext(opts);
   await ctx.route('**/functions/v1/scan-receipt', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, analysis: { isReceipt: true, merchant: 'שופרסל דיל', date: '2026-12-03', total: 214.6, category: 'סופר', items: [{name:'חלב',quantity:2,price:13.8,department:'מוצרי חלב וביצים'},{name:'לחם',quantity:1,price:9.9},{name:'עגבניות',quantity:1.2,unit:'kg',price:10.8}] } }) }));
-  await ctx.addInitScript(([FIN]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance','money','shopping','tasks']) localStorage.setItem('nestly-tour-'+s,'done');
+  await ctx.addInitScript(([FIN]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance','money','shopping','tasks']) localStorage.setItem('nestly-tour-'+s,'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen');
     localStorage.setItem(FIN, JSON.stringify([{id:'i',title:'משכורת',category:'משכורת',amount:12000,type:'income',date:'2026-12-01',status:'done'},{id:'p',title:'פז',category:'רכב',amount:250,type:'expense',date:'2026-11-20',status:'done'}])); }, [FIN]);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   // 1) receipt in hand -> scan from home

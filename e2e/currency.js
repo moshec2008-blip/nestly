@@ -17,7 +17,7 @@ const stored = (p) => p.evaluate((FIN) => JSON.parse(localStorage.getItem(FIN) |
   let ratesUp = true;
   await ctx.route('**/functions/v1/exchange-rates', r => ratesUp ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rates: { USD: 3.27, EUR: 3.5405, GBP: 4.2422, THB: 0.0966 }, date: today, sources: ['בנק ישראל'] }) }) : r.abort());
   await ctx.route('**/functions/v1/scan-receipt', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, analysis: { isReceipt: true, merchant: 'Joe Diner', date: today, total: 42.5, category: 'אחר', items: [{ name: 'Burger', quantity: 1, price: 18.5 }] } }) }));
-  await ctx.addInitScript(() => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','money','shopping','tasks','finance','trips']) localStorage.setItem('nestly-tour-'+s,'done');
+  await ctx.addInitScript(() => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','money','shopping','tasks','finance','trips']) localStorage.setItem('nestly-tour-'+s,'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen');
     localStorage.setItem('nestly:preview:beit-cohen-shor-shopping-items', JSON.stringify([{id:'s1',listName:'',title:'חלב',quantity:'1',department:'חלב',estimatedPrice:0,buyer:'',notes:'',purchased:false}])); });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   // shopping: share button visible without scrolling

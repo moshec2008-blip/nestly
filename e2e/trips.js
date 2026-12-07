@@ -17,7 +17,7 @@ async function a11y(p, label) { if (!axe) return;
     await ctx.addInitScript(([FIN, T]) => {
       if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded', '1');
       localStorage.setItem('nestly-active-user-scope', 'preview');
-      for (const s of ['home','money','shopping','tasks','finance','trips']) localStorage.setItem('nestly-tour-' + s, 'done');
+      for (const s of ['home','money','shopping','tasks','finance','trips']) localStorage.setItem('nestly-tour-' + s, 'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen');
       localStorage.setItem(FIN, JSON.stringify([
         { id: 'inc', title: 'משכורת', category: 'משכורת', amount: 12000, type: 'income', date: '2026-12-01', status: 'done' },
         { id: 'st', title: 'אל על', category: 'אחר', amount: 1200, type: 'expense', date: '2026-12-01', status: 'done', source: 'statement' },

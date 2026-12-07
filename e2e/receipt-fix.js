@@ -8,7 +8,7 @@ const FIN = 'nestly:preview:beit-cohen-shor-finance-transactions', REC = 'nestly
     if (localStorage.getItem('seeded')) return;
     localStorage.setItem('seeded','1');
     localStorage.setItem('nestly-active-user-scope','preview');
-    for (const s of ['home','money','shopping','tasks','finance']) localStorage.setItem('nestly-tour-'+s,'done');
+    for (const s of ['home','money','shopping','tasks','finance']) localStorage.setItem('nestly-tour-'+s,'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen');
     // the same purchase already came from a bank statement
     localStorage.setItem(FIN, JSON.stringify([{id:'st-1',title:'יוחננוף סניף 12',category:'סופר',amount:421.9,type:'expense',date:'2026-11-30',status:'done',source:'statement'}]));
   }, [FIN]);

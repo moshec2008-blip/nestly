@@ -12,7 +12,7 @@ const clean = (t) => t.replace(/\s+/g, ' ').trim();
   console.log('==', name);
   const ctx = await b.newContext(opts);
   const today = new Date().toISOString().slice(0, 10);
-  await ctx.addInitScript(([FIN, today]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance']) localStorage.setItem('nestly-tour-'+s,'done');
+  await ctx.addInitScript(([FIN, today]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance']) localStorage.setItem('nestly-tour-'+s,'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen');
     localStorage.setItem(FIN, JSON.stringify([{id:'a',title:'משכורת',category:'משכורת',amount:8000,type:'income',date:today,status:'done'}])); }, [FIN, today]);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);

@@ -15,7 +15,7 @@ const clean = (t) => t.replace(/\s+/g, ' ').trim();
   console.log('==', name);
   const ctx = await b.newContext(opts);
   await ctx.route('**/functions/v1/exchange-rates', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rates: { USD: 3.27, EUR: 3.54 }, date: today, sources: ['בנק ישראל'] }) }));
-  await ctx.addInitScript(([FIN, today]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','money','shopping','tasks','finance','trips']) localStorage.setItem('nestly-tour-'+s,'done');
+  await ctx.addInitScript(([FIN, today]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','money','shopping','tasks','finance','trips']) localStorage.setItem('nestly-tour-'+s,'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen');
     localStorage.setItem(FIN, JSON.stringify([{id:'e1',type:'expense',title:'נעליים',amount:300,category:'ביגוד',date:today,status:'done'}])); }, [FIN, today]);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(400);

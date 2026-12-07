@@ -26,7 +26,7 @@ const ok = (label, cond, extra = '') => console.log((cond ? 'PASS ' : 'FAIL ') +
     await p.evaluate((s) => {
       localStorage.setItem('sb-zrbfjhhvxtbjqmcpcwyx-auth-token', JSON.stringify(s));
       localStorage.setItem('nestly-start-dismissed', '1');
-      for (const k of ['home', 'money', 'shopping', 'tasks', 'finance', 'trips']) localStorage.setItem('nestly-tour-' + k, 'done');
+      for (const k of ['home', 'money', 'shopping', 'tasks', 'finance', 'trips']) localStorage.setItem('nestly-tour-' + k, 'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen');
     }, session);
     await p.goto(URL0 + '/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(2500);
     return { ctx, p, token: session.access_token, name };

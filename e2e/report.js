@@ -14,7 +14,7 @@ const clean = (t) => t.replace(/\s+/g, ' ').trim();
  for (const [name, opts] of [['iPhone', { ...devices['iPhone 14'] }], ['desktop', { viewport: { width: 1366, height: 900 } }]]) {
   console.log('==', name);
   const ctx = await b.newContext({ ...opts, acceptDownloads: true });
-  await ctx.addInitScript(([FIN, today]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance']) localStorage.setItem('nestly-tour-'+s,'done');
+  await ctx.addInitScript(([FIN, today]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance']) localStorage.setItem('nestly-tour-'+s,'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen');
     const t = (id, title, category, amount, type, extra) => ({ id, title, category, amount, type, date: today, status: 'done', ...extra });
     localStorage.setItem(FIN, JSON.stringify([t('a','משכורת','משכורת',8000,'income'), t('b','שופרסל','סופר',500,'expense'), t('c','החזר זארה','החזר',50,'income',{refundOf:'ביגוד'}), t('d','זארה','ביגוד',200,'expense',{installment:{group:'g',index:1,count:3,total:600}})])); }, [FIN, today]);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));

@@ -14,7 +14,7 @@ const clean = (t) => t.replace(/\s+/g, ' ').trim();
   console.log('==', name);
   const ctx = await b.newContext(opts);
   await ctx.route('**/functions/v1/scan-receipt', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, analysis: { isReceipt: true, merchant: 'רמי לוי', date: today, total: 187.4, category: 'סופר', items: Array.from({ length: 25 }, (_, i) => ({ name: 'מוצר ארוך מאוד עם שם של שלוש שורות אולי ' + i, quantity: 1, price: 7.5 })) } }) }));
-  await ctx.addInitScript(([FIN, REC, today]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance','money','shopping','tasks']) localStorage.setItem('nestly-tour-'+s,'done');
+  await ctx.addInitScript(([FIN, REC, today]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance','money','shopping','tasks']) localStorage.setItem('nestly-tour-'+s,'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen');
     localStorage.setItem(FIN, JSON.stringify([{id:'old',title:'שופרסל',category:'סופר',amount:99,type:'expense',date:today,status:'done',source:'receipt_scan'},{id:'p',title:'פז',category:'רכב',amount:250,type:'expense',date:today,status:'done'}]));
     localStorage.setItem(REC, JSON.stringify([{id:'r-old',merchant:'שופרסל',date:today,total:99,items:[{name:'חלב',price:6.9,quantity:1}],expenseId:'old'}])); }, [FIN, REC, today]);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));

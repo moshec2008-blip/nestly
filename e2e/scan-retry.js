@@ -9,7 +9,7 @@ const OK = { ok: true, analysis: { isReceipt: true, merchant: 'שופרסל', da
   await ctx.addInitScript(() => {
     if (localStorage.getItem('seeded')) return;
     localStorage.setItem('seeded', '1'); localStorage.setItem('nestly-active-user-scope', 'preview');
-    for (const s of ['home', 'money', 'shopping', 'tasks', 'finance']) localStorage.setItem('nestly-tour-' + s, 'done');
+    for (const s of ['home', 'money', 'shopping', 'tasks', 'finance']) localStorage.setItem('nestly-tour-' + s, 'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen');
   });
   let mode = 'ok', bodies = [], calls = 0;
   await ctx.route('**/functions/v1/scan-receipt', async (r) => {

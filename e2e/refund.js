@@ -13,7 +13,7 @@ const state = async (p) => clean(await p.locator('.s-hero-money').innerText()) +
   console.log('==', name);
   const ctx = await b.newContext(opts);
   const today = new Date().toISOString().slice(0, 10);
-  await ctx.addInitScript(([FIN, today]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance']) localStorage.setItem('nestly-tour-'+s,'done');
+  await ctx.addInitScript(([FIN, today]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance']) localStorage.setItem('nestly-tour-'+s,'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen');
     const t = (id,type,amount,category,title) => ({id,title,category,amount,type,date:today,status:'done'});
     localStorage.setItem(FIN, JSON.stringify([t('a','income',8000,'משכורת','משכורת'), t('b','expense',300,'ביגוד','זארה'), t('c','expense',500,'סופר','שופרסל')])); }, [FIN, today]);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));

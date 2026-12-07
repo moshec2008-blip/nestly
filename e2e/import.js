@@ -4,7 +4,7 @@ const FIN = 'nestly:preview:beit-cohen-shor-finance-transactions';
  for (const [name, opts] of [['iPhone', { ...devices['iPhone 14'] }], ['desktop', { viewport: { width: 1366, height: 900 } }]]) {
   console.log('==', name);
   const ctx = await b.newContext(opts);
-  await ctx.addInitScript(([FIN]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance']) localStorage.setItem('nestly-tour-'+s,'done');
+  await ctx.addInitScript(([FIN]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance']) localStorage.setItem('nestly-tour-'+s,'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen');
     localStorage.setItem(FIN, JSON.stringify([{id:'h',title:'פז',category:'חשבונות',amount:90,type:'expense',date:'2026-11-02',status:'done'},{id:'i',title:'משכורת',category:'משכורת',amount:10000,type:'income',date:'2026-12-01',status:'done'}]));
     localStorage.setItem('nestly:preview:beit-cohen-shor-finance-setaside', JSON.stringify([{id:'maaser',kind:'maaser',percent:10,startMonth:'2026-12'}])); }, [FIN]);
   await ctx.route('**/functions/v1/import-statement', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, analysis: { isStatement: true, source: 'בנק', transactions: [

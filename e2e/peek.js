@@ -11,7 +11,7 @@ const { chromium, devices } = require('playwright');
   await ctx.addInitScript(() => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1');
     localStorage.setItem('nestly-active-user-scope', 'family-real');
     localStorage.setItem('nestly:family-real:beit-cohen-shor-shopping-items', JSON.stringify([{id:'r1',listName:'',title:'פריט אמיתי',quantity:'1',department:'',estimatedPrice:0,buyer:'',notes:'',purchased:false}]));
-    for (const s of ['home','money','shopping','tasks','finance','trips']) localStorage.setItem('nestly-tour-'+s,'done'); });
+    for (const s of ['home','money','shopping','tasks','finance','trips']) localStorage.setItem('nestly-tour-'+s,'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen'); });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto('http://localhost:3100/', { waitUntil: 'networkidle' }); await p.waitForTimeout(800);
   const peekBtn = p.locator('text=להציץ בלי להתחבר');

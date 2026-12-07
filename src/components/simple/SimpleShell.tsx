@@ -15,6 +15,7 @@ import NotificationsSheet from "@/components/simple/NotificationsSheet";
 import QuickAdd, { type QuickAddKind } from "@/components/simple/QuickAdd";
 import Tour, { resetTours, type TourId } from "@/components/simple/Tour";
 import Welcome, { shouldWelcome } from "@/components/simple/Welcome";
+import SeasonPromo, { shouldShowPromo } from "@/components/simple/SeasonPromo";
 import { LoanAutopay } from "@/components/simple/WealthCard";
 import { FixedAutopay } from "@/components/simple/FixedCard";
 import { signOutEverywhere } from "@/lib/supabase/client";
@@ -106,6 +107,14 @@ export default function SimpleShell({
   const e2ee = useE2EE();
   // Peeking (fictional family, no account): only what makes sense without an account.
   const peek = membership?.familyId === PEEK_SCOPE;
+  // A seasonal invitation, after the welcome and never over a first-visit tour.
+  const [promo, setPromo] = useState(false);
+  const welcomeSettled = welcome === false || (welcome !== null && peek);
+  useEffect(() => {
+    if (!welcomeSettled) return;
+    const timer = window.setTimeout(() => setPromo(shouldShowPromo(pathname, tour)), 700);
+    return () => window.clearTimeout(timer);
+  }, [welcomeSettled, pathname, tour]);
   const unreadReplies = useUnreadReplies();
   usePresence();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -393,6 +402,7 @@ export default function SimpleShell({
         />
       )}
       {tour && (welcome === false || (welcome && peek)) && <Tour id={tour} />}
+      {promo && <SeasonPromo onDone={() => setPromo(false)} />}
       <LoanAutopay />
       <FixedAutopay />
       <NotificationsSheet open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />

@@ -6,7 +6,7 @@ const path = () => location.pathname + location.search;
  for (const [name, opts] of [['iPhone', { ...devices['iPhone 14'] }], ['desktop', { viewport: { width: 1366, height: 900 } }]]) {
   console.log('==', name);
   const ctx = await b.newContext(opts);
-  await ctx.addInitScript(() => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','money','shopping','tasks','finance','trips']) localStorage.setItem('nestly-tour-'+s,'done');
+  await ctx.addInitScript(() => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','money','shopping','tasks','finance','trips']) localStorage.setItem('nestly-tour-'+s,'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen');
     localStorage.setItem('nestly:preview:beit-cohen-shor-finance-trips', JSON.stringify([{id:'t1',name:'אילת',budget:3000,createdAt:'2026-12-01T10:00:00Z'}])); });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   const where = async () => (await p.evaluate(path)) + (await p.locator('.s-sheet').count() ? ' [sheet open]' : '');

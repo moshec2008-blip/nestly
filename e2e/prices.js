@@ -6,7 +6,7 @@ const clean = (t) => t.replace(/\s+/g, ' ').trim();
  for (const [name, opts] of [['iPhone', { ...devices['iPhone 14'] }], ['desktop', { viewport: { width: 1366, height: 900 } }]]) {
   console.log('==', name);
   const ctx = await b.newContext(opts);
-  await ctx.addInitScript(() => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','money','shopping','tasks','finance','trips']) localStorage.setItem('nestly-tour-'+s,'done');
+  await ctx.addInitScript(() => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','money','shopping','tasks','finance','trips']) localStorage.setItem('nestly-tour-'+s,'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen');
     const it = (id, title) => ({id,listName:'',title,quantity:'1',department:'',estimatedPrice:0,buyer:'',notes:'',purchased:false});
     localStorage.setItem('nestly:preview:beit-cohen-shor-shopping-items', JSON.stringify([it('a','קטשופ אסם'), it('b','מלפפון פרמיום'), it('c','חומץ 5%'), it('d','גבינה')]));
     const r = (id, title, price) => ({id,title,timesBought:1,usualQuantity:1,prices:[{price,date:'2026-12-03',store:'סופר'}]});

@@ -1,6 +1,6 @@
 const { chromium, devices } = require('playwright');
 const FIN = 'nestly:preview:beit-cohen-shor-finance-transactions';
-const seed = () => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance','shopping','tasks']) localStorage.setItem('nestly-tour-'+s,'done');
+const seed = () => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance','shopping','tasks']) localStorage.setItem('nestly-tour-'+s,'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen');
   const it = (id,title) => ({id,listName:'',title,quantity:'1',department:'',estimatedPrice:0,buyer:'',notes:'',purchased:false});
   localStorage.setItem('nestly:preview:beit-cohen-shor-shopping-items', JSON.stringify([it('1','חלב'), it('2','לחם')]));
   localStorage.setItem('nestly:preview:beit-cohen-shor-family-tasks', JSON.stringify([{id:'t1',title:'לשלם ארנונה',description:'',owner:'',category:'בית',priority:'medium',status:'open',dueDate:'2026-12-03'}])); };

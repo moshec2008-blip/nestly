@@ -10,7 +10,7 @@ const rows = async (p) => (await p.locator('.s-setaside .s-row').allInnerTexts()
  for (const [name, opts] of [['iPhone', { ...devices['iPhone 14'] }], ['desktop', { viewport: { width: 1366, height: 900 } }]]) {
   console.log('==', name);
   const ctx = await b.newContext(opts);
-  await ctx.addInitScript(([FIN]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance']) localStorage.setItem('nestly-tour-'+s,'done');
+  await ctx.addInitScript(([FIN]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance']) localStorage.setItem('nestly-tour-'+s,'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen');
     const t = (id,type,amount,category,date) => ({id,title:category,category,amount,type,date,status:'done'});
     localStorage.setItem(FIN, JSON.stringify([t('a','income',10000,'משכורת','2026-11-01'), t('b','income',12000,'משכורת','2026-12-01'), t('c','income',500,'החזר','2026-12-02'), t('d','expense',700,'צדקה','2026-11-20'), t('e','expense',900,'סופר','2026-12-02')])); }, [FIN]);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
