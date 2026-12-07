@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { GUIDE_VIDEO_READY, openGuide } from "@/components/simple/GuideVideo";
 import { clearPeek, exitPeek, isPeeking } from "@/lib/peekMode";
 import { isGoogleSignInEnabled, signInWithGoogle } from "@/lib/supabase/client";
 
@@ -33,6 +34,11 @@ export default function PeekBanner() {
   return (
     <div ref={barRef} className="s-peek-banner" role="region" aria-label="מצב הדגמה">
       <span className="s-peek-label">מצב הדגמה · משפחה לדוגמה</span>
+      {GUIDE_VIDEO_READY && (
+        <button type="button" className="s-text-button s-peek-guide" onClick={openGuide}>
+          איך זה עובד? · 30 שניות
+        </button>
+      )}
       <div className="s-peek-actions">
         <button type="button" className="s-text-button" onClick={() => exitPeek()}>
           למסך הכניסה

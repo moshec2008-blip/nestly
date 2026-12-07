@@ -135,6 +135,7 @@ export default function ScanReceipt({
   tripId,
   tripApart,
   source = "camera",
+  listen = false,
   currency: tripCurrency,
   onSaved,
 }: {
@@ -144,6 +145,8 @@ export default function ScanReceipt({
   onSaved?: () => void;
   /** Scanned from inside a trip: the expense belongs to it from the start. */
   tripId?: string;
+  /** One instance in the app shell: starts when the central + chooses "סריקת קבלה". */
+  listen?: boolean;
   /** Start from the camera, or from a photo or file already on the device. */
   source?: "camera" | "files";
   /** That trip is a separate account (not counted in the month). */
@@ -221,6 +224,17 @@ export default function ScanReceipt({
     }
     (source === "files" ? galleryRef : inputRef).current?.click();
   }
+
+  const startRef = useRef(start);
+  useEffect(() => {
+    startRef.current = start;
+  });
+  useEffect(() => {
+    if (!listen) return;
+    const run = () => startRef.current();
+    window.addEventListener("nestly:scan", run);
+    return () => window.removeEventListener("nestly:scan", run);
+  }, [listen]);
 
   // Each photo (or several picked at once) is added to the current receipt.
   async function onFile(event: ChangeEvent<HTMLInputElement>) {
@@ -718,9 +732,21 @@ export default function ScanReceipt({
                 לראות את הקבלה
               </Link>
             )}
-            {chosenCount > 0 && !onShopping && (
-              <Link href="/shopping?view=regulars" className="s-secondary-button s-link-button" onClick={() => setPhase("idle")}>
-                לפתוח את ״הקבועים שלנו״
+            {chosenCount > 0 && (
+              <Link
+                href="/shopping?view=regulars"
+                className="s-secondary-button s-link-button"
+                onClick={(event) => {
+                  if (!onShopping) leavingSheet();
+                  setPhase("idle");
+                  if (onShopping) {
+                    // Already on the shopping screen: switch its view in place.
+                    event.preventDefault();
+                    window.dispatchEvent(new Event("nestly:open-regulars"));
+                  }
+                }}
+              >
+                לראות את {chosenCount === 1 ? "המוצר שנשמר" : "המוצרים שנשמרו"} ב״הקבועים שלנו״
               </Link>
             )}
             <button type="button" className="s-text-button" onClick={() => setPhase("idle")}>

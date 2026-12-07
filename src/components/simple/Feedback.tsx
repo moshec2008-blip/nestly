@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
-import { Chips, Empty, Sheet } from "@/components/simple/ui";
+import { Chips, Empty, Sheet, handOverSheet } from "@/components/simple/ui";
 import { getSupabase } from "@/lib/supabase/client";
 
 type Kind = "idea" | "bug" | "love";
@@ -27,9 +27,12 @@ export function FeedbackSheet({
   open,
   onClose,
   mineFirst = false,
+  onOpenInbox,
 }: {
   open: boolean;
   onClose: () => void;
+  /** App admin only: the inbox of everything people sent, inside this same entry. */
+  onOpenInbox?: () => void;
   /** Opened from "יש תגובה חדשה למשוב שלך": the answers come first. */
   mineFirst?: boolean;
 }) {
@@ -76,6 +79,9 @@ export function FeedbackSheet({
         <div className="s-form">
           {mineFirst && <MyMessages open={open} />}
           <p className="s-detail">יש רעיון לשיפור? משהו לא עובד? כל הערה עוזרת לנו לעשות את האפליקציה טובה יותר.</p>
+          <p className="s-hint">
+            <strong>דיווח פרטי לצוות:</strong> ההודעה נשלחת רק לצוות Nestly ולא מוצגת למשתמשים אחרים. התשובה תופיע כאן.
+          </p>
           <Chips options={KINDS} value={kind} onChange={setKind} />
           <textarea
             id="feedback-message"
@@ -98,6 +104,19 @@ export function FeedbackSheet({
             {state === "sending" ? "שולחים…" : "שליחה"}
           </button>
           {!mineFirst && <MyMessages open={open} />}
+          {onOpenInbox && (
+            <button
+              type="button"
+              className="s-secondary-button"
+              onClick={() => {
+                handOverSheet();
+                close();
+                onOpenInbox();
+              }}
+            >
+              📥 ניהול ההודעות שהתקבלו (מנהל)
+            </button>
+          )}
         </div>
       )}
     </Sheet>

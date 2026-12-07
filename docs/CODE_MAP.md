@@ -48,3 +48,4 @@
 - `src/components/simple/productMatch.ts` — התאמת פריט ברשימה למוצר קבוע עם מחיר (מילים דומות), ופירוק מחיר שנדבק לשם מוצר בקבלה.
 - `src/components/simple/SyncBadge.tsx` — חיווי "נשמר במכשיר" מול "נשלח למשפחה" (מנוי ל־syncEngine).
 - `src/lib/peekMode.ts` + `src/components/simple/PeekBanner.tsx` — הצצה ציבורית עם משפחה בדויה, בלשונית בלבד.
+- `src/components/simple/GuideVideo.tsx` — סרטון ההדרכה (גיליון אחד במעטפת, אירוע `nestly:guide`, דגל `nestly-guide-try`); קבצים ב־`public/guide/`; צילום: `e2e/record-guide.js`.

@@ -260,6 +260,19 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
   return (
     <>
       <AddBar placeholder="מה צריך לקנות?" onAdd={(title) => add(title)} dataTour="shop-add" />
+      <div className="s-row-2 s-shop-entries">
+        <ScanReceipt
+          className="s-secondary-button"
+          label={
+            <>
+              <Icon name="camera" /> סריקת קבלת סופר
+            </>
+          }
+        />
+        <button type="button" className="s-secondary-button" onClick={openRegulars}>
+          <Icon name="star" /> בחרו מהקבועים
+        </button>
+      </div>
       {toBuy.length < 3 && <p className="s-tip">אפשר כמה מוצרים יחד, עם פסיק: חלב, לחם, ביצים</p>}
 
       {regulars.length < 8 && (
@@ -725,6 +738,13 @@ function RegularsView() {
 
 export default function ShoppingScreen() {
   const [view, setView] = useState<"list" | "regulars">("list");
+
+  // From the scan's "saved" screen, while already on this screen.
+  useEffect(() => {
+    const open = () => setView("regulars");
+    window.addEventListener("nestly:open-regulars", open);
+    return () => window.removeEventListener("nestly:open-regulars", open);
+  }, []);
 
   // After a receipt scan, "open our regulars" lands here with ?view=regulars.
   useEffect(() => {

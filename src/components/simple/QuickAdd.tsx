@@ -17,12 +17,16 @@ import { REFUND_CATEGORY } from "@/components/simple/moneyMath";
 import InstallmentsPicker from "@/components/simple/InstallmentsPicker";
 import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
 import { currencyName, formatForeign } from "@/components/simple/currency";
-import { Chips, Sheet, leavingSheet } from "@/components/simple/ui";
+import { Chips, Sheet, handOverSheet, leavingSheet } from "@/components/simple/ui";
 import { Icon, type IconName } from "@/components/simple/icons";
+
+export const SCAN_EVENT = "nestly:scan";
 
 export type QuickAddKind = "shopping" | "expense" | "income" | "task" | "appointment";
 
-const CHOICES: Array<{ id: QuickAddKind; icon: IconName; label: string; hint: string }> = [
+/** "scan" is not a form: it closes this sheet and starts the receipt scan (see ScanReceipt `listen`). */
+const CHOICES: Array<{ id: QuickAddKind | "scan"; icon: IconName; label: string; hint: string }> = [
+  { id: "scan", icon: "camera", label: "סריקת קבלה", hint: "הוצאה בכספים, ומוצרים ומחירים ל״הקבועים שלנו״ — אתם מאשרים לפני שמירה" },
   { id: "shopping", icon: "cart", label: "מוצר לקנייה", hint: "לרשימת הקניות" },
   { id: "expense", icon: "card", label: "הוצאה", hint: "כסף שיצא" },
   { id: "income", icon: "coins", label: "הכנסה", hint: "כסף שנכנס" },
@@ -384,7 +388,14 @@ export default function QuickAdd({
               key={choice.id}
               type="button"
               className="s-choice"
-              onClick={() => onChoose(choice.id)}
+              onClick={() => {
+                if (choice.id === "scan") {
+                  // The scan opens its own sheet: hand this sheet's history step over to it.
+                  handOverSheet();
+                  onClose();
+                  window.dispatchEvent(new Event(SCAN_EVENT));
+                } else onChoose(choice.id);
+              }}
             >
               <span className="s-choice-icon">
                 <Icon name={choice.icon} size={26} />

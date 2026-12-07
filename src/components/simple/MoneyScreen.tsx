@@ -189,6 +189,12 @@ export default function MoneyScreen() {
           </>
         }
       />
+      <Link href="/trips" className="s-card s-link-row s-trips-link">
+        <span>
+          <Icon name="plane" /> טיולים · תקציב והוצאות
+        </span>
+        <span aria-hidden="true">‹</span>
+      </Link>
       <p className="s-drop-hint">אפשר גם לגרור לכאן קבלות, תדפיסים וקובצי Excel מהמחשב.</p>
       {receipts.length > 0 && (
         <a href="#receipts" className="s-receipts-jump">
@@ -203,12 +209,6 @@ export default function MoneyScreen() {
 
       <MonthSummary items={monthItems} hidden={selected !== null} onOpenTransaction={setSelected} />
 
-      <Link href="/trips" className="s-card s-link-row s-trips-link">
-        <span>
-          <Icon name="plane" /> טיולים
-        </span>
-        <span aria-hidden="true">‹</span>
-      </Link>
       <ReportButton month={key} />
 
       <section className="s-card">

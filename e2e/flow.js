@@ -34,7 +34,7 @@ async function a11y(p, label) { if (!axe) return; await p.addScriptTag({ content
   console.log('after reload: expenses 214.6 =', n.exp, '| receipts =', n.rec, '| regulars =', n.regs, '| Dec list has it:', await p.locator('[data-tour="receipts"] .s-row:has-text("שופרסל")').count());
   // 3) quick expense from the center plus
   await p.goto('http://localhost:3100/', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
-  await p.click('.s-tab-add'); await p.click('.s-choice:has-text("הוצאה")');
+  await p.click('.s-tab-add'); await p.click('.s-choice:has-text("הוצאה"):not(:has-text("סריקת"))');
   await p.keyboard.type('120'); await p.keyboard.press('Enter'); await p.keyboard.type('פז רמת גן');
   console.log('quick line:', await p.locator('.s-quick-details').innerText());
   if (name === 'iPhone') await p.screenshot({ path: __dirname + '/out/flow-quick.png' });

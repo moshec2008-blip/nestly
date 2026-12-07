@@ -12,7 +12,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
 import { FeedbackInbox, FeedbackSheet, useIsAppAdmin, useUnreadReplies } from "@/components/simple/Feedback";
 import NotificationsSheet from "@/components/simple/NotificationsSheet";
-import QuickAdd, { type QuickAddKind } from "@/components/simple/QuickAdd";
+import QuickAdd, { SCAN_EVENT, type QuickAddKind } from "@/components/simple/QuickAdd";
+import GuideVideo, { GUIDE_TRY_KEY, GUIDE_VIDEO_READY, openGuide } from "@/components/simple/GuideVideo";
+import ScanReceipt from "@/components/simple/ScanReceipt";
 import Tour, { resetTours, type TourId } from "@/components/simple/Tour";
 import Welcome, { shouldWelcome } from "@/components/simple/Welcome";
 import SeasonPromo, { shouldShowPromo } from "@/components/simple/SeasonPromo";
@@ -107,6 +109,18 @@ export default function SimpleShell({
   const e2ee = useE2EE();
   // Peeking (fictional family, no account): only what makes sense without an account.
   const peek = membership?.familyId === PEEK_SCOPE;
+  // Coming from the guide's "try with a sample receipt": the sample receipt opens once the demo is up.
+  useEffect(() => {
+    if (!peek) return;
+    try {
+      if (window.sessionStorage.getItem(GUIDE_TRY_KEY) !== "1") return;
+      window.sessionStorage.removeItem(GUIDE_TRY_KEY);
+    } catch {
+      return;
+    }
+    const timer = window.setTimeout(() => window.dispatchEvent(new Event(SCAN_EVENT)), 700);
+    return () => window.clearTimeout(timer);
+  }, [peek]);
   // A seasonal invitation, after the welcome and never over a first-visit tour.
   const [promo, setPromo] = useState(false);
   const welcomeSettled = welcome === false || (welcome !== null && peek);
@@ -271,19 +285,6 @@ export default function SimpleShell({
                 role="menuitem"
                 onClick={() => {
                   setMenuOpen(false);
-                  setInboxOpen(true);
-                }}
-              >
-                📥 הצעות שהתקבלו
-              </button>
-            )}
-            {isAdmin && (
-              <button
-                type="button"
-                className="s-menu-item"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
                   setUsersOpen(true);
                 }}
               >
@@ -301,6 +302,20 @@ export default function SimpleShell({
                 }}
               >
                 🔒 פרטיות והצפנה
+              </button>
+            )}
+            <p className="s-menu-group">עזרה והדרכה</p>
+            {GUIDE_VIDEO_READY && (
+              <button
+                type="button"
+                className="s-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  openGuide();
+                }}
+              >
+                ▶ איך זה עובד? · 30 שניות
               </button>
             )}
             <button
@@ -409,12 +424,15 @@ export default function SimpleShell({
       <FeedbackSheet
         open={feedbackOpen}
         mineFirst={mineFirst}
+        onOpenInbox={isAdmin ? () => setInboxOpen(true) : undefined}
         onClose={() => {
           setFeedbackOpen(false);
           setMineFirst(false);
         }}
       />
       {isAdmin && <FeedbackInbox open={inboxOpen} onClose={() => setInboxOpen(false)} />}
+      <ScanReceipt className="s-scan-listener" listen />
+      <GuideVideo />
       <QuickAdd mode={quickAdd} onClose={() => setQuickAdd(null)} onChoose={setQuickAdd} />
     </div>
   );
