@@ -72,7 +72,8 @@ export async function sendForReading(
       const now = Date.now();
       if (stage === "sending" && sawProgress && now - lastProgress > SEND_STALL_MS) fail("stall");
       else if (stage === "reading" && now - readingSince > READ_LIMIT_MS) fail("stall", "read");
-      else if (now - started > overall) fail("stall");
+      // No progress was ever reported: we cannot tell which stage stalled, so we do not guess.
+      else if (now - started > overall) fail(sawProgress ? "stall" : "no-answer");
     }, 1000);
 
     xhr.upload.onprogress = (event) => {

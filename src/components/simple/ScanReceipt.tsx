@@ -112,6 +112,7 @@ function readFailureMessage(problem: StageError): string {
   if (problem.kind === "offline") {
     return problem.stage === "send" ? "החיבור לאינטרנט נותק בזמן שליחת הצילום." : "החיבור לאינטרנט נותק באמצע הסריקה.";
   }
+  if (problem.kind === "no-answer") return "לא קיבלנו תשובה בזמן — כנראה הקליטה חלשה. הצילום שמור כאן.";
   if (problem.stage === "send") {
     return problem.kind === "stall"
       ? "שליחת הצילום נתקעה — כנראה הקליטה חלשה. הצילום שמור כאן."

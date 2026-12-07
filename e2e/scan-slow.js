@@ -4,6 +4,15 @@
 // Measures each stage: sending + reading, saving the details, the photo upload, the family sync.
 // Needs: a normal build on :3100 and E2EE_PW (test password).
 const { chromium, devices } = require('playwright');
+const https = require('https'), fs = require('fs');
+// A stand-in server for the "reading stalls" case: it really receives the photo (so the upload
+// progress is real), answers the CORS check, and then never answers. Needs TLS_DIR (cert.pem, key.pem).
+let received = 0;
+const STALL = process.env.TLS_DIR && https.createServer({ cert: fs.readFileSync(process.env.TLS_DIR + '/cert.pem'), key: fs.readFileSync(process.env.TLS_DIR + '/key.pem') }, (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Headers', '*'); res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  if (req.method === 'OPTIONS') return res.end();
+  req.on('data', (chunk) => (received += chunk.length)); // and never answer
+}).listen(8443);
 const URL0 = process.env.APP || 'http://localhost:3100';
 const SB = 'https://zrbfjhhvxtbjqmcpcwyx.supabase.co', KEY = 'sb_publishable_W9N-ei8C_WGGv-AQkmNPzw_K0XhUEX1';
 const FIN = 'beit-cohen-shor-finance-transactions', REC = 'nestly-receipts';
@@ -13,7 +22,7 @@ const ok = (label, cond, extra = '') => console.log((cond ? 'PASS ' : 'FAIL ') +
 
 (async () => {
   const b = await chromium.launch();
-  const ctx = await b.newContext({ ...devices['iPhone 14'] });
+  const ctx = await b.newContext({ ...devices['iPhone 14'], ignoreHTTPSErrors: true });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(URL0 + '/', { waitUntil: 'domcontentloaded' });
   const session = await p.evaluate(async ([SB, KEY, PW]) => {
@@ -32,7 +41,7 @@ const ok = (label, cond, extra = '') => console.log((cond ? 'PASS ' : 'FAIL ') +
   let amount = 0, scanCalls = 0, scanBytes = 0, stallRead = false, stallPhoto = false;
   await ctx.route('**/functions/v1/scan-receipt', async (r) => {
     scanCalls++; scanBytes = r.request().postData()?.length ?? 0;
-    if (stallRead) return; // weak signal: the request never comes back, and no error either
+    if (stallRead) return STALL ? r.continue({ url: 'https://localhost:8443/stall' }) : undefined; // never answers
     await new Promise((res) => setTimeout(res, (scanBytes / (30 * 1024)) * 1000 + 6000));
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, analysis: { isReceipt: true, merchant: 'בדיקת חיבור איטי', date: new Date().toISOString().slice(0, 10), total: amount, category: 'סופר', items: [{ name: 'לחם', quantity: 1, price: amount }] } }) });
   });
@@ -105,7 +114,8 @@ const ok = (label, cond, extra = '') => console.log((cond ? 'PASS ' : 'FAIL ') +
   const stalledRead = await p.waitForSelector('.s-sheet [role=alert]', { timeout: 150_000 }).then(() => p.locator('.s-sheet [role=alert]').innerText()).catch(() => 'no answer');
   const tStallRead = Date.now() - t0;
   console.log(`[stalled while reading] ${Math.round(tStallRead / 1000)}s → ${stalledRead}`);
-  ok('stalled while reading: an answer within 60s that names the stage', tStallRead < 60_000 && /(שליחת|קריאת|שלחנו|נשלח)/.test(stalledRead), `${Math.round(tStallRead / 1000)}s`);
+  console.log(`  the stand-in server received ${Math.round(received / 1024)}KB of the photo`);
+  ok('stalled while reading: the photo arrived, then an answer within 75s that says it was sent', tStallRead < 75_000 && /הצילום נשלח/.test(stalledRead), `${Math.round(tStallRead / 1000)}s`);
   stallRead = false; const callsBefore = scanCalls;
   await p.click('.s-sheet button:has-text("לנסות שוב")'); await p.waitForSelector('text=אישור ושמירה', { timeout: 90_000 });
   ok('try again reuses the same photo (one new reading)', scanCalls - callsBefore === 1);
@@ -116,10 +126,11 @@ const ok = (label, cond, extra = '') => console.log((cond ? 'PASS ' : 'FAIL ') +
   ok('stalled photo upload: "saved" within 45s, and it says the photo is not up yet', stalledSave === 'answer' && tStallSave < 45_000 && /הצילום/.test(saveSheet), `${Math.round(tStallSave / 1000)}s`);
   stallPhoto = false;
   const again = p.locator('.s-sheet button:has-text("לנסות להעלות את הצילום שוב")');
-  if (await again.count()) { await again.click(); await p.waitForTimeout(8000); }
-  ok('photo sent again after the line recovered', /עם הצילום המקורי/.test(await p.locator('.s-sheet').innerText().catch(() => '')));
+  if (await again.count()) await again.click();
+  const sent = await p.waitForFunction(() => /עם הצילום המקורי/.test(document.querySelector('.s-sheet')?.innerText ?? ''), null, { timeout: 60_000 }).then(() => true).catch(() => false);
+  ok('photo sent again after the line recovered', sent);
   await p.waitForTimeout(4000);
   ok('stalled scan: one expense on the device and on the server', (await countOnDevice()) === 1 && (await countOnServer()) === 1, `device ${await countOnDevice()}, server ${await countOnServer()}`);
   console.log('scan calls:', scanCalls, '| errors:', errs.length ? errs.join(' | ') : 'none');
-  await b.close();
+  await b.close(); if (STALL) STALL.close();
 })();
