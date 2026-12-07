@@ -16,6 +16,8 @@ import {
   rejectDevice,
   requestAccess,
   revokeDevice,
+  rotateFamilyKey,
+  rotationPending,
   setupEncryption,
   subscribeE2EE,
   switchToEncryptedOnly,
@@ -82,6 +84,21 @@ function ProtectionSummary({ e2ee }: { e2ee: E2EEState }) {
   );
 }
 
+/**
+ * One sentence on what happens to what the family saves after an AI reading — the real state,
+ * phase by phase (shown under scan, statement and trip imports).
+ */
+export function savedProtectionNote(e2ee: E2EEState, ai = true): string {
+  const phase = "row" in e2ee ? e2ee.row.phase : null;
+  const reading = ai ? " הקריאה ב־AI עצמה לא מוצפנת מקצה לקצה." : "";
+  if (phase === "done") return `${reading} מה שתשמרו יישמר מוצפן מקצה לקצה.`;
+  if (phase === "switching")
+    return `${reading} המעבר להצפנה מלאה עוד לא הסתיים: מה שתשמרו יישמר מוצפן, אבל חלק מהעותקים הקריאים הישנים עדיין בשרת.`;
+  if (phase === "copying")
+    return `${reading} ההצפנה בהפעלה: מה שתשמרו יישמר מוצפן, אבל גם עותק קריא שלו יישאר בשרת עד שהמעבר יסתיים.`;
+  return " מה שתשמרו יישמר בשרת של Nestly ומוגן בהרשאות בלבד, בלי הצפנה מקצה לקצה.";
+}
+
 /** A small line on screen when this device cannot open the family's encrypted money data yet. */
 export function EncryptionNotice({ onOpen }: { onOpen: () => void }) {
   const e2ee = useE2EE();
@@ -113,6 +130,8 @@ export default function EncryptionSheet({
   const [recoveryInput, setRecoveryInput] = useState("");
   const [devices, setDevices] = useState<Device[]>([]);
   const [mine, setMine] = useState<string | null>(null);
+  // A device was revoked but the family key was not changed yet.
+  const [keyOwed, setKeyOwed] = useState(false);
   // Approving a waiting device: its code is shown first; the key moves only after "same code".
   const [confirming, setConfirming] = useState<{ device: Device; code: string } | null>(null);
 
@@ -127,6 +146,8 @@ export default function EncryptionSheet({
       if (!alive) return;
       setDevices(list);
       setMine(own);
+      const owed = ready ? await rotationPending().catch(() => false) : false;
+      if (alive) setKeyOwed(owed);
     })();
     return () => {
       alive = false;
@@ -143,7 +164,9 @@ export default function EncryptionSheet({
       setProblem(
         message === "e2ee-bad-code"
           ? "קוד השחזור לא מתאים. בדקו אותו ונסו שוב."
-          : message === "e2ee-same-device"
+          : message === "e2ee-state"
+            ? "המצב של המכשיר השתנה בינתיים. סגרו ופתחו שוב את המסך."
+            : message === "e2ee-same-device"
             ? "את הבדיקה צריך לעשות ממכשיר אחר, לא מזה שהפעיל את ההצפנה."
             : "זה לא הצליח. בדקו את החיבור ונסו שוב — שום דבר לא נמחק."
       );
@@ -410,6 +433,33 @@ export default function EncryptionSheet({
                   </button>
                 )}
 
+                {keyOwed && (
+                  <div className="s-e2ee-status" role="alert">
+                    <p>
+                      <strong>החלפת מפתח המשפחה עוד לא הושלמה.</strong> הגישה של המכשיר שבוטל הוסרה, אבל עד שהמפתח
+                      יוחלף, מכשיר ששמר את המפתח הישן עלול לפתוח גם מה שנשמר מעכשיו.
+                      {isOwner ? "" : " רק מנהל המשפחה יכול להשלים את ההחלפה."}
+                    </p>
+                    {isOwner && (
+                      <button
+                        type="button"
+                        className="s-primary"
+                        disabled={Boolean(busy)}
+                        onClick={() =>
+                          void run("מחליפים את מפתח המשפחה…", async () => {
+                            await rotateFamilyKey();
+                            await refreshE2EE();
+                            setKeyOwed(await rotationPending().catch(() => false));
+                            done("המפתח הוחלף ✓");
+                          })
+                        }
+                      >
+                        להשלים את החלפת המפתח
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 <p className="s-label">מכשירים</p>
                 <ul className="s-e2ee-devices">
                   {devices
@@ -486,9 +536,17 @@ export default function EncryptionSheet({
                             onClick={() => {
                               if (!window.confirm("לבטל את הגישה של המכשיר הזה? המשפחה תעבור למפתח חדש, והמכשיר לא יוכל לפתוח מידע חדש.")) return;
                               void run("מבטלים גישה ומחליפים מפתח…", async () => {
-                                await revokeDevice(device.id);
+                                const { rotated } = await revokeDevice(device.id, isOwner);
+                                setDevices((list) => list.map((d) => (d.id === device.id ? { ...d, status: "revoked" } : d)));
                                 await refreshE2EE();
-                                done("הגישה בוטלה והמפתח הוחלף ✓");
+                                setKeyOwed(!rotated);
+                                done(
+                                  rotated
+                                    ? "הגישה בוטלה והמפתח הוחלף ✓"
+                                    : isOwner
+                                      ? "הגישה בוטלה, אבל החלפת המפתח לא הצליחה. נסו שוב בכפתור למעלה."
+                                      : "הגישה בוטלה. מנהל המשפחה צריך עוד להשלים את החלפת המפתח."
+                                );
                               });
                             }}
                           >

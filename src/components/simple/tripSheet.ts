@@ -16,7 +16,23 @@ export type TripSheetLine = {
   date?: string;
   tripCategory: string;
   notes?: string;
+  /** A credit or refund (negative amount): never added as a trip expense. */
+  credit?: boolean;
 };
+
+const CREDIT_WORDS = /זיכוי|החזר|refund|credit/i;
+
+/** -120, −120, 120-, (120): money that came back, not an expense. */
+export function isNegative(cell: Cell): boolean {
+  if (typeof cell === "number") return cell < 0;
+  const text = cellText(cell);
+  return /^[^\d]*[-−–]\s*[\d.,]/.test(text) || /[\d.,]\s*[-−–]\s*[^\d]*$/.test(text) || /\(\s*[^\d()]*[\d.,]+[^\d()]*\)/.test(text);
+}
+
+/** Only real expenses go into the trip; credits are shown but blocked. */
+export function linesToAdd<T extends { credit?: boolean }>(lines: T[], chosen: boolean[]): T[] {
+  return lines.filter((line, index) => chosen[index] && !line.credit);
+}
 
 const HEAD = {
   amount: /סכום|מחיר|עלות|תשלום|שולם|amount|price|cost|sum|paid/i,
@@ -47,7 +63,7 @@ export function currencyIn(text: string): string | undefined {
 /** "1,200.50", "120$", "€ 80", 95 → a positive number, or 0. */
 export function amountIn(cell: Cell): number {
   if (typeof cell === "number") return Number.isFinite(cell) ? Math.abs(cell) : 0;
-  const text = cellText(cell).replace(/[^\d.,-]/g, "");
+  const text = cellText(cell).replace(/[^\d.,]/g, ""); // the sign is read by isNegative
   if (!/\d/.test(text)) return 0;
   // 1.200,50 (European) vs 1,200.50: the last separator is the decimal one.
   const lastComma = text.lastIndexOf(",");
@@ -137,6 +153,7 @@ export function readTripSheet(rows: Cell[][], fallbackCurrency = "ILS"): TripShe
     const typeText = columns?.type !== undefined ? texts[columns.type] : "";
     const notes = columns?.notes !== undefined ? texts[columns.notes] : "";
     const cleanTitle = title.trim() || typeText || "הוצאה";
+    const credit = isNegative(amountCell) || CREDIT_WORDS.test(`${cleanTitle} ${typeText}`);
     lines.push({
       title: cleanTitle,
       amount,
@@ -144,6 +161,7 @@ export function readTripSheet(rows: Cell[][], fallbackCurrency = "ILS"): TripShe
       ...(date ? { date } : {}),
       tripCategory: typeFrom(typeText, cleanTitle),
       ...(notes ? { notes } : {}),
+      ...(credit ? { credit: true } : {}),
     });
   }
   return lines;

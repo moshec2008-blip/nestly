@@ -4,14 +4,14 @@ import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useMoney } from "@/components/simple/data";
 import { decodeText } from "@/components/simple/ImportStatement";
 import { parseCsv, htmlTableToRows, type Cell } from "@/components/simple/statementImport";
-import { alreadyInTrip, readTripSheet, type TripSheetLine } from "@/components/simple/tripSheet";
+import { alreadyInTrip, linesToAdd, readTripSheet, type TripSheetLine } from "@/components/simple/tripSheet";
 import { TRIP_MONTH_CATEGORY, type Trip } from "@/components/simple/trips";
 import { currencyName, formatForeign, toShekels, useRates } from "@/components/simple/currency";
 import { formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
 import { Sheet } from "@/components/simple/ui";
 import { Icon } from "@/components/simple/icons";
 import { toJpegBase64 } from "@/components/simple/ScanReceipt";
-import { useE2EE } from "@/components/simple/EncryptionSheet";
+import { savedProtectionNote, useE2EE } from "@/components/simple/EncryptionSheet";
 import { getSupabase } from "@/lib/supabase/client";
 import { TRIP_CATEGORIES } from "@/components/simple/trips";
 
@@ -19,15 +19,16 @@ type Phase = "idle" | "consent" | "reading" | "review" | "error" | "saved";
 
 const isPicture = (file: File) => file.type.startsWith("image/") || file.type === "application/pdf" || /\.(jpe?g|png|heic|webp|pdf)$/i.test(file.name);
 
-type ReadLine = { description?: string; amount?: number; currency?: string; date?: string; tripCategory?: string; notes?: string };
+type ReadLine = { description?: string; amount?: number; currency?: string; date?: string; tripCategory?: string; notes?: string; credit?: boolean };
 
 /** What the AI read from a photo of the list → the same lines a spreadsheet gives. */
 export function linesFromReading(read: ReadLine[], fallbackCurrency: string): TripSheetLine[] {
   return read
-    .filter((line) => Number(line.amount) > 0)
+    .filter((line) => Number(line.amount) !== 0 && Number.isFinite(Number(line.amount)))
     .map((line) => ({
       title: (line.description ?? "").trim() || "הוצאה",
-      amount: Math.round(Number(line.amount) * 100) / 100,
+      amount: Math.round(Math.abs(Number(line.amount)) * 100) / 100,
+      ...(Number(line.amount) < 0 || line.credit ? { credit: true } : {}),
       currency: line.currency || fallbackCurrency,
       ...(line.date ? { date: line.date } : {}),
       tripCategory: (TRIP_CATEGORIES as readonly string[]).includes(line.tripCategory ?? "") ? (line.tripCategory as string) : "אחר",
@@ -56,7 +57,6 @@ async function readRows(file: File): Promise<Cell[][]> {
 export default function TripImport({ trip }: { trip: Trip }) {
   const { transactions, add } = useMoney();
   const e2ee = useE2EE();
-  const encrypted = "row" in e2ee;
   const pictureRef = useRef<File[]>([]);
   const [pictures, setPictures] = useState(0);
   const [byAi, setByAi] = useState(false);
@@ -150,8 +150,9 @@ export default function TripImport({ trip }: { trip: Trip }) {
     }
   }
 
-  const ready = lines.map((line) => rateOf(line.currency) > 0);
-  const picked = lines.filter((_, index) => chosen[index] && ready[index]);
+  // A credit is never added as an expense; a line with no rate can't be converted yet.
+  const ready = lines.map((line) => !line.credit && rateOf(line.currency) > 0);
+  const picked = linesToAdd(lines, chosen).filter((line) => rateOf(line.currency) > 0);
   const total = picked.reduce((sum, line) => sum + toShekels(line.amount, rateOf(line.currency)), 0);
 
   function save() {
@@ -202,10 +203,10 @@ export default function TripImport({ trip }: { trip: Trip }) {
               {pictures === 1 ? "תמונה אחת" : `${pictures} תמונות`} של רשימת הוצאות
             </p>
             <p className="s-hint s-ai-note">
-              <Icon name="lock" size={14} /> ״לקרוא את הרשימה״ שולח את התמונה דרך השרת של Nestly ל־Google Gemini, שקורא
-              אותה וממלא את השורות. השרת לא שומר אותה. בשירות החינמי, Google רשאית להשתמש בה לשיפור השירותים שלה.
-              {encrypted ? " הקריאה עצמה לא מוצפנת מקצה לקצה; מה שתשמרו אחריה יישמר מוצפן." : ""} שום דבר לא נשמר עד
-              שתאשרו. במקום זה אפשר להוסיף כל הוצאה בעצמכם ב״הוצאה בטיול״, או לייבא קובץ Excel — שנקרא כאן במכשיר.
+              <Icon name="lock" size={14} /> קובץ Excel או CSV נקרא כאן במכשיר ולא נשלח לשום מקום. צילום או PDF נשלחים רק
+              אם תלחצו ״לקרוא את הרשימה״ — דרך השרת של Nestly ל־Google Gemini, שקורא אותם וממלא את השורות. השרת לא שומר
+              אותם. בשירות החינמי, Google רשאית להשתמש בהם לשיפור השירותים שלה.{savedProtectionNote(e2ee)} שום דבר לא נשמר
+              עד שתאשרו. במקום זה אפשר להוסיף כל הוצאה בעצמכם ב״הוצאה בטיול״.
             </p>
             <button type="button" className="s-primary" onClick={() => void readPicture()}>
               לקרוא את הרשימה
@@ -226,7 +227,8 @@ export default function TripImport({ trip }: { trip: Trip }) {
         {phase === "review" && (
           <div className="s-form">
             <p className="s-hint">
-              {byAi ? "בדקו שהשורות נקראו נכון לפני ההוספה." : "הקובץ נקרא כאן במכשיר — שום דבר לא נשלח."} סכום במטבע זר מומר לשקלים לפי השער היציג של היום
+              {byAi ? "בדקו שהשורות נקראו נכון לפני ההוספה." : "הקובץ נקרא כאן במכשיר — שום דבר לא נשלח."}
+              {savedProtectionNote(e2ee, byAi)} סכום במטבע זר מומר לשקלים לפי השער היציג של היום
               {table?.date ? ` (${formatFriendlyDate(table.date)})` : ""}, וכל הוצאה אפשר לערוך אחר כך.
             </p>
             {foreign && loading && <p role="status">מביאים את שערי המטבע…</p>}
@@ -249,10 +251,12 @@ export default function TripImport({ trip }: { trip: Trip }) {
                         {line.date ? ` · ${formatFriendlyDate(line.date)}` : ""}
                         {line.notes ? ` · ${line.notes}` : ""}
                         {known[index] ? " · כבר בטיול" : ""}
-                        {!ready[index] && !loading ? ` · אין שער ל${currencyName(line.currency)}` : ""}
+                        {line.credit ? " · זיכוי — לא נוסף לטיול" : ""}
+                        {!line.credit && !ready[index] && !loading ? ` · אין שער ל${currencyName(line.currency)}` : ""}
                       </span>
                     </span>
-                    <span className="s-import-amount s-import-out">
+                    <span className={line.credit ? "s-import-amount" : "s-import-amount s-import-out"}>
+                      {line.credit ? "+" : ""}
                       {line.currency === "ILS" ? formatMoney(line.amount) : formatForeign(line.amount, line.currency)}
                       {line.currency !== "ILS" && ready[index] && (
                         <span className="s-row-sub"> ≈ {formatMoney(toShekels(line.amount, rateOf(line.currency)))}</span>
@@ -262,6 +266,12 @@ export default function TripImport({ trip }: { trip: Trip }) {
                 </li>
               ))}
             </ul>
+            {lines.some((line) => line.credit) && (
+              <p className="s-hint" role="note">
+                שורות זיכוי (סכום שלילי או ״זיכוי״/״החזר״) לא נוספות לטיול, כדי שלא ייספרו כהוצאה. זיכוי אפשר לרשום
+                בכספים כ״הכנסה״ מסוג ״החזר״.
+              </p>
+            )}
             {lines.some((line) => !line.date) && (
               <p className="s-hint">
                 שורות בלי תאריך יירשמו {trip.startDate ? `ב־${formatFriendlyDate(trip.startDate)}, תחילת הטיול` : "בתאריך של היום"}.

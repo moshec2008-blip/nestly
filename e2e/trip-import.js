@@ -47,7 +47,8 @@ const RATES = { rates: { USD: 3.7, EUR: 4, GBP: 4.7 }, date: '2026-12-06', sourc
     await importFile();
     const rows = (await p.locator('.s-sheet .s-import-row').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '));
     console.log('rows:', rows.join(' | '));
-    check(rows.length === 4, 'four lines, without the total line', String(rows.length));
+    check(rows.length === 5, 'five lines (4 expenses + a credit), without the total line', String(rows.length));
+    check(/ביטול לילה.*זיכוי — לא נוסף לטיול/.test(rows[4] || '') && (await p.locator('.s-sheet .s-import-row').nth(4).locator('input').isDisabled()), 'the −€120 credit is shown, blocked, and says why', rows[4]);
     check(/מלון.*לינה.*120.*€.*480/.test(rows[1] || ''), 'the hotel: 120 euro, lodging, ≈ ₪480', rows[1]);
     check(/מונית.*תחבורה.*45.*\$.*167/.test(rows[2] || ''), 'the taxi: $45, transport, ≈ ₪167', rows[2]);
     check(/ארוחת ערב.*אוכל.*80.*£.*376/.test(rows[3] || ''), 'dinner: 80 pounds, food, ≈ ₪376', rows[3]);
@@ -67,7 +68,7 @@ const RATES = { rates: { USD: 3.7, EUR: 4, GBP: 4.7 }, date: '2026-12-06', sourc
 
     await importFile();
     const again = (await p.locator('.s-sheet .s-import-row').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '));
-    check(again.every((t) => /כבר בטיול/.test(t)), 'importing the same file again: every line says it is already in the trip');
+    check(again.slice(0, 4).every((t) => /כבר בטיול/.test(t)), 'importing the same file again: every expense line says it is already in the trip');
     check(/לא נבחרו/.test(await p.locator('.s-sheet button.s-primary').innerText()), 'and nothing is picked, so nothing is added twice');
     check(sent === 0, 'the Excel file was not sent anywhere', String(sent));
     await p.locator('.s-sheet button[aria-label="סגירה"]').first().click(); await p.waitForTimeout(400);
@@ -76,7 +77,9 @@ const RATES = { rates: { USD: 3.7, EUR: 4, GBP: 4.7 }, date: '2026-12-06', sourc
     const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('button.s-link-row:has-text("מקובץ Excel או מתמונה")')]);
     await chooser.setFiles(__dirname + '/sample-receipt.png');
     await p.waitForSelector('.s-sheet button:has-text("לקרוא את הרשימה")');
-    check(sent === 0 && /Google Gemini/.test(await p.locator('.s-sheet .s-ai-note').innerText()), 'a photo: first says where it goes, nothing sent yet');
+    const note = await p.locator('.s-sheet .s-ai-note').innerText();
+    check(sent === 0 && /Google Gemini/.test(note) && /Excel או CSV נקרא כאן במכשיר/.test(note) && /רק\s+אם תלחצו/.test(note), 'a photo: first says Excel stays on the device and a photo goes to Gemini only on request; nothing sent yet', note.slice(0, 120));
+    check(/בהרשאות בלבד/.test(note), 'it states the real protection here (no end-to-end encryption in this family)');
     await p.waitForTimeout(600); await a11y(p, 'photo consent');
     await p.click('.s-sheet button:has-text("לקרוא את הרשימה")');
     await p.waitForSelector('.s-sheet:has-text("הוצאות מהקובץ") .s-import-row');

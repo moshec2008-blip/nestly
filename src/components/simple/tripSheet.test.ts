@@ -42,3 +42,50 @@ describe("a trip's own expense sheet", () => {
     expect(alreadyInTrip({ title: "מלון", amount: 120, currency: "EUR", date: "2026-12-05", tripCategory: "לינה" }, "t", [tx])).toBe(false);
   });
 });
+
+import { isNegative, linesToAdd } from "@/components/simple/tripSheet";
+import { linesFromReading } from "@/components/simple/TripImport";
+import { tripSummary, type Trip } from "@/components/simple/trips";
+import { toShekels } from "@/components/simple/currency";
+
+describe("a credit in the trip's list", () => {
+  const trip = { id: "t", name: "רומא", createdAt: "2026-12-01" } as Trip;
+  const asExpenses = (lines: ReturnType<typeof readTripSheet>) =>
+    linesToAdd(lines, lines.map(() => true)).map((line, i) => ({
+      id: String(i), type: "expense", title: line.title, category: "טיולים", status: "done", date: "2026-12-04", tripId: "t",
+      amount: line.currency === "ILS" ? line.amount : toShekels(line.amount, 4),
+    }) as FinanceTransaction);
+
+  it("a €120 credit never adds €120 to the trip's expenses", () => {
+    for (const cell of [-120, "-120", "−120 €", "120-", "(120)", "€ -120"]) {
+      const lines = readTripSheet([["על מה", "סכום", "מטבע"], ["מלון", 480, "יורו"], ["ביטול לילה", cell, "יורו"]]);
+      expect(lines[1]).toMatchObject({ amount: 120, currency: "EUR", credit: true });
+      expect(tripSummary(trip, asExpenses(lines)).spent).toBe(1920); // only the hotel: 480 × 4
+    }
+  });
+  it("the words זיכוי / החזר mark a credit too, a plain amount does not", () => {
+    const lines = readTripSheet([["על מה", "סכום"], ["זיכוי מהמלון", 120], ["מונית", 45]]);
+    expect(lines.map((l) => Boolean(l.credit))).toEqual([true, false]);
+    expect(isNegative("1,200.50")).toBe(false);
+    expect(isNegative("2026-12-03")).toBe(false);
+  });
+  it("a credit read from a photo is kept apart as well", () => {
+    const lines = linesFromReading([{ description: "החזר", amount: -120, currency: "EUR", tripCategory: "אחר" }, { description: "פיצה", amount: 20, currency: "EUR", tripCategory: "אוכל", credit: true }], "ILS");
+    expect(lines.every((l) => l.credit && l.amount > 0)).toBe(true);
+    expect(linesToAdd(lines, [true, true])).toEqual([]);
+  });
+});
+
+import { savedProtectionNote } from "@/components/simple/EncryptionSheet";
+
+describe("the privacy line under AI imports follows the real encryption state", () => {
+  const at = (phase: string | null) => (phase ? { kind: "ready", row: { phase } } : { kind: "off" }) as unknown as Parameters<typeof savedProtectionNote>[0];
+  it("never says 'encrypted' while a readable copy is still on the server", () => {
+    expect(savedProtectionNote(at(null))).toMatch(/בהרשאות בלבד/);
+    expect(savedProtectionNote(at("copying"))).toMatch(/עותק קריא שלו יישאר בשרת/);
+    expect(savedProtectionNote(at("switching"))).toMatch(/עוד לא הסתיים/);
+    expect(savedProtectionNote(at("done"))).toMatch(/מוצפן מקצה לקצה/);
+    expect(savedProtectionNote(at("done"))).toMatch(/הקריאה ב־AI עצמה לא מוצפנת/);
+    expect(savedProtectionNote(at("done"), false)).not.toMatch(/AI/);
+  });
+});

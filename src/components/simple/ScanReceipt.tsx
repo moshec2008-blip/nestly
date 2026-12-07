@@ -28,7 +28,7 @@ import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/
 import { TRIP_CATEGORIES, TRIP_MONTH_CATEGORY, guessTripCategory } from "@/components/simple/trips";
 import { Chips, Sheet, leavingSheet, handOverSheet } from "@/components/simple/ui";
 import { Icon } from "@/components/simple/icons";
-import { useE2EE } from "@/components/simple/EncryptionSheet";
+import { savedProtectionNote, useE2EE } from "@/components/simple/EncryptionSheet";
 import { saveReceiptPhotos } from "@/components/simple/receiptPhotos";
 import { flushFamilySync, getSyncedFamilyId } from "@/lib/familySync/syncEngine";
 import { StageError, reportScanFailure, sendForReading, withLimit } from "@/components/simple/scanTransport";
@@ -159,7 +159,6 @@ export default function ScanReceipt({
   const [phase, setPhase] = useState<Phase>("idle");
   // A family in the encryption pilot: say plainly that the AI reading itself is not end-to-end encrypted.
   const e2ee = useE2EE();
-  const encrypted = "row" in e2ee;
   const [error, setError] = useState("");
   const [result, setResult] = useState<ScanResult | null>(null);
   const [amount, setAmount] = useState("");
@@ -575,7 +574,7 @@ export default function ScanReceipt({
             <p className="s-hint s-ai-note">
               <Icon name="lock" size={14} /> ״לקרוא את הקבלה״ שולח את הצילום דרך השרת של Nestly ל־Google Gemini, שקורא
               אותו וממלא את הפרטים. השרת לא שומר את הצילום בגלל הקריאה. בשירות החינמי, Google רשאית להשתמש בו לשיפור
-              השירותים שלה.{encrypted ? " הקריאה עצמה לא מוצפנת מקצה לקצה; מה שתשמרו אחריה יישמר מוצפן." : ""} שום דבר
+              השירותים שלה.{savedProtectionNote(e2ee)} שום דבר
               לא נשמר עד שתאשרו. במקום זה אפשר למלא בעצמכם, והצילום יישמר עם הקבלה.
             </p>
             <button type="button" className="s-primary" onClick={() => void read()} disabled={pages.length === 0}>

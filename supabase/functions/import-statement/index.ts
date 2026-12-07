@@ -86,7 +86,8 @@ const tripSchema = {
         type: "OBJECT",
         properties: {
           description: { type: "STRING", description: "Short Hebrew description, as written" },
-          amount: { type: "NUMBER", description: "Positive amount as written, in its own currency (not converted)" },
+          amount: { type: "NUMBER", description: "Amount as written, in its own currency (not converted); negative for a credit or refund" },
+          credit: { type: "BOOLEAN", description: "true for a credit, refund or money returned (זיכוי, החזר, a minus sign)" },
           currency: { type: "STRING", description: "ISO 4217 code if the line or column shows one (ILS, USD, EUR, GBP…); empty if none" },
           date: { type: "STRING", description: "YYYY-MM-DD if written; empty if none" },
           tripCategory: { type: "STRING", enum: ["טיסות", "לינה", "תחבורה", "אוכל", "אטרקציות", "אחר"] },
@@ -101,8 +102,9 @@ const tripSchema = {
 
 const tripPrompt = `You read a family's own list of expenses for one trip (Hebrew or English): a photo or
 screenshot of a spreadsheet, a printed or handwritten list. Return every expense line: a short
-description as written (in Hebrew if written in Hebrew), the amount as a positive number exactly as
-written in its own currency (never convert currencies), and the currency as an ISO 4217 code when
+description as written (in Hebrew if written in Hebrew), the amount exactly as
+written in its own currency (never convert currencies); a credit or refund (זיכוי, החזר, minus sign or
+brackets) keeps its minus sign and has credit = true; and the currency as an ISO 4217 code when
 the line, its column or the list shows one (₪/ש"ח/שקל = ILS, $/דולר = USD, €/אירו/יורו = EUR,
 £/פאונד/לירה שטרלינג = GBP, and so on); leave it empty when none is shown. The date as YYYY-MM-DD only
 when written (dates are written day/month/year). The type: טיסות (flights), לינה (hotels, apartments),
@@ -201,7 +203,7 @@ Deno.serve(async (req) => {
     const parsed = JSON.parse(raw);
     if (trip) {
       parsed.lines = (parsed.lines ?? [])
-        .filter((line: { amount?: number }) => Number(line.amount) > 0)
+        .filter((line: { amount?: number }) => Number(line.amount) !== 0 && Number.isFinite(Number(line.amount)))
         .map((line: { currency?: string; date?: string }) => ({
           ...line,
           currency: /^[A-Z]{3}$/.test(line.currency ?? "") ? line.currency : "",

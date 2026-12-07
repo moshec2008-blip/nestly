@@ -29,7 +29,7 @@ import {
 import { Sheet } from "@/components/simple/ui";
 import { getSupabase } from "@/lib/supabase/client";
 import { Icon } from "@/components/simple/icons";
-import { useE2EE } from "@/components/simple/EncryptionSheet";
+import { savedProtectionNote, useE2EE } from "@/components/simple/EncryptionSheet";
 
 type Phase = "idle" | "consent" | "reading" | "review" | "error" | "saved";
 
@@ -86,7 +86,6 @@ function shortDate(iso: string) {
 export default function ImportStatement({ className = "s-big-action s-wide" }: { className?: string }) {
   // A family in the encryption pilot: say plainly that the AI reading itself is not end-to-end encrypted.
   const e2ee = useE2EE();
-  const encrypted = "row" in e2ee;
   const inputRef = useRef<HTMLInputElement | null>(null);
   const { transactions } = useMoney();
   const [phase, setPhase] = useState<Phase>("idle");
@@ -284,7 +283,7 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
             <p className="s-hint s-ai-note">
               <Icon name="lock" size={14} /> כדי לזהות את התנועות, התדפיס יישלח דרך השרת של Nestly ל־Google Gemini,
               שקורא אותו. השרת לא שומר אותו בגלל הקריאה. בשירות החינמי, Google רשאית להשתמש בו לשיפור השירותים שלה.
-              {encrypted ? " הקריאה עצמה לא מוצפנת מקצה לקצה; התנועות שתשמרו יישמרו מוצפנות." : ""} שום תנועה לא נשמרת
+              {savedProtectionNote(e2ee)} שום תנועה לא נשמרת
               עד שתאשרו.
             </p>
             <button type="button" className="s-primary" onClick={() => void send()}>

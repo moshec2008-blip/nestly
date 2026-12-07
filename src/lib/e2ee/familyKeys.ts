@@ -231,12 +231,13 @@ async function registerDevice(): Promise<LocalDevice> {
   return local;
 }
 
-async function putWrap(slot: string, fk: FamilyKey, recipient: JsonWebKey) {
+async function putWrap(slot: string, fk: FamilyKey, recipient: JsonWebKey, strict = false) {
   const wrapped = await wrapFor(recipient, fk, wrapInfo(slot));
   const { error } = await getSupabase()
     .from("family_key_wraps")
     .insert({ family_id: familyId, slot, key_version: fk.version, wrapped });
-  if (error && error.code !== "23505") throw error;
+  // A wrap already there for a NEW version holds another key: during a key change that is an error.
+  if (error && (strict || error.code !== "23505")) throw error;
 }
 
 async function activate(id: string) {
@@ -304,11 +305,15 @@ export async function approveDevice(device: DeviceRow) {
 /** A waiting device whose code did not match: cancel it (it never got a key, so no key change). */
 export async function rejectDevice(device: DeviceRow) {
   if (device.status !== "pending") throw new Error("e2ee-state");
-  const { error } = await getSupabase()
+  // Only a device that is STILL waiting: a stale list on screen must never revoke an approved one.
+  const { data, error } = await getSupabase()
     .from("family_devices")
     .update({ status: "revoked", revoked_at: new Date().toISOString() })
-    .eq("id", device.id);
+    .eq("id", device.id)
+    .eq("status", "pending")
+    .select("id");
   if (error) throw error;
+  if (!data?.length) throw new Error("e2ee-state");
 }
 
 /** The code to compare with what the waiting device shows, before approving it. */
@@ -342,34 +347,79 @@ export async function recoverWithCode(code: string) {
 
 // ---- revoke + rotate ----------------------------------------------------------------------------
 /**
- * Revoke a device (owner, or the device's own user) and move the family to a new key version:
- * the revoked device keeps nothing new. New key → wrapped for every remaining device and for the
- * recovery code; the vault keeps the old versions so older content still opens.
+ * Revoke a device (owner, or the device's own user). The owner then moves the family to a new key
+ * version, so the revoked device keeps nothing new. If that key change fails (or the revoker is not
+ * the owner), the revoke still stands and `rotationPending()` says the change is still to be done.
  */
-export async function revokeDevice(id: string) {
-  const current = row();
-  if (!current || !latest || !familyId || !recoveryPublic) throw new Error("e2ee-locked");
-  const supabase = getSupabase();
-  const { error: revokeError } = await supabase
+export async function revokeDevice(id: string, canRotate: boolean): Promise<{ rotated: boolean }> {
+  const { error: revokeError } = await getSupabase()
     .from("family_devices")
     .update({ status: "revoked", revoked_at: new Date().toISOString() })
     .eq("id", id);
   if (revokeError) throw revokeError;
+  // The revoked device's wraps are deleted by the server when it is marked revoked (trigger).
+  if (!canRotate) return { rotated: false };
+  try {
+    await rotateFamilyKey();
+    return { rotated: true };
+  } catch {
+    return { rotated: false };
+  }
+}
 
+/**
+ * Owner: a new family key, wrapped for every active device and the recovery code; the vault keeps
+ * the old versions so older content still opens. Safe to run again after a failure.
+ */
+export async function rotateFamilyKey() {
+  const current = row();
+  if (!current || !latest || !familyId || !recoveryPublic) throw new Error("e2ee-locked");
+  const supabase = getSupabase();
+  // Wraps left by an interrupted change hold a key nobody uses: remove them first.
+  // (A server function: the owner cannot read, so cannot delete, other devices' wraps directly.)
+  const { error: cleanError } = await supabase.rpc("e2ee_clear_future_wraps", { p_family: familyId });
+  if (cleanError) throw cleanError;
   const next = await newFamilyKey(current.key_version + 1);
   const all = new Map(keys);
   all.set(next.version, next);
   const remaining = (await listDevices()).filter((device) => device.status === "active");
-  for (const device of remaining) await putWrap(deviceSlot(device.id), next, device.public_key);
-  await putWrap("recovery", next, recoveryPublic);
+  for (const device of remaining) await putWrap(deviceSlot(device.id), next, device.public_key, true);
+  await putWrap("recovery", next, recoveryPublic, true);
   const vault = await sealVault(next, familyId, all, recoveryPublic);
   const { error } = await supabase
     .from("family_crypto")
     .update({ key_version: next.version, vault })
     .eq("family_id", familyId);
   if (error) throw error;
-  // The revoked device's wraps are deleted by the server when it is marked revoked (trigger).
   return loadE2EE(familyId);
+}
+
+/** A device that had the key was revoked after the current key was made: the key change is still owed. */
+export async function rotationPending(): Promise<boolean> {
+  const current = row();
+  if (!current || !familyId) return false;
+  const supabase = getSupabase();
+  const [{ data: wrap }, { data: revoked }] = await Promise.all([
+    supabase
+      .from("family_key_wraps")
+      .select("created_at")
+      .eq("family_id", familyId)
+      .eq("slot", "recovery")
+      .eq("key_version", current.key_version)
+      .maybeSingle(),
+    supabase
+      .from("family_devices")
+      .select("revoked_at")
+      .eq("family_id", familyId)
+      .eq("status", "revoked")
+      .not("approved_at", "is", null)
+      .not("revoked_at", "is", null)
+      .order("revoked_at", { ascending: false })
+      .limit(1),
+  ]);
+  const last = revoked?.[0]?.revoked_at as string | undefined;
+  const made = wrap?.created_at as string | undefined;
+  return Boolean(last && made && Date.parse(last) > Date.parse(made));
 }
 
 // ---- moving existing data -------------------------------------------------------------------------

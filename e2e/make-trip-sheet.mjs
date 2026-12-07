@@ -7,6 +7,7 @@ const rows = [
   [{ value: "04/12/2026" }, { value: "מלון" }, { value: 120, type: Number }, { value: "יורו" }, null],
   [{ value: "05/12/2026" }, { value: "מונית" }, { value: "$45" }, null, null],
   [null, { value: "ארוחת ערב" }, { value: 80, type: Number }, { value: "פאונד" }, null],
+  [{ value: "06/12/2026" }, { value: "ביטול לילה במלון" }, { value: -120, type: Number }, { value: "יורו" }, null],
   [null, { value: "סה\"כ" }, { value: 3245, type: Number }, null, null],
 ];
 await writeXlsxFile(rows).toFile(new URL("./trip-expenses.xlsx", import.meta.url).pathname);

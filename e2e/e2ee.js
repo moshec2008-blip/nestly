@@ -104,8 +104,10 @@ const ok = (label, cond, extra = '') => console.log((cond ? 'PASS ' : 'FAIL ') +
     const { kty, crv, x, y } = await crypto.subtle.exportKey('jwk', pair.publicKey); return { kty, crv, x, y };
   });
   const fake = await rest(A1, '/rest/v1/family_devices', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ family_id: FAM, public_key: fakeKey, label: 'מכשיר זר' }) });
-  await closeSheet(A1); await openSheet(A1); await A1.p.waitForSelector('.s-sheet button:text-is("לאשר")', { timeout: 15000 });
-  await A1.p.click('.s-sheet button:text-is("לאשר")'); await A1.p.waitForSelector('.s-e2ee-confirm');
+  await closeSheet(A1); await openSheet(A1);
+  const fakeApprove = '.s-e2ee-devices li:has-text("מכשיר זר") button:text-is("לאשר")';
+  await A1.p.waitForSelector(fakeApprove, { timeout: 15000 });
+  await A1.p.click(fakeApprove); await A1.p.waitForSelector('.s-e2ee-confirm');
   const fakeCode = (await A1.p.locator('.s-e2ee-confirm .s-e2ee-pair').innerText()).trim();
   await A1.p.click('.s-sheet >> text=הקוד שונה — לא לאשר'); await A1.p.waitForSelector('.s-sheet >> text=הבקשה בוטלה');
   const fakeRow = await rest(A1, `/rest/v1/family_devices?id=eq.${fake.body[0].id}&select=status`);
@@ -212,8 +214,23 @@ const ok = (label, cond, extra = '') => console.log((cond ? 'PASS ' : 'FAIL ') +
   const before = await rest(A1, `/rest/v1/family_crypto?family_id=eq.${FAM}&select=key_version`);
   await openSheet(A1);
   const a2Row = A1.p.locator('.s-e2ee-devices li').filter({ hasNotText: 'אייפון' }).filter({ hasText: 'ביטול גישה' }).first(); // A2 is the only non-phone
+  // The key change fails after the revoke went through (the new key's wraps are already written).
+  const failKey = (route) => (route.request().method() === 'PATCH' ? route.abort() : route.continue());
+  await A1.p.route('**/rest/v1/family_crypto*', failKey);
   await a2Row.locator('text=ביטול גישה').click();
-  await A1.p.waitForSelector('.s-sheet >> text=הגישה בוטלה והמפתח הוחלף', { timeout: 30000 }); await closeSheet(A1);
+  await A1.p.waitForSelector('.s-sheet >> text=החלפת המפתח לא הצליחה', { timeout: 30000 });
+  const midKey = await rest(A1, `/rest/v1/family_crypto?family_id=eq.${FAM}&select=key_version`);
+  const a2State = await rest(A1, `/rest/v1/family_devices?family_id=eq.${FAM}&status=eq.revoked&approved_at=not.is.null&select=id`);
+  const leftover = await rest(A1, `/rest/v1/family_key_wraps?family_id=eq.${FAM}&key_version=gt.${before.body[0].key_version}&select=slot`);
+  ok('revoke stands even when the key change fails; the key is not changed yet', a2State.body.length === 1 && midKey.body[0].key_version === before.body[0].key_version, `left wraps: ${leftover.body.length}`);
+  ok('the screen says the key change is still owed', await A1.p.locator('.s-sheet [role="alert"]:has-text("החלפת מפתח המשפחה עוד לא הושלמה")').isVisible());
+  await closeSheet(A1); await reload(A1); await openSheet(A1);
+  ok('after reopening, it still says so (read from the server)', await A1.p.locator('.s-sheet [role="alert"]:has-text("עוד לא הושלמה")').waitFor({ timeout: 15000 }).then(() => true, () => false));
+  await A1.p.unroute('**/rest/v1/family_crypto*', failKey);
+  await A1.p.click('.s-sheet >> text=להשלים את החלפת המפתח');
+  await A1.p.waitForSelector('.s-sheet >> text=המפתח הוחלף ✓', { timeout: 30000 });
+  ok('completing it clears the warning', (await A1.p.locator('.s-sheet [role="alert"]:has-text("עוד לא הושלמה")').count()) === 0);
+  await closeSheet(A1);
   const after = await rest(A1, `/rest/v1/family_crypto?family_id=eq.${FAM}&select=key_version`);
   ok('revoking rotates the family key', after.body[0].key_version === before.body[0].key_version + 1, `v${before.body[0].key_version} → v${after.body[0].key_version}`);
   await addExpense(A1, 21, 'אחרי ביטול A2');
