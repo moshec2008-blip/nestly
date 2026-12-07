@@ -34,17 +34,21 @@ describe("e2ee crypto", () => {
     await expect(decryptJson(new Map([[1, fk]]), FAM, "finance", tampered)).rejects.toThrow();
   });
 
-  it("gives the family key to a second device, and the pairing codes match", async () => {
+  it("gives the family key to a second device; the pairing code needs no key and tells devices apart", async () => {
     const fk = await newFamilyKey(1);
     const phone = await newDeviceKeys();
+    // Both sides can show the code before any key moves: it comes from the public key alone.
+    const code = await pairingCode(FAM, phone.publicJwk);
+    expect(code).toMatch(/^\d{4} \d{4} \d{4}$/);
+    expect(await pairingCode(FAM, { ...phone.publicJwk })).toBe(code);
     const wrapped = await wrapFor(phone.publicJwk, fk, `${FAM}|device:p`);
     const got = await unwrapWith(phone.privateKey, wrapped, `${FAM}|device:p`, 1);
     expect(Array.from(got.raw)).toEqual(Array.from(fk.raw));
-    expect(await pairingCode(got, phone.publicJwk)).toBe(await pairingCode(fk, phone.publicJwk));
-    // Another device cannot open it, and a swapped device shows a different code.
+    // Another device cannot open it, and a swapped device (or another family) shows a different code.
     const stranger = await newDeviceKeys();
     await expect(unwrapWith(stranger.privateKey, wrapped, `${FAM}|device:p`, 1)).rejects.toThrow();
-    expect(await pairingCode(fk, stranger.publicJwk)).not.toBe(await pairingCode(fk, phone.publicJwk));
+    expect(await pairingCode(FAM, stranger.publicJwk)).not.toBe(code);
+    expect(await pairingCode("another-family", phone.publicJwk)).not.toBe(code);
   });
 
   it("recovers with the code (also typed loosely), not with a wrong one", async () => {

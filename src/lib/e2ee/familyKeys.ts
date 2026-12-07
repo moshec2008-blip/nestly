@@ -38,7 +38,9 @@ type CryptoRow = {
   key_version: number;
   vault: Envelope;
   encrypted_keys: string[];
-  phase: "copying" | "done";
+  // copying: readable + encrypted copy · switching: encrypted-only writes, conversion under way
+  // (resumable) · done: the server confirmed nothing readable is left.
+  phase: "copying" | "switching" | "done";
   setup_device: string | null;
   verified_device: string | null;
   verified_at: string | null;
@@ -186,7 +188,7 @@ async function adoptKey(fk: FamilyKey, current: CryptoRow) {
 export function keyMode(key: string): "plain" | "dual" | "encrypted" {
   const current = row();
   if (!current || !current.encrypted_keys.includes(key)) return "plain";
-  return current.phase === "done" ? "encrypted" : "dual";
+  return current.phase === "copying" ? "dual" : "encrypted";
 }
 export function e2eeBlocked() {
   return state.kind === "loading" || state.kind === "error";
@@ -272,11 +274,11 @@ export async function requestAccess() {
   return loadE2EE(familyId);
 }
 
-/** On the new device, after approval: the code to compare with the approving device. */
+/** On the new device, while it waits: the code the approving device must see too. */
 export async function myPairingCode() {
-  if (!latest || state.kind !== "ready") return null;
-  const local = await loadLocalDevice();
-  return local ? pairingCode(latest, local.publicJwk) : null;
+  if ((state.kind !== "pending" && state.kind !== "ready") || !familyId) return null;
+  const local = await loadLocalDevice().catch(() => undefined);
+  return local ? pairingCode(familyId, local.publicJwk) : null;
 }
 
 export async function listDevices(): Promise<DeviceRow[]> {
@@ -288,16 +290,30 @@ export async function listDevices(): Promise<DeviceRow[]> {
   return (data ?? []) as DeviceRow[];
 }
 
-/** Approve a waiting device: wraps the newest family key for it. Returns the code to compare. */
+/**
+ * Give the family key to a waiting device. Call it ONLY after the person confirmed that the new
+ * device shows the same pairing code (`pairingCodeFor`): until then nothing about the key moves.
+ */
 export async function approveDevice(device: DeviceRow) {
   if (!latest) throw new Error("e2ee-locked");
+  if (device.status !== "pending") throw new Error("e2ee-state");
   await putWrap(deviceSlot(device.id), latest, device.public_key);
   await activate(device.id);
-  return pairingCode(latest, device.public_key);
 }
 
+/** A waiting device whose code did not match: cancel it (it never got a key, so no key change). */
+export async function rejectDevice(device: DeviceRow) {
+  if (device.status !== "pending") throw new Error("e2ee-state");
+  const { error } = await getSupabase()
+    .from("family_devices")
+    .update({ status: "revoked", revoked_at: new Date().toISOString() })
+    .eq("id", device.id);
+  if (error) throw error;
+}
+
+/** The code to compare with what the waiting device shows, before approving it. */
 export async function pairingCodeFor(device: DeviceRow) {
-  return latest ? pairingCode(latest, device.public_key) : null;
+  return familyId ? pairingCode(familyId, device.public_key) : null;
 }
 
 /** With the recovery code: open the key, and give it to this device. */
@@ -473,47 +489,98 @@ export async function verifyFromThisDevice(onProgress?: (text: string) => void):
 }
 
 /**
- * Step 3 (owner, after step 2; resumable): encrypted-only. Each chosen key becomes ciphertext,
- * receipt photo links move to the encrypted files, then the readable copies are deleted.
+ * Step 3 (owner, after step 2). Resumable at every point, and nothing readable is deleted before
+ * its encrypted replacement exists and opens:
+ *  1. phase "switching": from now on every device writes ciphertext only (the server refuses plain);
+ *  2. every readable photo gets its encrypted copy (made now if it was missing);
+ *  3. each chosen key becomes ciphertext, receipt links point at the encrypted photos, and each
+ *     value is read back from the server and opened before going on;
+ *  4. only then the readable copies (`@enc` twins, plain photos) are deleted;
+ *  5. "done" — the server itself refuses it while anything readable is left, or if the device that
+ *     ran the check from another device no longer holds the current key.
+ * If something fails, the report lists it, the phase stays "switching", and pressing again continues.
  */
 export async function switchToEncryptedOnly(onProgress?: (text: string) => void): Promise<Report> {
   let current = row();
   if (!current || !e2eeReady()) throw new Error("e2ee-locked");
   const supabase = getSupabase();
   const report: Report = { keys: 0, photos: 0, problems: [] };
-  if (current.phase !== "done") {
+  if (current.phase === "copying") {
     if (!current.verified_at) throw new Error("e2ee-not-verified");
-    const { error } = await supabase.from("family_crypto").update({ phase: "done" }).eq("family_id", familyId!);
+    const { error } = await supabase.from("family_crypto").update({ phase: "switching" }).eq("family_id", familyId!);
     if (error) throw error;
     await loadE2EE(familyId!);
-    current = row()!;
+    current = row();
+    if (!current) throw new Error("e2ee-state");
   }
+
+  // 2. An encrypted copy of every readable photo.
   const photos = await listPhotos();
   const encryptedPhotos = new Set(photos.filter((p) => p.endsWith(".enc")));
-  const { data: rows } = await supabase.from("family_state").select("key,value").eq("family_id", familyId!).in("key", current.encrypted_keys);
+  const plainPhotos = photos.filter((p) => !p.endsWith(".enc"));
+  for (const path of plainPhotos.filter((p) => !encryptedPhotos.has(p + ".enc"))) {
+    onProgress?.("מצפינים צילום שעוד לא הוצפן");
+    try {
+      await upload(path + ".enc", await encryptPhoto(path, await download(path)));
+      encryptedPhotos.add(path + ".enc");
+    } catch {
+      report.problems.push(path);
+    }
+  }
+
+  // 3. Ciphertext only, read back and opened.
+  const { data: rows, error: readError } = await supabase
+    .from("family_state")
+    .select("key,value")
+    .eq("family_id", familyId!)
+    .in("key", current.encrypted_keys);
+  if (readError) throw readError;
   for (const item of rows ?? []) {
     onProgress?.(`עוברים להצפנה: ${item.key}`);
-    let value = await decodeValue(item.key, item.value);
-    if (item.key === "nestly-receipts" && Array.isArray(value)) {
-      value = value.map((receipt: { photos?: string[] }) => ({
-        ...receipt,
-        photos: (receipt.photos ?? []).map((p) => (!p.endsWith(".enc") && encryptedPhotos.has(p + ".enc") ? p + ".enc" : p)),
-      }));
+    try {
+      let value = await decodeValue(item.key, item.value);
+      if (item.key === "nestly-receipts" && Array.isArray(value)) {
+        value = value.map((receipt: { photos?: string[] }) => ({
+          ...receipt,
+          photos: (receipt.photos ?? []).map((p) => (!p.endsWith(".enc") && encryptedPhotos.has(p + ".enc") ? p + ".enc" : p)),
+        }));
+      }
+      if (!isEnvelope(item.value) || item.key === "nestly-receipts") {
+        const { error } = await supabase
+          .from("family_state")
+          .upsert({ family_id: familyId, key: item.key, value: await encodeValue(item.key, value) }, { onConflict: "family_id,key" });
+        if (error) throw error;
+      }
+      const { data: back } = await supabase.from("family_state").select("value").eq("family_id", familyId!).eq("key", item.key).single();
+      if (!isEnvelope(back?.value) || canonical(await decodeValue(item.key, back?.value)) !== canonical(value)) throw new Error("readback");
+      report.keys++;
+    } catch {
+      report.problems.push(item.key);
     }
-    const { error } = await supabase
-      .from("family_state")
-      .upsert({ family_id: familyId, key: item.key, value: await encodeValue(item.key, value) }, { onConflict: "family_id,key" });
-    if (error) report.problems.push(item.key);
-    else report.keys++;
   }
-  if (report.problems.length === 0) {
-    await supabase.from("family_state").delete().eq("family_id", familyId!).in("key", current.encrypted_keys.map((k) => k + ENC_SUFFIX));
-    const plainPhotos = photos.filter((p) => !p.endsWith(".enc") && encryptedPhotos.has(p + ".enc"));
-    for (let i = 0; i < plainPhotos.length; i += 50) {
-      const { error } = await supabase.storage.from(PHOTO_BUCKET).remove(plainPhotos.slice(i, i + 50));
-      if (error) report.problems.push("photos-remove");
-      else report.photos += plainPhotos.slice(i, i + 50).length;
-    }
+  if (report.problems.length) return report;
+
+  // 4. The readable copies.
+  onProgress?.("מוחקים את העותקים הקריאים");
+  const { error: copiesError } = await supabase
+    .from("family_state")
+    .delete()
+    .eq("family_id", familyId!)
+    .in("key", current.encrypted_keys.map((k) => k + ENC_SUFFIX));
+  if (copiesError) report.problems.push("copies-remove");
+  const removable = plainPhotos.filter((p) => encryptedPhotos.has(p + ".enc"));
+  for (let i = 0; i < removable.length; i += 50) {
+    const { error } = await supabase.storage.from(PHOTO_BUCKET).remove(removable.slice(i, i + 50));
+    if (error) report.problems.push("photos-remove");
+    else report.photos += removable.slice(i, i + 50).length;
+  }
+  if (report.problems.length) return report;
+
+  // 5. Done — checked again by the server.
+  if (current.phase !== "done") {
+    const { error } = await supabase.from("family_crypto").update({ phase: "done" }).eq("family_id", familyId!);
+    if (error) report.problems.push("done-check");
+    await loadE2EE(familyId!);
   }
   return report;
 }

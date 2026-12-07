@@ -3637,6 +3637,33 @@ h3 .s-icon {
   padding: 10px 12px;
   border: 1px solid var(--s-line);
   border-radius: 14px;
+  flex-wrap: wrap;
+}
+/* What is protected how (privacy and encryption sheet) */
+.s-e2ee-summary {
+  display: grid;
+  gap: 6px;
+}
+.s-e2ee-status {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--s-ink);
+}
+/* Comparing the pairing code before a device gets the key */
+.s-e2ee-confirm {
+  flex-basis: 100%;
+  display: grid;
+  gap: 8px;
+}
+.s-e2ee-pair {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 18px;
+  letter-spacing: 1px;
+  white-space: nowrap;
 }
 .s-e2ee-more summary {
   cursor: pointer;

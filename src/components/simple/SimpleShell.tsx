@@ -290,7 +290,7 @@ export default function SimpleShell({
                 📊 משתמשים וכניסות
               </button>
             )}
-            {e2ee.kind !== "off" && !peek && (
+            {membership && !peek && (
               <button
                 type="button"
                 className="s-menu-item"
@@ -300,7 +300,7 @@ export default function SimpleShell({
                   setE2eeOpen(true);
                 }}
               >
-                🔒 הצפנה
+                🔒 פרטיות והצפנה
               </button>
             )}
             <button

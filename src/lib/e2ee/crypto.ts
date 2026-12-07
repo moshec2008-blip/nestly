@@ -196,12 +196,19 @@ export async function recoveryKeys(code: string, familyId: string): Promise<Devi
  * new device both show it: if they match, the new device got the real family key and the
  * approver wrapped it for the real device (no one swapped keys on the way).
  */
-export async function pairingCode(fk: FamilyKey, devicePublic: JsonWebKey): Promise<string> {
-  const data = new Uint8Array([...fk.raw, ...te.encode(`${devicePublic.x}.${devicePublic.y}`)]);
+/**
+ * The pairing code: what the approving device and the new device both show BEFORE the family key
+ * is handed over, so a device slipped in by the server (its public key swapped) is caught in time.
+ * Made from the new device's public key only, so it needs no secret. 12 digits (~40 bits): too many
+ * for anyone to generate a fake device key that happens to show the same code.
+ */
+export async function pairingCode(familyId: string, devicePublic: JsonWebKey): Promise<string> {
+  const data = te.encode(`nestly-pair|${familyId}|${devicePublic.x}.${devicePublic.y}`);
   const hash = new Uint8Array(await subtle().digest("SHA-256", data));
-  const n = ((hash[0] << 24) | (hash[1] << 16) | (hash[2] << 8) | hash[3]) >>> 0;
-  const digits = String(n % 1_000_000).padStart(6, "0");
-  return `${digits.slice(0, 3)} ${digits.slice(3)}`;
+  let n = 0;
+  for (let i = 0; i < 6; i++) n = n * 256 + hash[i]; // 48 bits, exact in a JS number
+  const digits = String(n % 1_000_000_000_000).padStart(12, "0");
+  return `${digits.slice(0, 4)} ${digits.slice(4, 8)} ${digits.slice(8)}`;
 }
 
 // ---- the vault: all key versions + the recovery public key, under the newest key ----

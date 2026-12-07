@@ -37,8 +37,8 @@ const ok = (label, cond, extra = '') => console.log((cond ? 'PASS ' : 'FAIL ') +
     const text = await r.text(); try { return { status: r.status, body: JSON.parse(text) }; } catch { return { status: r.status, body: text }; }
   }, [SB, KEY, d.token, path, init]);
   const openSheet = async (d) => {
-    if (await d.p.locator('.s-sheet:has-text("הצפנה מקצה לקצה")').count()) return;
-    await d.p.click('.s-avatar'); await d.p.click('.s-menu >> text=הצפנה'); await d.p.waitForSelector('.s-sheet:has-text("הצפנה מקצה לקצה")');
+    if (await d.p.locator('.s-sheet:has-text("פרטיות והצפנה")').count()) return;
+    await d.p.click('.s-avatar'); await d.p.click('.s-menu >> text=הצפנה'); await d.p.waitForSelector('.s-sheet:has-text("פרטיות והצפנה")');
   };
   const waitText = async (d, text, timeout = 40000) => {
     try { await d.p.waitForSelector(`.s-sheet >> text=${text}`, { timeout }); }
@@ -84,12 +84,33 @@ const ok = (label, cond, extra = '') => console.log((cond ? 'PASS ' : 'FAIL ') +
   await openSheet(A2);
   await A2.p.click('.s-sheet >> text=לבקש אישור ממכשיר אחר'); await A2.p.waitForSelector('.s-sheet >> text=המכשיר ממתין לאישור');
   await closeSheet(A1); await openSheet(A1); await A1.p.waitForSelector('.s-sheet >> text=לאשר', { timeout: 15000 });
-  await A1.p.click('.s-sheet >> text=לאשר');
-  await A1.p.waitForSelector('.s-sheet >> text=אושר. ודאו', { timeout: 20000 });
-  const approverCode = (await A1.p.locator('.s-sheet [role=status]').last().innerText()).match(/(\d{3} \d{3})/)?.[1];
-  await A2.p.waitForSelector('.s-sheet >> text=קוד ההתאמה של המכשיר הזה', { timeout: 20000 });
-  const newDeviceCode = (await A2.p.locator('.s-sheet >> text=קוד ההתאמה').innerText()).match(/(\d{3} \d{3})/)?.[1];
-  ok('A2 approved via realtime; pairing codes match', approverCode && approverCode === newDeviceCode, `${approverCode} / ${newDeviceCode}`);
+  // The waiting device shows its code first; the approving device shows one BEFORE any key moves.
+  const newDeviceCode = (await A2.p.locator('.s-sheet .s-e2ee-pair').innerText()).trim();
+  await A1.p.click('.s-sheet button:text-is("לאשר")');
+  await A1.p.waitForSelector('.s-e2ee-confirm');
+  const approverCode = (await A1.p.locator('.s-e2ee-confirm .s-e2ee-pair').innerText()).trim();
+  const a2Id = (await rest(A1, `/rest/v1/family_devices?family_id=eq.${FAM}&status=eq.pending&select=id`)).body[0]?.id;
+  const wrapBefore = await rest(A2, `/rest/v1/family_key_wraps?family_id=eq.${FAM}&slot=eq.device:${a2Id}&select=slot`);
+  ok('codes shown on both devices before approval, and they match', /^\d{4} \d{4} \d{4}$/.test(approverCode) && approverCode === newDeviceCode, `${approverCode} / ${newDeviceCode}`);
+  ok('no key for the new device until "same code" is pressed', wrapBefore.body.length === 0 && (await sees(A2, 'המכשיר ממתין לאישור')));
+  await A1.p.click('.s-sheet >> text=הקוד זהה — לאשר');
+  await A1.p.waitForSelector('.s-sheet >> text=המכשיר אושר וקיבל את המפתח', { timeout: 20000 });
+  await A2.p.waitForSelector('.s-sheet >> text=בדיקת פתיחה מהמכשיר הזה', { timeout: 20000 });
+  ok('A2 approved after the codes matched (realtime)', true);
+
+  // A device slipped in with another key shows a different code; "not the same" cancels it, no key.
+  const fakeKey = await A1.p.evaluate(async () => {
+    const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const { kty, crv, x, y } = await crypto.subtle.exportKey('jwk', pair.publicKey); return { kty, crv, x, y };
+  });
+  const fake = await rest(A1, '/rest/v1/family_devices', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ family_id: FAM, public_key: fakeKey, label: 'מכשיר זר' }) });
+  await closeSheet(A1); await openSheet(A1); await A1.p.waitForSelector('.s-sheet button:text-is("לאשר")', { timeout: 15000 });
+  await A1.p.click('.s-sheet button:text-is("לאשר")'); await A1.p.waitForSelector('.s-e2ee-confirm');
+  const fakeCode = (await A1.p.locator('.s-e2ee-confirm .s-e2ee-pair').innerText()).trim();
+  await A1.p.click('.s-sheet >> text=הקוד שונה — לא לאשר'); await A1.p.waitForSelector('.s-sheet >> text=הבקשה בוטלה');
+  const fakeRow = await rest(A1, `/rest/v1/family_devices?id=eq.${fake.body[0].id}&select=status`);
+  const fakeWrap = await rest(A1, `/rest/v1/family_key_wraps?family_id=eq.${FAM}&slot=eq.device:${fake.body[0].id}&select=slot`);
+  ok('a swapped device shows another code; "not the same" cancels it and it gets no key', fakeCode !== newDeviceCode && fakeRow.body[0]?.status === 'revoked' && fakeWrap.body.length === 0, fakeCode);
 
   // ---- 3. check from the other device, then switch ---------------------------------------------------
   await A2.p.click('.s-sheet >> text=בדיקת פתיחה מהמכשיר הזה');
@@ -97,9 +118,24 @@ const ok = (label, cond, extra = '') => console.log((cond ? 'PASS ' : 'FAIL ') +
   ok('A2 opened every encrypted copy and it matches', true, (await A2.p.locator('.s-sheet [role=status]').last().innerText()).slice(0, 80));
   await closeSheet(A1); await openSheet(A1);
   await A1.p.waitForSelector('.s-sheet >> text=מעבר להצפנה מלאה', { timeout: 15000 });
+  // Interrupted half-way (deleting the readable photos fails): nothing is lost, it is not "done".
+  const blockDelete = (route) => (route.request().method() === 'DELETE' ? route.abort('connectionreset') : route.continue());
+  await A1.ctx.route('**/storage/v1/object/receipt-photos*', blockDelete);
   await A1.p.click('.s-sheet >> text=מעבר להצפנה מלאה');
+  await waitText(A1, 'חלק לא הושלם');
+  const mid = await rest(A1, `/rest/v1/family_crypto?family_id=eq.${FAM}&select=phase`);
+  const midPhoto = await rest(A1, `/storage/v1/object/receipt-photos/${photoPath}`);
+  const earlyDone = await rest(A1, `/rest/v1/family_crypto?family_id=eq.${FAM}`, { method: 'PATCH', body: JSON.stringify({ phase: 'done' }) });
+  const midPlain = await rest(A1, '/rest/v1/family_state?on_conflict=family_id,key', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ family_id: FAM, key: FIN, value: [{ id: 'x', title: 'plain' }] }) });
+  await reload(A2);
+  ok('interrupted switch: phase "switching", readable photo kept, A2 still reads',
+    mid.body[0]?.phase === 'switching' && midPhoto.status === 200 && (await sees(A2, 'מכולת לדוגמה')), `phase ${mid.body[0]?.phase}, photo ${midPhoto.status}`);
+  ok('server refuses "done" while readable copies are left, and plain writes once switching', earlyDone.status >= 400 && midPlain.status >= 400, `done ${earlyDone.status}, plain ${midPlain.status}`);
+  await A1.ctx.unroute('**/storage/v1/object/receipt-photos*', blockDelete);
+  await A1.p.click('.s-sheet >> text=להמשיך את המעבר להצפנה מלאה');
   await waitText(A1, 'הושלם: בשרת נשאר רק תוכן מוצפן');
-  ok('switched to encrypted-only', true);
+  const fin = await rest(A1, `/rest/v1/family_crypto?family_id=eq.${FAM}&select=phase`);
+  ok('resumed: switched to encrypted-only, server marked it done', fin.body[0]?.phase === 'done');
   await closeSheet(A1); await closeSheet(A2);
 
   // ---- 4. sync between authorized devices --------------------------------------------------------------
@@ -111,9 +147,13 @@ const ok = (label, cond, extra = '') => console.log((cond ? 'PASS ' : 'FAIL ') +
   const B = await device('e2ee-test-b@nestly.test', 'B');
   ok('member B without key: data hidden, notice shown', !(await sees(B, 'מכולת לדוגמה')) && (await B.p.locator('.s-e2ee-notice').count()) > 0);
   await openSheet(B); await B.p.click('.s-sheet >> text=לבקש אישור ממכשיר אחר'); await B.p.waitForSelector('.s-sheet >> text=המכשיר ממתין לאישור');
-  await openSheet(A2); await A2.p.waitForSelector('.s-sheet >> text=לאשר', { timeout: 15000 }); await A2.p.click('.s-sheet >> text=לאשר');
-  await A2.p.waitForSelector('.s-sheet >> text=אושר. ודאו', { timeout: 20000 }); await closeSheet(A2);
-  await B.p.waitForSelector('.s-sheet >> text=קוד ההתאמה של המכשיר הזה', { timeout: 20000 }); await closeSheet(B);
+  const bCode = (await B.p.locator('.s-sheet .s-e2ee-pair').innerText()).trim();
+  await openSheet(A2); await A2.p.waitForSelector('.s-sheet button:text-is("לאשר")', { timeout: 15000 }); await A2.p.click('.s-sheet button:text-is("לאשר")');
+  await A2.p.waitForSelector('.s-e2ee-confirm');
+  ok('B: the approving device shows the same code', (await A2.p.locator('.s-e2ee-confirm .s-e2ee-pair').innerText()).trim() === bCode);
+  await A2.p.click('.s-sheet >> text=הקוד זהה — לאשר');
+  await A2.p.waitForSelector('.s-sheet >> text=המכשיר אושר וקיבל את המפתח', { timeout: 20000 }); await closeSheet(A2);
+  await B.p.waitForFunction(() => !document.body.innerText.includes('המכשיר ממתין לאישור'), null, { timeout: 20000 }); await closeSheet(B);
   await reload(B);
   ok('B approved by A2 and reads the data', (await sees(B, 'מכולת לדוגמה')) && (await sees(B, 'הוצאה מוצפנת מ־A1')));
   await addExpense(B, 33, 'הוצאה מוצפנת מ־B');

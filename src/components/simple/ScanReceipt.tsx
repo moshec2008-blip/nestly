@@ -10,6 +10,7 @@ import {
   addExpenseNow,
   categoryLabel,
   archiveReceipt,
+  attachReceiptPhotos,
   expenseExists,
   findSimilarReceipt,
   isSavedOnDevice,
@@ -26,10 +27,11 @@ import InstallmentsPicker from "@/components/simple/InstallmentsPicker";
 import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
 import { TRIP_CATEGORIES, TRIP_MONTH_CATEGORY, guessTripCategory } from "@/components/simple/trips";
 import { Chips, Sheet, leavingSheet, handOverSheet } from "@/components/simple/ui";
-import { getSupabase } from "@/lib/supabase/client";
 import { Icon } from "@/components/simple/icons";
+import { useE2EE } from "@/components/simple/EncryptionSheet";
 import { saveReceiptPhotos } from "@/components/simple/receiptPhotos";
 import { flushFamilySync, getSyncedFamilyId } from "@/lib/familySync/syncEngine";
+import { StageError, reportScanFailure, sendForReading, withLimit } from "@/components/simple/scanTransport";
 import { storageKeys } from "@/lib/storageKeys";
 import { createUuid } from "@/utils/ids";
 
@@ -49,6 +51,12 @@ type Phase = "idle" | "collect" | "reading" | "review" | "error" | "saving" | "s
 export type Page = { data: string; mimeType: string; preview: string };
 
 const MAX_PAGES = 6;
+/** Sending the saved receipt to the family: past this, it stays queued on the device (and is said so). */
+const SYNC_LIMIT_MS = 15_000;
+/** The photo upload: 20s plus time for its size at a slow 25KB/s. */
+function photoLimitMs(pages: Page[]) {
+  return 20_000 + (pages.reduce((sum, page) => sum + page.data.length * 0.75, 0) / 25_000) * 1000;
+}
 
 /** Shrink a photo to a sensible size before upload (faster, cheaper, private). */
 export async function toJpegBase64(file: File): Promise<Page> {
@@ -99,27 +107,19 @@ function offline() {
   return typeof navigator !== "undefined" && navigator.onLine === false;
 }
 
-/** Say what went wrong, as far as it is known: no connection, the server's own words, or a general failure. */
-async function scanErrorMessage(invokeError: unknown, response: { message?: string } | null): Promise<string> {
-  const name = (invokeError as { name?: string } | null)?.name ?? "";
-  if (name === "FunctionsFetchError") {
-    return offline()
-      ? "החיבור לאינטרנט נותק באמצע הסריקה."
-      : "לא הצלחנו להגיע לשרת. ייתכן שהחיבור חלש או נותק.";
+/** What to say when the photo did not come back read: by stage, as far as it is known. */
+function readFailureMessage(problem: StageError): string {
+  if (problem.kind === "offline") {
+    return problem.stage === "send" ? "החיבור לאינטרנט נותק בזמן שליחת הצילום." : "החיבור לאינטרנט נותק באמצע הסריקה.";
   }
-  try {
-    const context = (invokeError as { context?: Response } | null)?.context;
-    if (context && typeof context.json === "function") {
-      if (context.status === 401) return "צריך להתחבר מחדש כדי לסרוק.";
-      const payload = await context.json();
-      if (payload?.message) return String(payload.message);
-    } else if (response?.message) {
-      return String(response.message);
-    }
-  } catch {
-    // keep the general message
+  if (problem.stage === "send") {
+    return problem.kind === "stall"
+      ? "שליחת הצילום נתקעה — כנראה הקליטה חלשה. הצילום שמור כאן."
+      : "לא הצלחנו לשלוח את הצילום. ייתכן שהחיבור חלש או נותק.";
   }
-  return "הסריקה לא הצליחה. נסו שוב.";
+  return problem.kind === "stall"
+    ? "הצילום נשלח, אבל קריאת הקבלה לא הסתיימה בזמן."
+    : "הצילום נשלח, אבל התשובה לא הגיעה. ייתכן שהחיבור נותק.";
 }
 
 export default function ScanReceipt({
@@ -150,6 +150,9 @@ export default function ScanReceipt({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const galleryRef = useRef<HTMLInputElement | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
+  // A family in the encryption pilot: say plainly that the AI reading itself is not end-to-end encrypted.
+  const e2ee = useE2EE();
+  const encrypted = "row" in e2ee;
   const [error, setError] = useState("");
   const [result, setResult] = useState<ScanResult | null>(null);
   const [amount, setAmount] = useState("");
@@ -174,6 +177,8 @@ export default function ScanReceipt({
   );
   const [chosen, setChosen] = useState<boolean[]>([]);
   const [slow, setSlow] = useState(false);
+  /** While reading: is the photo still going up (and how much went), or is it being read. */
+  const [sending, setSending] = useState<number | null>(null);
   const [pages, setPages] = useState<Page[]>([]);
   const pathname = usePathname();
   const onShopping = pathname === "/shopping";
@@ -282,7 +287,6 @@ export default function ScanReceipt({
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    let timedOut = false;
     setSample(false);
     setPhase("reading");
     setError("");
@@ -293,26 +297,27 @@ export default function ScanReceipt({
       setPhase("error");
     };
 
-    const timeout = window.setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, 62_000);
     const slowHint = window.setTimeout(() => setSlow(true), 12_000);
+    setSending(null);
     try {
       const images = pages.map(({ data, mimeType }) => ({ data, mimeType }));
-      const { data: response, error: invokeError } = await getSupabase().functions.invoke("scan-receipt", {
-        body: { images },
-        signal: controller.signal,
-      });
+      const answer = await sendForReading(
+        { images },
+        {
+          signal: controller.signal,
+          onProgress: (stage, share) => runRef.current === run && setSending(stage === "sending" ? share : null),
+        }
+      );
       if (runRef.current !== run) return;
+      const response = answer.json as { ok?: boolean; analysis?: ScanResult; message?: string; error?: string } | null;
 
-      if (timedOut) {
-        fail("לא קיבלנו תשובה תוך דקה. כנראה החיבור איטי או שהשירות עמוס.");
+      if (answer.status === 401) {
+        fail("צריך להתחבר מחדש כדי לסרוק.");
         return;
       }
-
-      if (invokeError || !response?.ok) {
-        fail(await scanErrorMessage(invokeError, response));
+      if (!response?.ok) {
+        reportScanFailure("read", answer.ms, `server-${response?.error ?? answer.status}`);
+        fail(response?.message ? String(response.message) : "הסריקה לא הצליחה. נסו שוב.");
         return;
       }
 
@@ -323,12 +328,18 @@ export default function ScanReceipt({
       }
 
       applyResult(analysis);
-    } catch {
-      fail(offline() ? "החיבור לאינטרנט נותק באמצע הסריקה." : "הסריקה לא הצליחה. נסו שוב.");
+    } catch (problem) {
+      if (runRef.current !== run) return;
+      if (problem instanceof StageError) {
+        if (problem.kind !== "cancelled") reportScanFailure(problem.stage, problem.ms, problem.kind);
+        fail(readFailureMessage(problem));
+      } else {
+        fail(offline() ? "החיבור לאינטרנט נותק באמצע הסריקה." : "הסריקה לא הצליחה. נסו שוב.");
+      }
     } finally {
-      window.clearTimeout(timeout);
       window.clearTimeout(slowHint);
       setSlow(false);
+      setSending(null);
     }
   }
 
@@ -393,17 +404,39 @@ export default function ScanReceipt({
       return;
     }
 
-    // The original photo: stored privately and linked to the receipt.
+    // The original photo: stored privately and linked to the receipt. The receipt and the expense
+    // are already saved; on a stuck line the photo gets a time limit (it may still finish later,
+    // and is linked then), so the screen never hangs on it.
     if (!saved.photos && pages.length > 0) {
+      const started = Date.now();
+      const upload = saveReceiptPhotos(saved.receiptId, pages, getSyncedFamilyId());
       try {
-        saved.photos = await saveReceiptPhotos(saved.receiptId, pages, getSyncedFamilyId());
+        saved.photos = await withLimit(upload, photoLimitMs(pages), "photo");
         archiveReceipt({ ...receipt, photos: saved.photos });
-      } catch {
-        setPhotoNote("הקבלה וההוצאה נשמרו, אבל צילום הקבלה לא עלה.");
+      } catch (problem) {
+        const stalled = problem instanceof StageError;
+        reportScanFailure("photo", Date.now() - started, stalled ? "stall" : offline() ? "offline" : "error");
+        setPhotoNote(
+          stalled
+            ? "הקבלה וההוצאה נשמרו. הצילום עוד לא עלה — החיבור איטי מדי כרגע."
+            : "הקבלה וההוצאה נשמרו, אבל צילום הקבלה לא עלה."
+        );
+        if (stalled) {
+          // Finished after all: link it, quietly.
+          void upload.then((photos) => {
+            if (savedRef.current?.receiptId !== saved.receiptId || saved.photos) return;
+            saved.photos = photos;
+            linkPhotos(saved.receiptId, photos);
+          }, () => undefined);
+        }
       }
     }
 
-    const sync = await flushFamilySync([storageKeys.finance, storageKeys.receipts]);
+    const syncStarted = Date.now();
+    const sync = await withLimit(flushFamilySync([storageKeys.finance, storageKeys.receipts]), SYNC_LIMIT_MS, "sync").catch(() => {
+      reportScanFailure("sync", Date.now() - syncStarted, "stall");
+      return "pending" as const;
+    });
     if (sync === "read-only") {
       savedRef.current = null;
       setError("אין לך הרשאה לשמור בכספים, ולכן הקבלה לא נשמרה. אפשר לבקש ממנהל המשפחה הרשאת עריכה.");
@@ -437,16 +470,23 @@ export default function ScanReceipt({
     onSaved?.();
   }
 
+  /** Put the uploaded photos on the saved receipt, and say so. */
+  function linkPhotos(receiptId: string, photos: string[]) {
+    attachReceiptPhotos(receiptId, photos);
+    setPhotoNote("");
+    setSavedInfo({ receiptId, hasPhoto: true });
+    void flushFamilySync([storageKeys.receipts]);
+  }
+
   async function retryPhoto() {
     const saved = savedRef.current;
     if (!saved) return;
+    const started = Date.now();
     try {
-      saved.photos = await saveReceiptPhotos(saved.receiptId, pages, getSyncedFamilyId());
-      const current = receipts.find((receipt) => receipt.id === saved.receiptId);
-      if (current) archiveReceipt({ ...current, photos: saved.photos });
-      setPhotoNote("");
-      setSavedInfo({ receiptId: saved.receiptId, hasPhoto: true });
-    } catch {
+      saved.photos = await withLimit(saveReceiptPhotos(saved.receiptId, pages, getSyncedFamilyId()), photoLimitMs(pages), "photo");
+      linkPhotos(saved.receiptId, saved.photos);
+    } catch (problem) {
+      reportScanFailure("photo", Date.now() - started, problem instanceof StageError ? "stall" : "error");
       setPhotoNote("הצילום עדיין לא עלה. בדקו את החיבור ונסו שוב.");
     }
   }
@@ -526,8 +566,10 @@ export default function ScanReceipt({
               </button>
             )}
             <p className="s-hint s-ai-note">
-              <Icon name="lock" size={14} /> ״לקרוא את הקבלה״ שולח את הצילום לקריאה אוטומטית (AI) אצל Google, רק כדי למלא
-              את הפרטים. בשירות החינמי של Google, היא רשאית להשתמש בצילום לשיפור השירות שלה. שום דבר לא נשמר עד שתאשרו. אפשר גם בלי AI: למלא בעצמכם, והצילום יישמר עם הקבלה.
+              <Icon name="lock" size={14} /> ״לקרוא את הקבלה״ שולח את הצילום דרך השרת של Nestly ל־Google Gemini, שקורא
+              אותו וממלא את הפרטים. השרת לא שומר את הצילום בגלל הקריאה. בשירות החינמי, Google רשאית להשתמש בו לשיפור
+              השירותים שלה.{encrypted ? " הקריאה עצמה לא מוצפנת מקצה לקצה; מה שתשמרו אחריה יישמר מוצפן." : ""} שום דבר
+              לא נשמר עד שתאשרו. במקום זה אפשר למלא בעצמכם, והצילום יישמר עם הקבלה.
             </p>
             <button type="button" className="s-primary" onClick={() => void read()} disabled={pages.length === 0}>
               סיימתי — לקרוא את הקבלה
@@ -551,8 +593,20 @@ export default function ScanReceipt({
         {phase === "reading" && (
           <div className="s-scan-wait">
             <div className="s-spinner" aria-hidden="true" />
-            <p>{sample ? "טוענים קבלה לדוגמה…" : "קוראים את הקבלה… זה לוקח כמה שניות."}</p>
-            {slow && <p className="s-hint">זה לוקח יותר מהרגיל (קבלה ארוכה או חיבור איטי). ממתינים לתשובה…</p>}
+            <p role="status">
+              {sample
+                ? "טוענים קבלה לדוגמה…"
+                : sending !== null && sending < 1
+                  ? `שולחים את הצילום… ${Math.round(sending * 100)}%`
+                  : "קוראים את הקבלה… זה לוקח כמה שניות."}
+            </p>
+            {slow && (
+              <p className="s-hint">
+                {sending !== null && sending < 1
+                  ? "החיבור איטי, והצילום עדיין נשלח. ממתינים…"
+                  : "זה לוקח יותר מהרגיל (קבלה ארוכה או חיבור איטי). ממתינים לתשובה…"}
+              </p>
+            )}
           </div>
         )}
 

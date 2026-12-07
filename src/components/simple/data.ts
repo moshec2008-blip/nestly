@@ -565,6 +565,13 @@ export function archiveReceipt(receipt: Omit<ScannedReceipt, "scannedAt">): bool
   ]);
 }
 
+/** Link uploaded photos to a receipt already saved (a late upload, or "try again"). */
+export function attachReceiptPhotos(receiptId: string, photos: string[]): boolean {
+  return mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) =>
+    current.map((item) => (item.id === receiptId ? { ...item, photos } : item))
+  );
+}
+
 /** Add an expense and return its id (used to link a scanned receipt). */
 export function addExpenseNow(input: MoneyInput): string {
   const created = toTransactions(input, "receipt_scan");

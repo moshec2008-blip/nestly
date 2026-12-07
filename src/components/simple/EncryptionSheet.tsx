@@ -13,6 +13,7 @@ import {
   myPairingCode,
   pairingCodeFor,
   recoverWithCode,
+  rejectDevice,
   requestAccess,
   revokeDevice,
   setupEncryption,
@@ -36,6 +37,50 @@ export function useE2EE(): E2EEState {
 type Device = Awaited<ReturnType<typeof listDevices>>[number];
 
 const WHAT = "הוצאות והכנסות (כולל תנועות שיובאו מתדפיסים), פרטי הקבלות וצילומי הקבלות";
+
+/**
+ * What is protected how, right now, for this family: drawn from the real encryption state, so it
+ * never promises more than the server actually holds.
+ */
+function ProtectionSummary({ e2ee }: { e2ee: E2EEState }) {
+  const phase = "row" in e2ee ? e2ee.row.phase : null;
+  return (
+    <div className="s-e2ee-summary">
+      <p className="s-label">
+        <Icon name="lock" size={14} />{" "}
+        {phase === "done"
+          ? "מוצפן מקצה לקצה"
+          : phase === "switching"
+            ? "המעבר להצפנה מלאה התחיל ולא הסתיים"
+            : phase === "copying"
+              ? "בתהליך הצפנה"
+              : "לא מוצפן מקצה לקצה"}
+      </p>
+      <ul className="s-e2ee-status">
+        <li>
+          <b>מוצפן מקצה לקצה עכשיו: </b>
+          {phase === "done"
+            ? `${WHAT}. בשרת נשמר רק טקסט מוצפן, והמפתח נמצא רק במכשירים שאושרו.`
+            : phase === "switching"
+              ? "עוד לא. הנתונים כבר נשמרים מוצפנים, אבל חלק מהעותקים הקריאים עדיין בשרת."
+              : phase === "copying"
+                ? "עוד לא. יש בשרת עותק מוצפן, אבל גם העותק הקריא עדיין שם."
+                : "שום דבר."}
+        </li>
+        <li>
+          <b>מוגן בהרשאות בלבד: </b>
+          {phase === "done" ? "קניות, משימות ותורים, תקציב, טיולים ושאר התחומים" : "כל הנתונים של המשפחה"}. רק בני המשפחה
+          רואים אותם באפליקציה, אבל מי שמנהל את השרת יכול לקרוא אותם.
+        </li>
+        <li>
+          <b>קריאה ב־AI: </b>
+          סריקת קבלה וייבוא תדפיס נשלחים, רק כשבוחרים בכך, דרך השרת של Nestly ל־Google Gemini. הקריאה עצמה לא מוצפנת
+          מקצה לקצה. תמיד אפשר להזין ידנית במקום.
+        </li>
+      </ul>
+    </div>
+  );
+}
 
 /** A small line on screen when this device cannot open the family's encrypted money data yet. */
 export function EncryptionNotice({ onOpen }: { onOpen: () => void }) {
@@ -67,29 +112,26 @@ export default function EncryptionSheet({
   const [codeTyped, setCodeTyped] = useState("");
   const [recoveryInput, setRecoveryInput] = useState("");
   const [devices, setDevices] = useState<Device[]>([]);
-  const [codes, setCodes] = useState<Record<string, string>>({});
   const [mine, setMine] = useState<string | null>(null);
+  // Approving a waiting device: its code is shown first; the key moves only after "same code".
+  const [confirming, setConfirming] = useState<{ device: Device; code: string } | null>(null);
 
   const ready = e2ee.kind === "ready";
+  const pending = e2ee.kind === "pending";
   useEffect(() => {
-    if (!open || !ready) return;
+    if (!open || (!ready && !pending)) return;
     let alive = true;
     void (async () => {
-      const list = await listDevices();
-      const pairs: Record<string, string> = {};
-      for (const device of list) {
-        if (device.status !== "revoked") pairs[device.id] = (await pairingCodeFor(device)) ?? "";
-      }
-      const own = await myPairingCode();
+      const list = ready ? await listDevices() : [];
+      const own = pending ? await myPairingCode() : null;
       if (!alive) return;
       setDevices(list);
-      setCodes(pairs);
       setMine(own);
     })();
     return () => {
       alive = false;
     };
-  }, [open, ready, e2ee]);
+  }, [open, ready, pending, e2ee]);
 
   async function run(label: string, task: () => Promise<unknown>) {
     setBusy(label);
@@ -118,6 +160,7 @@ export default function EncryptionSheet({
     setCode("");
     setCodeTyped("");
     setRecoveryInput("");
+    setConfirming(null);
     onClose();
   }
 
@@ -125,7 +168,7 @@ export default function EncryptionSheet({
   const deviceId = e2ee.kind === "ready" || e2ee.kind === "pending" ? e2ee.deviceId : null;
 
   return (
-    <Sheet open={open} title="הצפנה מקצה לקצה" onClose={close}>
+    <Sheet open={open} title="פרטיות והצפנה" onClose={close}>
       <div className="s-form">
         {busy && (
           <p className="s-hint" role="status">
@@ -178,6 +221,7 @@ export default function EncryptionSheet({
           </>
         ) : (
           <>
+            <ProtectionSummary e2ee={e2ee} />
             {e2ee.kind === "available" && (
               <>
                 <p className="s-detail">
@@ -217,6 +261,13 @@ export default function EncryptionSheet({
                     לבקש אישור ממכשיר אחר
                   </button>
                 )}
+                {e2ee.kind === "pending" && mine && (
+                  <p className="s-hint">
+                    קוד ההתאמה של המכשיר הזה: <b dir="ltr" className="s-e2ee-pair">{mine}</b>
+                    <br />
+                    המכשיר שמאשר יציג קוד לפני שהוא נותן מפתח. אשרו שם רק אם מופיע בדיוק הקוד הזה.
+                  </p>
+                )}
                 {e2ee.kind === "pending" && (
                   <button type="button" className="s-secondary-button" disabled={Boolean(busy)} onClick={() => void run("בודקים…", refreshE2EE)}>
                     לבדוק שוב
@@ -255,16 +306,6 @@ export default function EncryptionSheet({
 
             {ready && row && (
               <>
-                <p className="s-label">
-                  <Icon name="lock" size={14} />{" "}
-                  {row.phase === "done" ? "מוצפן מקצה לקצה" : "במעבר להצפנה (העותקים הקריאים עוד קיימים)"}
-                </p>
-                <p className="s-hint">מוצפן: {WHAT}.</p>
-                {mine && (
-                  <p className="s-hint">
-                    קוד ההתאמה של המכשיר הזה: <b dir="ltr">{mine}</b> — אחרי אישור, ודאו שמופיע אותו קוד גם במכשיר שאישר.
-                  </p>
-                )}
 
                 {row.phase === "copying" && (
                   <>
@@ -319,7 +360,7 @@ export default function EncryptionSheet({
                             await refreshE2EE();
                             done(
                               report.problems.length
-                                ? "חלק לא הושלם. אפשר ללחוץ שוב — ממשיכים מאיפה שעצרנו."
+                                ? "חלק לא הושלם. שום דבר לא אבד — אפשר ללחוץ שוב, וממשיכים מאיפה שעצרנו."
                                 : `הושלם: בשרת נשאר רק תוכן מוצפן (${report.photos} צילומים קריאים נמחקו).`
                             );
                           });
@@ -330,6 +371,30 @@ export default function EncryptionSheet({
                     )}
                   </>
                 )}
+
+                {row.phase === "switching" &&
+                  (isOwner ? (
+                    <button
+                      type="button"
+                      className="s-primary"
+                      disabled={Boolean(busy)}
+                      onClick={() =>
+                        void run("ממשיכים את המעבר…", async () => {
+                          const report = await switchToEncryptedOnly((text) => setBusy(text));
+                          await refreshE2EE();
+                          done(
+                            report.problems.length
+                              ? "חלק לא הושלם. שום דבר לא אבד — אפשר ללחוץ שוב, וממשיכים מאיפה שעצרנו."
+                              : `הושלם: בשרת נשאר רק תוכן מוצפן (${report.photos} צילומים קריאים נמחקו).`
+                          );
+                        })
+                      }
+                    >
+                      להמשיך את המעבר להצפנה מלאה
+                    </button>
+                  ) : (
+                    <p className="s-hint">מנהל המשפחה צריך להשלים את המעבר מהמכשיר שלו.</p>
+                  ))}
 
                 {row.phase === "done" && isOwner && (
                   <button
@@ -355,28 +420,63 @@ export default function EncryptionSheet({
                           {device.label || "מכשיר"}
                           {device.id === deviceId ? " · המכשיר הזה" : device.user_id === myUserId ? " · שלי" : ""}
                           {device.status === "pending" ? " · ממתין לאישור" : ""}
-                          {device.status === "active" && codes[device.id] && (
-                            <span className="s-hint" dir="ltr">
-                              {" "}
-                              ({codes[device.id]})
-                            </span>
-                          )}
                         </span>
-                        {device.status === "pending" && (
+                        {device.status === "pending" && confirming?.device.id !== device.id && (
                           <button
                             type="button"
                             className="s-secondary-button"
                             disabled={Boolean(busy)}
                             onClick={() =>
-                              void run("מאשרים…", async () => {
-                                const pairing = await approveDevice(device);
-                                done(`אושר. ודאו שבמכשיר החדש מופיע הקוד ${pairing}. אם לא — בטלו את הגישה שלו.`);
-                                await refreshE2EE();
+                              void run("מכינים את קוד ההתאמה…", async () => {
+                                const pairing = await pairingCodeFor(device);
+                                if (pairing) setConfirming({ device, code: pairing });
                               })
                             }
                           >
                             לאשר
                           </button>
+                        )}
+                        {confirming?.device.id === device.id && (
+                          <div className="s-e2ee-confirm" role="group" aria-label="השוואת קוד התאמה">
+                            <p className="s-detail">
+                              במכשיר החדש צריך להופיע הקוד: <b dir="ltr" className="s-e2ee-pair">{confirming.code}</b>
+                            </p>
+                            <p className="s-hint">המפתח יועבר רק אחרי שתאשרו שהקוד זהה.</p>
+                            <button
+                              type="button"
+                              className="s-primary"
+                              disabled={Boolean(busy)}
+                              onClick={() =>
+                                void run("מאשרים…", async () => {
+                                  await approveDevice(device);
+                                  setConfirming(null);
+                                  done("המכשיר אושר וקיבל את המפתח ✓");
+                                  await refreshE2EE();
+                                })
+                              }
+                            >
+                              הקוד זהה — לאשר
+                            </button>
+                            <button
+                              type="button"
+                              className="s-secondary-button"
+                              disabled={Boolean(busy)}
+                              onClick={() =>
+                                void run("לא מאשרים…", async () => {
+                                  setConfirming(null);
+                                  if (isOwner || device.user_id === myUserId) {
+                                    await rejectDevice(device);
+                                    setDevices((list) => list.filter((d) => d.id !== device.id));
+                                    done("לא אושר, והבקשה בוטלה. המכשיר לא קיבל מפתח.");
+                                  } else {
+                                    done("לא אושר. המכשיר לא קיבל מפתח. מנהל המשפחה יכול לבטל את הבקשה.");
+                                  }
+                                })
+                              }
+                            >
+                              הקוד שונה — לא לאשר
+                            </button>
+                          </div>
                         )}
                         {device.status === "active" && device.id !== deviceId && (isOwner || device.user_id === myUserId) && (
                           <button
@@ -413,10 +513,6 @@ export default function EncryptionSheet({
               <p className="s-hint">
                 עדיין דורש אמון: הקוד של האפליקציה מגיע מהאתר בכל פתיחה. מי ששולט באתר יכול בתיאוריה לשנות אותו. בנוסף,
                 במכשיר עצמו הנתונים פתוחים כדי שתוכלו לראות אותם.
-              </p>
-              <p className="s-hint">
-                סריקת קבלה וייבוא תדפיס עם AI: הקובץ נשלח לקריאה אצל Google (Gemini) — רק כשאתם בוחרים בכך, ותמיד אפשר
-                להזין ידנית. מה שנשמר אחר כך נשמר מוצפן.
               </p>
             </details>
           </>
