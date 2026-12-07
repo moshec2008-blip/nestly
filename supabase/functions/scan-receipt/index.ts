@@ -1,7 +1,7 @@
 // Scan a receipt or bill photo with Gemini and return structured data.
 // Only signed-in family members may call it; the Gemini key never leaves
 // the server. Nothing is saved here: the app shows the result for review.
-import { callModels } from "./callModels.ts";
+import { callModels } from "../_shared/callModels.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const CORS = {
@@ -174,6 +174,7 @@ Deno.serve(async (req) => {
 
   if (outcome.kind === "fail") {
     const message: Record<string, string> = {
+      quota: "הקריאה האוטומטית הגיעה למכסה היומית שלה. אפשר למלא את הפרטים בעצמכם עכשיו, והיא תחזור לפעול מחר.",
       busy: "שירות קריאת הקבלות עמוס כרגע. נסו שוב בעוד דקה.",
       timeout: "שירות קריאת הקבלות לא ענה בזמן. נסו שוב בעוד רגע.",
       network: "לא הצלחנו להגיע לשירות קריאת הקבלות. נסו שוב בעוד רגע.",
@@ -182,7 +183,7 @@ Deno.serve(async (req) => {
     };
     return json(
       { error: outcome.reason, message: message[outcome.reason], detail: outcome.detail },
-      outcome.reason === "timeout" ? 504 : outcome.reason === "busy" ? 503 : 502
+      outcome.reason === "timeout" ? 504 : outcome.reason === "quota" ? 429 : outcome.reason === "busy" ? 503 : 502
     );
   }
   const { model, response } = outcome;

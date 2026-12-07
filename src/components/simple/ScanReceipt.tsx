@@ -246,6 +246,11 @@ export default function ScanReceipt({
     });
   }, [acceptDrops]);
 
+  /** No AI: the same review form, empty, with the photos kept on the receipt. */
+  function fillByHand() {
+    applyResult({ isReceipt: true, merchant: "", total: 0, category: "אחר", items: [] });
+  }
+
   /** Show what was read, for review (nothing is saved yet). */
   function applyResult(analysis: ScanResult) {
     setResult(analysis);
@@ -522,7 +527,7 @@ export default function ScanReceipt({
             )}
             <p className="s-hint s-ai-note">
               <Icon name="lock" size={14} /> ״לקרוא את הקבלה״ שולח את הצילום לקריאה אוטומטית (AI) אצל Google, רק כדי למלא
-              את הפרטים. שום דבר לא נשמר עד שתאשרו. אפשר גם בלי AI: למלא בעצמכם, והצילום יישמר עם הקבלה.
+              את הפרטים. בשירות החינמי של Google, היא רשאית להשתמש בצילום לשיפור השירות שלה. שום דבר לא נשמר עד שתאשרו. אפשר גם בלי AI: למלא בעצמכם, והצילום יישמר עם הקבלה.
             </p>
             <button type="button" className="s-primary" onClick={() => void read()} disabled={pages.length === 0}>
               סיימתי — לקרוא את הקבלה
@@ -531,7 +536,7 @@ export default function ScanReceipt({
               type="button"
               className="s-secondary-button"
               disabled={pages.length === 0}
-              onClick={() => applyResult({ isReceipt: true, merchant: "", total: 0, category: "אחר", items: [] })}
+              onClick={fillByHand}
             >
               למלא בעצמי, בלי AI
             </button>
@@ -562,6 +567,9 @@ export default function ScanReceipt({
                 </p>
                 <button type="button" className="s-primary" onClick={() => void read()}>
                   לנסות שוב
+                </button>
+                <button type="button" className="s-secondary-button" onClick={fillByHand}>
+                  למלא בעצמי, בלי AI
                 </button>
               </>
             )}

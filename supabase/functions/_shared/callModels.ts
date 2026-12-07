@@ -1,11 +1,13 @@
 // Ask the AI models in order until one answers, within a time budget.
 // - "busy" (429 / 5xx): wait a moment and ask the same model once more, then the next model.
+// - "quota" (429 because the model's free daily quota is used up): next model at once, no retry;
+//   asking again before the daily reset only wastes time.
 // - No answer in time: go straight to the next model (a hung model rarely recovers quickly).
 // - Unknown or retired model (404, or 400 that is not about the key): next model.
 // - The key itself is rejected: stop, no other model will do better.
 // No imports, so the same file is tested in vitest.
 
-export type FailReason = "busy" | "timeout" | "unavailable" | "key" | "network";
+export type FailReason = "quota" | "busy" | "timeout" | "unavailable" | "key" | "network";
 export type Outcome =
   | { kind: "ok"; model: string; response: Response }
   | { kind: "fail"; reason: FailReason; detail: string };
@@ -57,8 +59,18 @@ export async function callModels(
 
       if (response.ok) return { kind: "ok", model, response };
 
+      if (response.status === 429) {
+        const text = await response.text().catch(() => "");
+        if (/PerDay/i.test(text)) {
+          log(`scan daily quota used up model=${model}`);
+          // A model that was only busy may answer in a minute: that is the more useful thing to say.
+          if (reason !== "busy") reason = "quota";
+          detail = detail || `${model}: daily quota`;
+          break;
+        }
+      }
       if (response.status === 429 || response.status >= 500) {
-        await response.body?.cancel().catch(() => {});
+        if (!response.bodyUsed) await response.body?.cancel().catch(() => {});
         reason = "busy";
         detail = `${model}: ${response.status}`;
         if (attempt === 0) {

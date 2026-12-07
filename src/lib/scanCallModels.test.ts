@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callModels } from "../../supabase/functions/scan-receipt/callModels";
+import { callModels } from "../../supabase/functions/_shared/callModels";
 
 const res = (status: number, body = "{}") => new Response(body, { status });
 
@@ -8,7 +8,34 @@ function fakeClock() {
   return { now: () => t, sleep: async (ms: number) => void (t += ms), advance: (ms: number) => (t += ms) };
 }
 
+const QUOTA = JSON.stringify({ error: { code: 429, details: [{ violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier" }] }] } });
+const PER_MINUTE = JSON.stringify({ error: { code: 429, details: [{ violations: [{ quotaId: "GenerateRequestsPerMinutePerProjectPerModel-FreeTier" }] }] } });
+
 describe("callModels", () => {
+  it("a model whose daily quota is used up is not asked again: next model at once", async () => {
+    const clock = fakeClock();
+    const calls: string[] = [];
+    const out = await callModels(["flash", "lite"], async (m) => (calls.push(m), m === "flash" ? res(429, QUOTA) : res(200)), clock);
+    expect(out).toMatchObject({ kind: "ok", model: "lite" });
+    expect(calls).toEqual(["flash", "lite"]);
+    expect(clock.now()).toBe(0);
+  });
+
+  it("says quota when every model's daily quota is used up, busy if one was only busy", async () => {
+    const all = await callModels(["flash", "lite"], async () => res(429, QUOTA), fakeClock());
+    expect(all).toMatchObject({ kind: "fail", reason: "quota" });
+    const mixed = await callModels(["flash", "lite"], async (m) => (m === "flash" ? res(429, PER_MINUTE) : res(429, QUOTA)), fakeClock());
+    expect(mixed).toMatchObject({ kind: "fail", reason: "busy" });
+  });
+
+  it("a per-minute limit is still retried once", async () => {
+    const calls: string[] = [];
+    const answers = [res(429, PER_MINUTE), res(200)];
+    const out = await callModels(["lite"], async (m) => (calls.push(m), answers.shift()!), fakeClock());
+    expect(out.kind).toBe("ok");
+    expect(calls).toEqual(["lite", "lite"]);
+  });
+
   it("retries a busy model once, then answers", async () => {
     const clock = fakeClock();
     const calls: string[] = [];

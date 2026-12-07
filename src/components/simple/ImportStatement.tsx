@@ -279,6 +279,7 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
             </p>
             <p className="s-hint s-ai-note">
               <Icon name="lock" size={14} /> כדי לזהות את התנועות, התדפיס יישלח לקריאה אוטומטית (AI) אצל Google.
+              בשירות החינמי של Google, היא רשאית להשתמש בו לשיפור השירות שלה.
               הוא לא נשמר אצלנו בגלל הקריאה, ושום תנועה לא נשמרת עד שתאשרו.
             </p>
             <button type="button" className="s-primary" onClick={() => void send()}>

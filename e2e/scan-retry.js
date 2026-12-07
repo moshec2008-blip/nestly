@@ -15,6 +15,7 @@ const OK = { ok: true, analysis: { isReceipt: true, merchant: 'שופרסל', da
   await ctx.route('**/functions/v1/scan-receipt', async (r) => {
     calls++; bodies.push(r.request().postData()?.length ?? 0);
     if (mode === 'busy') return r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'busy', message: 'שירות קריאת הקבלות עמוס כרגע. נסו שוב בעוד דקה.' }) });
+    if (mode === 'quota') return r.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: 'quota', message: 'הקריאה האוטומטית הגיעה למכסה היומית שלה. אפשר למלא את הפרטים בעצמכם עכשיו, והיא תחזור לפעול מחר.' }) });
     if (mode === 'drop') { await ctx.setOffline(true); return r.abort('internetdisconnected'); }
     if (mode === 'slow') await new Promise((res) => setTimeout(res, 14_000));
     if (mode === 'late') await new Promise((res) => setTimeout(res, 3_000));
@@ -39,6 +40,14 @@ const OK = { ok: true, analysis: { isReceipt: true, merchant: 'שופרסל', da
   console.log('upload size', Math.round(bodies[0] / 1024) + 'KB', '| saved so far:', await expenses());
   mode = 'ok'; await p.click('.s-sheet button:has-text("לנסות שוב")'); await p.waitForSelector('text=אישור ושמירה');
   console.log('retry with same photo → review; calls:', calls, '| same upload:', bodies[1] === bodies[0], '| saved so far:', await expenses());
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+
+  // The day's AI quota is used up: say so plainly and offer the same form, empty, with the photo kept.
+  await p.setInputFiles('input[capture]', __dirname + '/sample-receipt.png'); await p.waitForSelector('text=סיימתי — לקרוא את הקבלה');
+  mode = 'quota'; const before = calls; await p.click('text=סיימתי — לקרוא את הקבלה'); await p.waitForSelector('.s-sheet [role=alert]');
+  console.log('quota:', await p.locator('.s-sheet [role=alert]').innerText(), '| asked once:', calls - before === 1);
+  await p.click('.s-sheet button:has-text("למלא בעצמי, בלי AI")'); await p.waitForSelector('text=אישור ושמירה');
+  console.log('  fill by hand → review form, amount empty:', (await p.locator('#scan-amount').inputValue()) === '');
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
 
   for (const [m, label] of [['drop', 'connection dropped'], ['slow', 'slow'], ['late', 'closed while reading']]) {

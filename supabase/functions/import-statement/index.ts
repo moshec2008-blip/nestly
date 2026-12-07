@@ -1,6 +1,7 @@
 // Read a bank or credit-card statement (photo, PDF, or spreadsheet text) and
 // return its transactions for the family to review. Nothing is saved here.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { callModels } from "../_shared/callModels.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -13,12 +14,10 @@ const CATEGORIES = [
   "משכורת", "קצבה", "החזר", "מתנה",
 ];
 
+// The 2.5 / 3-lite names were retired (404) and only cost time.
 const MODELS = [
   Deno.env.get("GEMINI_MODEL"),
   "gemini-3.5-flash-lite",
-  "gemini-3-flash-lite",
-  "gemini-2.5-flash-lite",
-  "gemini-2.5-flash",
   "gemini-3.5-flash",
 ].filter(Boolean) as string[];
 
@@ -122,16 +121,11 @@ Deno.serve(async (req) => {
   if (text.trim()) parts.push({ text: `Statement exported as a spreadsheet (one row per line, cells separated by " | "):\n${text}` });
   for (const file of files) parts.push({ inlineData: { mimeType: file.mimeType, data: file.data } });
 
-  const started = Date.now();
-  let lastError = "";
-  for (const model of MODELS) {
-    const remaining = 110_000 - (Date.now() - started);
-    if (remaining < 5_000) break;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), Math.min(80_000, remaining));
-    let response: Response;
-    try {
-      response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+  // Long statements take time: a longer budget than a receipt (see callModels for the retry rules).
+  const outcome = await callModels(
+    MODELS,
+    (model, signal) =>
+      fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
@@ -143,47 +137,37 @@ Deno.serve(async (req) => {
             thinkingConfig: thinkingFor(model),
           },
         }),
-        signal: controller.signal,
-      });
-    } catch {
-      clearTimeout(timer);
-      lastError = `${model}: timeout`;
-      continue;
-    }
-    clearTimeout(timer);
-    console.log(`statement model=${model} status=${response.status} ms=${Date.now() - started}`);
+        signal,
+      }),
+    { budgetMs: 110_000, attemptMs: 80_000, log: (line) => console.log(line.replace(/^scan/, "statement")) }
+  );
 
-    if (response.status === 404 || response.status === 400) {
-      const detail = await response.text();
-      if (response.status === 400 && /api key/i.test(detail)) {
-        return json({ error: "provider", message: "מפתח הבינה המלאכותית לא תקין." }, 502);
-      }
-      lastError = `${model}: ${response.status}`;
-      continue;
-    }
-    if (!response.ok) {
-      return json(
-        {
-          error: "provider",
-          message: response.status === 429 ? "יותר מדי ייבואים ברצף. נסו שוב בעוד דקה." : "הקריאה לא הצליחה. נסו שוב.",
-        },
-        502
-      );
-    }
-
-    const result = await response.json();
-    const answer: Array<{ text?: string; thought?: boolean }> = result?.candidates?.[0]?.content?.parts ?? [];
-    const raw = answer.filter((part) => !part.thought && part.text).map((part) => part.text).pop() ?? "";
-    try {
-      const parsed = JSON.parse(raw);
-      parsed.transactions = (parsed.transactions ?? []).filter(
-        (t: { amount?: number; date?: string }) => Number(t.amount) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(t.date ?? "")
-      );
-      return json({ ok: true, model, analysis: parsed });
-    } catch {
-      return json({ error: "provider", message: "לא הצלחנו לקרוא את התדפיס. נסו קובץ אחר." }, 502);
-    }
+  if (outcome.kind === "fail") {
+    const message: Record<string, string> = {
+      quota: "הקריאה האוטומטית הגיעה למכסה היומית שלה. אפשר לנסות שוב מחר.",
+      busy: "שירות הקריאה עמוס כרגע. נסו שוב בעוד דקה.",
+      timeout: "הקריאה לקחה יותר מדי זמן. נסו חודש אחד בכל פעם.",
+      network: "לא הצלחנו להגיע לשירות הקריאה. נסו שוב בעוד רגע.",
+      unavailable: "שירות הקריאה לא זמין כרגע.",
+      key: "מפתח הבינה המלאכותית לא תקין.",
+    };
+    return json(
+      { error: "provider", reason: outcome.reason, message: message[outcome.reason], detail: outcome.detail },
+      outcome.reason === "timeout" ? 504 : outcome.reason === "quota" ? 429 : 502
+    );
   }
+  const { model, response } = outcome;
 
-  return json({ error: "provider", message: "הקריאה לקחה יותר מדי זמן. נסו חודש אחד בכל פעם.", detail: lastError }, 504);
+  const result = await response.json();
+  const answer: Array<{ text?: string; thought?: boolean }> = result?.candidates?.[0]?.content?.parts ?? [];
+  const raw = answer.filter((part) => !part.thought && part.text).map((part) => part.text).pop() ?? "";
+  try {
+    const parsed = JSON.parse(raw);
+    parsed.transactions = (parsed.transactions ?? []).filter(
+      (t: { amount?: number; date?: string }) => Number(t.amount) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(t.date ?? "")
+    );
+    return json({ ok: true, model, analysis: parsed });
+  } catch {
+    return json({ error: "provider", message: "לא הצלחנו לקרוא את התדפיס. נסו קובץ אחר." }, 502);
+  }
 });
