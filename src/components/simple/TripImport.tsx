@@ -9,8 +9,31 @@ import { TRIP_MONTH_CATEGORY, type Trip } from "@/components/simple/trips";
 import { currencyName, formatForeign, toShekels, useRates } from "@/components/simple/currency";
 import { formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
 import { Sheet } from "@/components/simple/ui";
+import { Icon } from "@/components/simple/icons";
+import { toJpegBase64 } from "@/components/simple/ScanReceipt";
+import { useE2EE } from "@/components/simple/EncryptionSheet";
+import { getSupabase } from "@/lib/supabase/client";
+import { TRIP_CATEGORIES } from "@/components/simple/trips";
 
-type Phase = "idle" | "reading" | "review" | "error" | "saved";
+type Phase = "idle" | "consent" | "reading" | "review" | "error" | "saved";
+
+const isPicture = (file: File) => file.type.startsWith("image/") || file.type === "application/pdf" || /\.(jpe?g|png|heic|webp|pdf)$/i.test(file.name);
+
+type ReadLine = { description?: string; amount?: number; currency?: string; date?: string; tripCategory?: string; notes?: string };
+
+/** What the AI read from a photo of the list → the same lines a spreadsheet gives. */
+export function linesFromReading(read: ReadLine[], fallbackCurrency: string): TripSheetLine[] {
+  return read
+    .filter((line) => Number(line.amount) > 0)
+    .map((line) => ({
+      title: (line.description ?? "").trim() || "הוצאה",
+      amount: Math.round(Number(line.amount) * 100) / 100,
+      currency: line.currency || fallbackCurrency,
+      ...(line.date ? { date: line.date } : {}),
+      tripCategory: (TRIP_CATEGORIES as readonly string[]).includes(line.tripCategory ?? "") ? (line.tripCategory as string) : "אחר",
+      ...(line.notes?.trim() ? { notes: line.notes.trim() } : {}),
+    }));
+}
 
 /** All rows of a spreadsheet the family made (Excel or CSV) — read here, nothing is sent. */
 async function readRows(file: File): Promise<Cell[][]> {
@@ -32,6 +55,11 @@ async function readRows(file: File): Promise<Cell[][]> {
 /** A trip's expenses from the family's own spreadsheet, each in its currency. */
 export default function TripImport({ trip }: { trip: Trip }) {
   const { transactions, add } = useMoney();
+  const e2ee = useE2EE();
+  const encrypted = "row" in e2ee;
+  const pictureRef = useRef<File[]>([]);
+  const [pictures, setPictures] = useState(0);
+  const [byAi, setByAi] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState("");
@@ -45,26 +73,78 @@ export default function TripImport({ trip }: { trip: Trip }) {
   const rateOf = (currency: string) => (currency === "ILS" ? 1 : (table?.rates[currency] ?? 0));
   const known = useMemo(() => lines.map((line) => alreadyInTrip(line, trip.id, transactions)), [lines, trip.id, transactions]);
 
+  function showLines(found: TripSheetLine[], read = false) {
+    setByAi(read);
+    if (found.length === 0) {
+      setError("לא מצאנו כאן שורות עם סכום. צריך רשימה של הוצאות — תיאור וסכום, ורצוי גם תאריך ומטבע.");
+      setPhase("error");
+      return;
+    }
+    setLines(found);
+    setChosen(found.map((line) => !alreadyInTrip(line, trip.id, transactions)));
+    setPhase("review");
+  }
+
   async function onFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files ?? []);
     event.target.value = "";
+    const file = files[0];
     if (!file) return;
+    // A photo or PDF of the list: read by AI, only once the family chooses so.
+    if (isPicture(file)) {
+      pictureRef.current = files.filter(isPicture).slice(0, 6);
+      setPictures(pictureRef.current.length);
+      setPhase("consent");
+      return;
+    }
     setPhase("reading");
     try {
-      const found = readTripSheet(await readRows(file), trip.currency ?? "ILS");
-      if (found.length === 0) {
-        setError("לא מצאנו בקובץ שורות עם סכום. צריך עמודה של סכום, ורצוי גם תיאור, תאריך ומטבע.");
-        setPhase("error");
-        return;
-      }
-      setLines(found);
-      setChosen(found.map((line) => !alreadyInTrip(line, trip.id, transactions)));
-      setPhase("review");
+      showLines(readTripSheet(await readRows(file), trip.currency ?? "ILS"));
     } catch (problem) {
       setError(
         (problem as Error).message === "old-xls"
           ? "זה קובץ Excel בפורמט ישן. אפשר לשמור אותו מחדש כ־xlsx או כ־CSV ולנסות שוב."
-          : "את הקובץ הזה לא הצלחנו לפתוח. אפשר לייבא קובץ Excel ‏(xlsx) או CSV."
+          : "את הקובץ הזה לא הצלחנו לפתוח. אפשר לייבא קובץ Excel ‏(xlsx), ‏CSV, תמונה או PDF."
+      );
+      setPhase("error");
+    }
+  }
+
+  async function readPicture() {
+    const files = pictureRef.current;
+    if (files.length === 0) return;
+    setPhase("reading");
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 120_000);
+    try {
+      const uploads = await Promise.all(files.map((file) => toJpegBase64(file)));
+      const { data: response, error: invokeError } = await getSupabase()
+        .functions.invoke("import-statement", {
+          body: { kind: "trip", files: uploads.map(({ data, mimeType }) => ({ data, mimeType })) },
+          signal: controller.signal,
+        })
+        .finally(() => window.clearTimeout(timeout));
+      if (controller.signal.aborted) throw new Error("timeout");
+      if (invokeError || !response?.ok) {
+        let message = "הקריאה לא הצליחה. נסו שוב, או קובץ Excel.";
+        try {
+          const context = (invokeError as { context?: Response } | null)?.context;
+          const body = context ? await context.json() : response;
+          if (body?.error === "quota" || body?.reason === "quota" || body?.error === "auth") message = body.message ?? message;
+        } catch {
+          // keep the general message
+        }
+        setError(message);
+        setPhase("error");
+        return;
+      }
+      const analysis = response.analysis as { isList?: boolean; lines?: ReadLine[] };
+      showLines(analysis.isList === false ? [] : linesFromReading(analysis.lines ?? [], trip.currency ?? "ILS"), true);
+    } catch (problem) {
+      setError(
+        (problem as Error).message === "timeout"
+          ? "הקריאה לקחה יותר מדי זמן. נסו תמונה אחת בכל פעם."
+          : "אין חיבור כרגע. בדקו את האינטרנט ונסו שוב."
       );
       setPhase("error");
     }
@@ -99,13 +179,14 @@ export default function TripImport({ trip }: { trip: Trip }) {
   return (
     <>
       <button type="button" className="s-link-row" onClick={() => inputRef.current?.click()}>
-        רשימת הוצאות מקובץ Excel
+        רשימת הוצאות מקובץ Excel או מתמונה
         <span aria-hidden="true">‹</span>
       </button>
       <input
         ref={inputRef}
         type="file"
-        accept=".xlsx,.csv,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+        accept=".xlsx,.csv,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,image/*,application/pdf"
+        multiple
         hidden
         onChange={(event) => void onFile(event)}
       />
@@ -114,7 +195,26 @@ export default function TripImport({ trip }: { trip: Trip }) {
         title={phase === "saved" ? "נוסף לטיול" : phase === "error" ? "לא הצלחנו לקרוא" : "הוצאות מהקובץ"}
         onClose={close}
       >
-        {phase === "reading" && <p role="status">קוראים את הקובץ…</p>}
+        {phase === "reading" && <p role="status">קוראים את הרשימה… זה יכול לקחת כמה שניות.</p>}
+        {phase === "consent" && (
+          <div className="s-form">
+            <p className="s-detail">
+              {pictures === 1 ? "תמונה אחת" : `${pictures} תמונות`} של רשימת הוצאות
+            </p>
+            <p className="s-hint s-ai-note">
+              <Icon name="lock" size={14} /> ״לקרוא את הרשימה״ שולח את התמונה דרך השרת של Nestly ל־Google Gemini, שקורא
+              אותה וממלא את השורות. השרת לא שומר אותה. בשירות החינמי, Google רשאית להשתמש בה לשיפור השירותים שלה.
+              {encrypted ? " הקריאה עצמה לא מוצפנת מקצה לקצה; מה שתשמרו אחריה יישמר מוצפן." : ""} שום דבר לא נשמר עד
+              שתאשרו. במקום זה אפשר להוסיף כל הוצאה בעצמכם ב״הוצאה בטיול״, או לייבא קובץ Excel — שנקרא כאן במכשיר.
+            </p>
+            <button type="button" className="s-primary" onClick={() => void readPicture()}>
+              לקרוא את הרשימה
+            </button>
+            <button type="button" className="s-secondary-button" onClick={close}>
+              לא עכשיו
+            </button>
+          </div>
+        )}
         {phase === "error" && (
           <div className="s-form">
             <p className="s-detail">{error}</p>
@@ -126,7 +226,7 @@ export default function TripImport({ trip }: { trip: Trip }) {
         {phase === "review" && (
           <div className="s-form">
             <p className="s-hint">
-              הקובץ נקרא כאן במכשיר — שום דבר לא נשלח. סכום במטבע זר מומר לשקלים לפי השער היציג של היום
+              {byAi ? "בדקו שהשורות נקראו נכון לפני ההוספה." : "הקובץ נקרא כאן במכשיר — שום דבר לא נשלח."} סכום במטבע זר מומר לשקלים לפי השער היציג של היום
               {table?.date ? ` (${formatFriendlyDate(table.date)})` : ""}, וכל הוצאה אפשר לערוך אחר כך.
             </p>
             {foreign && loading && <p role="status">מביאים את שערי המטבע…</p>}

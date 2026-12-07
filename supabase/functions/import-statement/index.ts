@@ -75,6 +75,41 @@ installmentIndex and installmentCount. Ignore running balances,
 opening/closing balance rows, headers and totals rows. If this is not a statement,
 set isStatement to false and return no transactions.`;
 
+// A family's own list of one trip's expenses (photo, screenshot, PDF): amounts stay in their own currency.
+const tripSchema = {
+  type: "OBJECT",
+  properties: {
+    isList: { type: "BOOLEAN", description: "true if this is a list, table or note of expenses" },
+    lines: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          description: { type: "STRING", description: "Short Hebrew description, as written" },
+          amount: { type: "NUMBER", description: "Positive amount as written, in its own currency (not converted)" },
+          currency: { type: "STRING", description: "ISO 4217 code if the line or column shows one (ILS, USD, EUR, GBP…); empty if none" },
+          date: { type: "STRING", description: "YYYY-MM-DD if written; empty if none" },
+          tripCategory: { type: "STRING", enum: ["טיסות", "לינה", "תחבורה", "אוכל", "אטרקציות", "אחר"] },
+          notes: { type: "STRING", description: "Who or what it was for, if written (e.g. names); empty if none" },
+        },
+        required: ["description", "amount", "tripCategory"],
+      },
+    },
+  },
+  required: ["isList", "lines"],
+};
+
+const tripPrompt = `You read a family's own list of expenses for one trip (Hebrew or English): a photo or
+screenshot of a spreadsheet, a printed or handwritten list. Return every expense line: a short
+description as written (in Hebrew if written in Hebrew), the amount as a positive number exactly as
+written in its own currency (never convert currencies), and the currency as an ISO 4217 code when
+the line, its column or the list shows one (₪/ש"ח/שקל = ILS, $/דולר = USD, €/אירו/יורו = EUR,
+£/פאונד/לירה שטרלינג = GBP, and so on); leave it empty when none is shown. The date as YYYY-MM-DD only
+when written (dates are written day/month/year). The type: טיסות (flights), לינה (hotels, apartments),
+תחבורה (taxis, trains, car rental, fuel, parking), אוכל (restaurants, groceries), אטרקציות (tickets,
+museums, tours), otherwise אחר. Notes: names or who it was for, if written. Ignore headings, totals and
+subtotal rows. If this is not a list of expenses, set isList to false and return no lines.`;
+
 function thinkingFor(model: string) {
   return model.startsWith("gemini-3") ? { thinkingLevel: "minimal" } : { thinkingBudget: 0 };
 }
@@ -98,7 +133,7 @@ Deno.serve(async (req) => {
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) return json({ error: "setup", message: "הייבוא עוד לא הוגדר בשרת." }, 503);
 
-  let body: { text?: string; files?: Array<{ data?: string; mimeType?: string }> };
+  let body: { text?: string; kind?: string; files?: Array<{ data?: string; mimeType?: string }> };
   try {
     body = await req.json();
   } catch {
@@ -117,7 +152,8 @@ Deno.serve(async (req) => {
     return json({ error: "input", message: "הקובץ גדול מדי. נסו לייבא חודש אחד בכל פעם." }, 413);
   }
 
-  const parts: unknown[] = [{ text: prompt }];
+  const trip = body.kind === "trip";
+  const parts: unknown[] = [{ text: trip ? tripPrompt : prompt }];
   if (text.trim()) parts.push({ text: `Statement exported as a spreadsheet (one row per line, cells separated by " | "):\n${text}` });
   for (const file of files) parts.push({ inlineData: { mimeType: file.mimeType, data: file.data } });
 
@@ -133,7 +169,7 @@ Deno.serve(async (req) => {
           generationConfig: {
             temperature: 0,
             responseMimeType: "application/json",
-            responseSchema: schema,
+            responseSchema: trip ? tripSchema : schema,
             thinkingConfig: thinkingFor(model),
           },
         }),
@@ -163,6 +199,16 @@ Deno.serve(async (req) => {
   const raw = answer.filter((part) => !part.thought && part.text).map((part) => part.text).pop() ?? "";
   try {
     const parsed = JSON.parse(raw);
+    if (trip) {
+      parsed.lines = (parsed.lines ?? [])
+        .filter((line: { amount?: number }) => Number(line.amount) > 0)
+        .map((line: { currency?: string; date?: string }) => ({
+          ...line,
+          currency: /^[A-Z]{3}$/.test(line.currency ?? "") ? line.currency : "",
+          date: /^\d{4}-\d{2}-\d{2}$/.test(line.date ?? "") ? line.date : "",
+        }));
+      return json({ ok: true, model, analysis: parsed });
+    }
     parsed.transactions = (parsed.transactions ?? []).filter(
       (t: { amount?: number; date?: string }) => Number(t.amount) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(t.date ?? "")
     );

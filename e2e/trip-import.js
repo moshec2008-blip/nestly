@@ -18,7 +18,14 @@ const RATES = { rates: { USD: 3.7, EUR: 4, GBP: 4.7 }, date: '2026-12-06', sourc
     const ctx = await b.newContext(opts);
     let sent = 0;
     await ctx.route('**/functions/v1/exchange-rates', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(RATES) }));
-    await ctx.route('**/functions/v1/import-statement', (r) => { sent++; return r.abort(); });
+    let asked = null;
+    await ctx.route('**/functions/v1/import-statement', (r) => {
+      sent++; asked = r.request().postDataJSON();
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, analysis: { isList: true, lines: [
+        { description: 'קולוסיאום', amount: 36, currency: 'EUR', date: '2026-12-06', tripCategory: 'אטרקציות', notes: 'אישי ואושרית' },
+        { description: 'גלידה', amount: 9.5, currency: '', date: '', tripCategory: 'אוכל', notes: '' },
+      ] } }) });
+    });
     await ctx.addInitScript((FIN) => {
       if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded', '1');
       localStorage.setItem('nestly-active-user-scope', 'preview');
@@ -62,7 +69,27 @@ const RATES = { rates: { USD: 3.7, EUR: 4, GBP: 4.7 }, date: '2026-12-06', sourc
     const again = (await p.locator('.s-sheet .s-import-row').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '));
     check(again.every((t) => /כבר בטיול/.test(t)), 'importing the same file again: every line says it is already in the trip');
     check(/לא נבחרו/.test(await p.locator('.s-sheet button.s-primary').innerText()), 'and nothing is picked, so nothing is added twice');
-    check(sent === 0, 'the file was not sent anywhere', String(sent));
+    check(sent === 0, 'the Excel file was not sent anywhere', String(sent));
+    await p.locator('.s-sheet button[aria-label="סגירה"]').first().click(); await p.waitForTimeout(400);
+
+    // A photo of the list: read only after the family chooses so; currencies kept as written.
+    const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('button.s-link-row:has-text("מקובץ Excel או מתמונה")')]);
+    await chooser.setFiles(__dirname + '/sample-receipt.png');
+    await p.waitForSelector('.s-sheet button:has-text("לקרוא את הרשימה")');
+    check(sent === 0 && /Google Gemini/.test(await p.locator('.s-sheet .s-ai-note').innerText()), 'a photo: first says where it goes, nothing sent yet');
+    await p.waitForTimeout(600); await a11y(p, 'photo consent');
+    await p.click('.s-sheet button:has-text("לקרוא את הרשימה")');
+    await p.waitForSelector('.s-sheet:has-text("הוצאות מהקובץ") .s-import-row');
+    await p.waitForTimeout(400);
+    check(asked?.kind === 'trip' && asked.files?.length === 1, 'sent once as a trip list', JSON.stringify({ kind: asked?.kind, n: asked?.files?.length }));
+    const read = (await p.locator('.s-sheet .s-import-row').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '));
+    console.log('read:', read.join(' | '));
+    check(/קולוסיאום.*אטרקציות.*36.*€.*144/.test(read[0] || '') && /גלידה.*אוכל/.test(read[1] || ''), 'the lines read from the photo, euros converted', read.join(' | '));
+    await p.screenshot({ path: __dirname + `/out/trip-import-photo-${name}.png` });
+    await p.locator('.s-sheet button.s-primary').click(); await p.waitForTimeout(300);
+    const after = await p.evaluate((FIN) => JSON.parse(localStorage.getItem(FIN)), FIN);
+    const colo = after.find((t) => t.title === 'קולוסיאום');
+    check(after.length === 6 && colo?.foreign?.currency === 'EUR' && colo.amount === 144 && colo.notes === 'אישי ואושרית', 'two more expenses, the museum in euros with the names', String(after.length));
     check(errs.length === 0, 'no page errors', errs.join('|'));
     await ctx.close();
   }
