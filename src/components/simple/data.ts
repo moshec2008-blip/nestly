@@ -330,6 +330,8 @@ export type MoneyInput = {
   date: string;
   tripId?: string;
   tripCategory?: string;
+  /** Free details, e.g. who the tickets are for. */
+  notes?: string;
   /** A refund: the expense category it returns money to. */
   refundOf?: string;
   /** Split this purchase into this many monthly payments (amount = the whole purchase). */
@@ -354,6 +356,7 @@ function toTransactions(input: MoneyInput, source: NonNullable<FinanceTransactio
     source,
     ...(input.tripId ? { tripId: input.tripId, tripCategory: input.tripCategory } : {}),
     ...(input.refundOf ? { refundOf: input.refundOf } : {}),
+    ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
   };
   const date = input.date || todayIso();
   // The original currency belongs to one payment; installments are shekels only.

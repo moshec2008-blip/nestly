@@ -22,6 +22,7 @@ import MonthSummary from "@/components/simple/MonthSummary";
 import WealthCard from "@/components/simple/WealthCard";
 import ImportStatement from "@/components/simple/ImportStatement";
 import ScanReceipt from "@/components/simple/ScanReceipt";
+import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
 import { Chips, Empty, Sheet } from "@/components/simple/ui";
 import { Icon } from "@/components/simple/icons";
 import { receiptPhotoUrl } from "@/components/simple/receiptPhotos";
@@ -415,7 +416,21 @@ export default function MoneyScreen() {
                   {installmentLabel(selected)} · הקנייה כולה {formatMoney(selected.installment.total)}
                 </>
               )}
+              {selected.notes && (
+                <>
+                  <br />
+                  {selected.notes}
+                </>
+              )}
             </p>
+            <ExpenseEditor
+              key={selected.id}
+              item={selected}
+              onSave={(patch) => {
+                update(selected.id, patch);
+                setSelected({ ...selected, ...patch });
+              }}
+            />
             {(() => {
               const receipt = receiptOf.get(selected.id);
               return receipt ? (

@@ -6,6 +6,7 @@ import { useMoney } from "@/components/simple/data";
 import { formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
 import { Icon } from "@/components/simple/icons";
 import ScanReceipt from "@/components/simple/ScanReceipt";
+import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
 import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
 import { currencyName, formatForeign, formatRate } from "@/components/simple/currency";
 import {
@@ -100,19 +101,26 @@ function TripExpenseForm({ tripId, currency, onDone }: { tripId: string; currenc
   const fx = useCurrencyChoice(currency ?? "ILS");
   const [amount, setAmount] = useState("");
   const [title, setTitle] = useState("");
-  const [tripCategory, setTripCategory] = useState<string>("אוכל");
+  const [picked, setPicked] = useState<string | null>(null);
+  const [count, setCount] = useState(1);
+  const [notes, setNotes] = useState("");
   const [date, setDate] = useState(todayIso());
+  // Until the type is picked by hand, the name decides it ("טיסה" → טיסות).
+  const tripCategory = picked ?? (title.trim() ? guessTripCategory("", title) : "אוכל");
+  const unit = toNumber(amount);
+  const total = Math.round(unit * count * 100) / 100;
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const value = toNumber(amount);
-    if (!(value > 0) || !fx.ready) return;
-    const { shekels, foreign } = fx.convert(value);
+    if (!(total > 0) || !fx.ready) return;
+    const { shekels, foreign } = fx.convert(total);
+    const name = title.trim() || tripCategory;
     add({
       type: "expense",
       amount: shekels,
       ...(foreign ? { foreign } : {}),
-      title: title.trim() || tripCategory,
+      title: count > 1 ? `${name} ×${count}` : name,
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
       category: TRIP_MONTH_CATEGORY,
       date,
       tripId,
@@ -127,12 +135,37 @@ function TripExpenseForm({ tripId, currency, onDone }: { tripId: string; currenc
         <span aria-hidden="true">{fx.symbol}</span>
         <input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} aria-label={fx.foreign ? `סכום ב${currencyName(fx.currency)}` : "סכום"} placeholder="0" autoFocus />
       </label>
-      <RateLine choice={fx} amount={toNumber(amount)} date={date} />
+      <div className="s-count-row">
+        <span className="s-label" id="trip-count-label">{count > 1 ? "הסכום למעלה הוא ליחידה אחת, כפול" : "כמה? (למשל כרטיסים)"}</span>
+        <div className="s-stepper" role="group" aria-labelledby="trip-count-label">
+          <button type="button" onClick={() => setCount((n) => Math.max(1, n - 1))} disabled={count <= 1} aria-label="אחד פחות">
+            −
+          </button>
+          <span aria-live="polite">{count}</span>
+          <button type="button" onClick={() => setCount((n) => Math.min(20, n + 1))} aria-label="עוד אחד">
+            +
+          </button>
+        </div>
+      </div>
+      {count > 1 && unit > 0 && (
+        <p className="s-hint s-count-total">
+          {count} × {fx.symbol}
+          {unit.toLocaleString("he-IL")} = <strong>{fx.symbol}{total.toLocaleString("he-IL")}</strong>
+        </p>
+      )}
+      <RateLine choice={fx} amount={total} date={date} />
       <input className="s-input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="על מה? (לא חובה)" aria-label="על מה" />
-      <Chips options={TRIP_CATEGORIES.map((item) => ({ id: item as string, label: item }))} value={tripCategory} onChange={setTripCategory} />
+      <Chips options={TRIP_CATEGORIES.map((item) => ({ id: item as string, label: item }))} value={tripCategory} onChange={setPicked} />
+      <input
+        className="s-input"
+        value={notes}
+        onChange={(event) => setNotes(event.target.value)}
+        placeholder={count > 1 ? "פירוט — למשל למי (לא חובה)" : "פירוט (לא חובה)"}
+        aria-label="פירוט"
+      />
       <input className="s-input" type="date" value={date} onChange={(event) => setDate(event.target.value)} aria-label="תאריך" />
       <CurrencyChips id="trip-expense-currency" choice={fx} />
-      <button type="submit" className="s-primary" disabled={!(toNumber(amount) > 0) || !fx.ready}>
+      <button type="submit" className="s-primary" disabled={!(total > 0) || !fx.ready}>
         הוספה לטיול
       </button>
     </form>
@@ -388,9 +421,23 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
               )}
               <br />
               {formatFriendlyDate(selected.date)}
+              {selected.notes && (
+                <>
+                  <br />
+                  {selected.notes}
+                </>
+              )}
             </p>
             {canEdit && (
               <>
+                <ExpenseEditor
+                  key={selected.id}
+                  item={selected}
+                  onSave={(patch) => {
+                    update(selected.id, patch);
+                    setSelected({ ...selected, ...patch });
+                  }}
+                />
                 <p className="s-label" id="trip-tx-category">סוג ההוצאה בטיול</p>
                 <div aria-labelledby="trip-tx-category">
                   <Chips

@@ -1035,6 +1035,17 @@
   background: var(--s-line);
 }
 
+.s-count-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.s-stepper > button:disabled {
+  opacity: 0.35;
+}
+
 .s-stepper > span {
   min-width: 22px;
   text-align: center;
