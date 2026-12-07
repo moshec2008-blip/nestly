@@ -11,6 +11,16 @@ async function a11y(p, label) { if (!axe) return;
   check(v.length === 0, `axe ${label}`, v.join(' | '));
 }
 const stored = (p) => p.evaluate((FIN) => JSON.parse(localStorage.getItem(FIN)), FIN);
+async function fromFiles(p, where) {
+  const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.locator('button.s-link-row:has-text("מהגלריה או מקובץ")').first().click()]);
+  const camera = await chooser.element().getAttribute('capture');
+  await chooser.setFiles(__dirname + '/sample-receipt.png');
+  const ok = await p.locator('text=סיימתי — לקרוא את הקבלה').waitFor({ timeout: 5000 }).then(() => true, () => false);
+  check(camera === null && ok, `${where}: "from gallery or file" opens files, not the camera, and the photo is in`, `capture=${camera}`);
+  await p.locator('.s-sheet button[aria-label="סגירה"], .s-sheet .s-sheet-close').first().click().catch(() => {});
+  await p.keyboard.press('Escape').catch(() => {});
+  await p.waitForTimeout(300);
+}
 (async () => {
   const b = await chromium.launch();
   for (const [name, opts] of [['iPhone', { ...devices['iPhone 14'] }], ['desktop', { viewport: { width: 1366, height: 900 } }]]) {
@@ -76,6 +86,35 @@ const stored = (p) => p.evaluate((FIN) => JSON.parse(localStorage.getItem(FIN)),
     await p.screenshot({ path: __dirname + `/out/edit-money-${name}.png` });
     await p.locator('.s-sheet button:has-text("סיום")').click(); await p.waitForTimeout(300);
     check(await p.locator('button.s-row-button:has-text("רמי לוי"):has-text("851")').first().isVisible(), 'the money list shows the new amount');
+    await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
+    await fromFiles(p, 'money');
+    await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
+    // 5. The trip as a separate account: listed in money, not counted in the month.
+    const monthText = async () => (await p.locator('.s-summary').first().innerText()).replace(/\s+/g, ' ');
+    const before = await monthText();
+    check(/4,051/.test(before), 'by default the trip counts in the month (851 + 3,200)', before.slice(0, 120));
+    await p.goto('http://localhost:3100/trips', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
+    await p.locator('button:has-text("רומא")').first().click(); await p.waitForTimeout(300);
+    await p.locator('.t-hero button:has-text("עריכה")').click(); await p.waitForTimeout(300);
+    await p.locator('.s-sheet .s-chip:has-text("לא, חשבון נפרד")').click(); await p.waitForTimeout(500);
+    await a11y(p, 'trip form with the month question');
+    await p.screenshot({ path: __dirname + `/out/trip-apart-${name}.png` });
+    await p.locator('.s-sheet button:has-text("שמירה")').click(); await p.waitForTimeout(400);
+    check(await p.locator('.t-hero:has-text("חשבון נפרד")').isVisible(), 'the trip says it is a separate account');
+    flight = (await stored(p)).find((t) => t.tripId);
+    check(flight.outsideMonth === true, 'the expense already in the trip is marked apart');
+    await p.click('text=הוצאה בטיול');
+    await p.locator('.s-sheet input[aria-label="סכום"]').fill('200');
+    await p.locator('.s-sheet input[aria-label="על מה"]').fill('מסעדה');
+    await p.click('.s-sheet button:has-text("הוספה לטיול")'); await p.waitForTimeout(300);
+    const meal = (await stored(p)).find((t) => t.title === 'מסעדה');
+    check(meal && meal.outsideMonth === true && meal.tripCategory === 'אוכל', 'a new trip expense is apart too');
+    check(await p.locator('.t-hero:has-text("3,400")').isVisible(), 'the trip still sums all its expenses (3,400)');
+    await fromFiles(p, 'trip');
+    await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
+    const after = await monthText();
+    check(/851/.test(after) && !/4,051|4,251/.test(after), 'the month counts only the supermarket now', after.slice(0, 120));
+    check(await p.locator('button.s-row-button:has-text("טיסה לרומא"):has-text("לא נספר בחודש")').first().isVisible(), 'the money list still shows the flight, marked "not counted"');
     check(errs.length === 0, 'no page errors', errs.join('|'));
     await ctx.close();
   }

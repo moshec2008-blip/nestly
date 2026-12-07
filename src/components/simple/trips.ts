@@ -23,6 +23,8 @@ export type Trip = {
   ended?: boolean;
   /** The currency most expenses are paid in (default shekels). */
   currency?: string;
+  /** A separate account: its expenses are not counted in the monthly budget. */
+  apart?: boolean;
   createdAt: string;
 };
 
@@ -48,6 +50,7 @@ export function isTrip(value: unknown): value is Trip {
     optionalText(trip.startDate) &&
     optionalText(trip.endDate) &&
     (trip.ended === undefined || typeof trip.ended === "boolean") &&
+    (trip.apart === undefined || typeof trip.apart === "boolean") &&
     optionalText(trip.currency)
   );
 }
@@ -123,6 +126,12 @@ export function useTrips() {
         ? current.map((item) => (item.id === id ? full : item))
         : [full, ...current];
     });
+    // The trip's choice decides for every expense already in it.
+    mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) =>
+      current.some((item) => item.tripId === id && Boolean(item.outsideMonth) !== Boolean(trip.apart))
+        ? current.map((item) => (item.tripId === id ? withTripChoice(item, trip.apart) : item))
+        : current
+    );
     return id;
   }, []);
 
@@ -142,8 +151,16 @@ export function withoutTrip(item: FinanceTransaction): FinanceTransaction {
   const rest = { ...item };
   delete rest.tripId;
   delete rest.tripCategory;
+  delete rest.outsideMonth;
   if (rest.category === TRIP_MONTH_CATEGORY) rest.category = "אחר";
   return rest;
+}
+
+/** Mark an expense by its trip's choice: counted in the month, or a separate account. */
+export function withTripChoice(item: FinanceTransaction, apart: boolean | undefined): FinanceTransaction {
+  const rest = { ...item };
+  delete rest.outsideMonth;
+  return apart ? { ...rest, outsideMonth: true } : rest;
 }
 
 /** Active trips first (newest first), then trips that ended. */

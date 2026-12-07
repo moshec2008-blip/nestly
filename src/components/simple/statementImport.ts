@@ -13,9 +13,9 @@ export type StatementLine = {
 };
 
 /** A spreadsheet cell as the reader returns it. */
-type Cell = unknown;
+export type Cell = unknown;
 
-function cellText(cell: Cell): string {
+export function cellText(cell: Cell): string {
   if (cell === null || cell === undefined) return "";
   if (cell instanceof Date) {
     if (Number.isNaN(cell.getTime())) return "";

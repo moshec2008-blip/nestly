@@ -37,7 +37,7 @@ type Payload = { text?: string; files?: Array<{ data: string; mimeType: string }
 
 const MAX_FILES = 6;
 
-async function decodeText(file: File): Promise<string> {
+export async function decodeText(file: File): Promise<string> {
   const buffer = await file.arrayBuffer();
   const utf8 = new TextDecoder("utf-8").decode(buffer);
   // Older Israeli bank exports are in the Windows Hebrew encoding.

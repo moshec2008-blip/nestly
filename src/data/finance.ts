@@ -19,6 +19,8 @@ export type FinanceTransaction = {
   tripId?: string;
   /** Flights, lodging, … — only for trip expenses. */
   tripCategory?: string;
+  /** In a trip kept as a separate account: listed, but not counted in the month's totals or budget. */
+  outsideMonth?: boolean;
   /** A refund (category "החזר"): the expense category it returns money to. */
   refundOf?: string;
   /** One payment of a purchase in installments; `group` is shared by all its payments. */
@@ -52,6 +54,7 @@ export function isFinanceTransaction(
     (transaction.notes === undefined || typeof transaction.notes === "string") &&
     (transaction.tripId === undefined || typeof transaction.tripId === "string") &&
     (transaction.tripCategory === undefined || typeof transaction.tripCategory === "string") &&
+    (transaction.outsideMonth === undefined || typeof transaction.outsideMonth === "boolean") &&
     (transaction.refundOf === undefined || typeof transaction.refundOf === "string") &&
     (transaction.foreign === undefined ||
       (typeof transaction.foreign === "object" &&

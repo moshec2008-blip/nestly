@@ -330,6 +330,8 @@ export type MoneyInput = {
   date: string;
   tripId?: string;
   tripCategory?: string;
+  /** The trip is a separate account (see FinanceTransaction.outsideMonth). */
+  outsideMonth?: boolean;
   /** Free details, e.g. who the tickets are for. */
   notes?: string;
   /** A refund: the expense category it returns money to. */
@@ -354,7 +356,7 @@ function toTransactions(input: MoneyInput, source: NonNullable<FinanceTransactio
     type: input.type,
     status: "done" as const,
     source,
-    ...(input.tripId ? { tripId: input.tripId, tripCategory: input.tripCategory } : {}),
+    ...(input.tripId ? { tripId: input.tripId, tripCategory: input.tripCategory, ...(input.outsideMonth ? { outsideMonth: true } : {}) } : {}),
     ...(input.refundOf ? { refundOf: input.refundOf } : {}),
     ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
   };

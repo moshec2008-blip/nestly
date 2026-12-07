@@ -7,6 +7,7 @@ import { formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/f
 import { Icon } from "@/components/simple/icons";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
+import TripImport from "@/components/simple/TripImport";
 import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
 import { currencyName, formatForeign, formatRate } from "@/components/simple/currency";
 import {
@@ -40,6 +41,7 @@ function TripForm({ trip, onDone }: { trip?: Trip; onDone: (id: string) => void 
   const [startDate, setStartDate] = useState(trip?.startDate ?? "");
   const [endDate, setEndDate] = useState(trip?.endDate ?? "");
   const currency = useCurrencyChoice(trip?.currency ?? "ILS");
+  const [apart, setApart] = useState(trip?.apart ? "apart" : "month");
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -52,6 +54,7 @@ function TripForm({ trip, onDone }: { trip?: Trip; onDone: (id: string) => void 
       startDate: startDate || undefined,
       endDate: endDate || undefined,
       currency: currency.foreign ? currency.currency : undefined,
+      apart: apart === "apart" || undefined,
     });
     onDone(id);
   }
@@ -72,6 +75,22 @@ function TripForm({ trip, onDone }: { trip?: Trip; onDone: (id: string) => void 
         <span className="s-label">תקציב לטיול (לא חובה)</span>
         <input className="s-input" inputMode="numeric" value={budget} onChange={(event) => setBudget(event.target.value)} placeholder="₪" />
       </label>
+      <p className="s-label" id="trip-apart-label">הוצאות הטיול — בתקציב החודשי?</p>
+      <div aria-labelledby="trip-apart-label">
+        <Chips
+          options={[
+            { id: "month", label: "כן, כמו כל הוצאה" },
+            { id: "apart", label: "לא, חשבון נפרד" },
+          ]}
+          value={apart}
+          onChange={setApart}
+        />
+      </div>
+      <p className="s-hint">
+        {apart === "apart"
+          ? "ההוצאות יופיעו בכספים, אבל לא ייספרו בהוצאות החודש ולא בתקציב החודשי. אפשר לשנות בכל זמן."
+          : "כל הוצאה בטיול נספרת גם בהוצאות החודש ובתקציב החודשי. אפשר לשנות בכל זמן."}
+      </p>
       <label className="s-field">
         <span className="s-label">כמה כבר שמנו בצד (לא חובה)</span>
         <input className="s-input" inputMode="numeric" value={saved} onChange={(event) => setSaved(event.target.value)} placeholder="₪" />
@@ -96,7 +115,7 @@ function TripForm({ trip, onDone }: { trip?: Trip; onDone: (id: string) => void 
 }
 
 /** Add an expense straight into the trip. */
-function TripExpenseForm({ tripId, currency, onDone }: { tripId: string; currency?: string; onDone: () => void }) {
+function TripExpenseForm({ tripId, currency, apart, onDone }: { tripId: string; currency?: string; apart?: boolean; onDone: () => void }) {
   const { add } = useMoney();
   const fx = useCurrencyChoice(currency ?? "ILS");
   const [amount, setAmount] = useState("");
@@ -125,6 +144,7 @@ function TripExpenseForm({ tripId, currency, onDone }: { tripId: string; currenc
       date,
       tripId,
       tripCategory,
+      outsideMonth: apart,
     });
     onDone();
   }
@@ -197,7 +217,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
   function assignPicked() {
     picked.forEach((id) => {
       const item = transactions.find((entry) => entry.id === id);
-      if (item) update(id, { tripId: trip.id, tripCategory: guessTripCategory(item.category, item.title) });
+      if (item) update(id, { tripId: trip.id, tripCategory: guessTripCategory(item.category, item.title), outsideMonth: trip.apart || undefined });
     });
     setPicked([]);
     setSheet(null);
@@ -226,6 +246,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
             </button>
           )}
         </div>
+        {trip.apart && <p className="t-hero-sub t-apart">חשבון נפרד — לא נספר בתקציב החודשי</p>}
 
         {budget > 0 ? (
           <>
@@ -275,8 +296,22 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
             <button type="button" className="s-big-action s-big-out" onClick={() => setSheet("expense")}>
               <span aria-hidden="true">−</span> הוצאה בטיול
             </button>
-            <ScanReceipt className="s-big-action" tripId={trip.id} currency={trip.currency} />
+            <ScanReceipt className="s-big-action" tripId={trip.id} tripApart={trip.apart} currency={trip.currency} />
           </div>
+          <ScanReceipt
+            className="s-link-row"
+            source="files"
+            label={
+              <>
+                קבלה שכבר צולמה — מהגלריה או מקובץ
+                <span aria-hidden="true">‹</span>
+              </>
+            }
+            tripId={trip.id}
+            tripApart={trip.apart}
+            currency={trip.currency}
+          />
+          <TripImport trip={trip} />
           {candidates.length > 0 && (
             <button type="button" className="s-link-row" onClick={() => setSheet("assign")}>
               שיוך הוצאה שכבר נרשמה, למשל מתדפיס
@@ -341,7 +376,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
       <p className="s-hint s-center">כל הוצאה בטיול נספרת פעם אחת — גם בכספים של החודש שבו היא נרשמה.</p>
 
       <Sheet open={sheet === "expense"} title={`הוצאה ב${trip.name}`} onClose={() => setSheet(null)}>
-        {sheet === "expense" && <TripExpenseForm tripId={trip.id} currency={trip.currency} onDone={() => setSheet(null)} />}
+        {sheet === "expense" && <TripExpenseForm tripId={trip.id} currency={trip.currency} apart={trip.apart} onDone={() => setSheet(null)} />}
       </Sheet>
 
       <Sheet open={sheet === "edit"} title="עריכת הטיול" onClose={() => setSheet(null)}>
@@ -461,7 +496,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
                   className="s-text-button s-center"
                   onClick={() => {
                     const rest = withoutTrip(selected);
-                    update(selected.id, { tripId: undefined, tripCategory: undefined, category: rest.category });
+                    update(selected.id, { tripId: undefined, tripCategory: undefined, outsideMonth: undefined, category: rest.category });
                     setSelected(null);
                   }}
                 >

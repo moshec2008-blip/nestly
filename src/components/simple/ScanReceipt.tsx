@@ -133,6 +133,8 @@ export default function ScanReceipt({
   dataTour,
   acceptDrops = false,
   tripId,
+  tripApart,
+  source = "camera",
   currency: tripCurrency,
   onSaved,
 }: {
@@ -142,6 +144,10 @@ export default function ScanReceipt({
   onSaved?: () => void;
   /** Scanned from inside a trip: the expense belongs to it from the start. */
   tripId?: string;
+  /** Start from the camera, or from a photo or file already on the device. */
+  source?: "camera" | "files";
+  /** That trip is a separate account (not counted in the month). */
+  tripApart?: boolean;
   label?: ReactNode;
   className?: string;
   dataTour?: string;
@@ -214,7 +220,7 @@ export default function ScanReceipt({
       }, 900);
       return;
     }
-    inputRef.current?.click();
+    (source === "files" ? galleryRef : inputRef).current?.click();
   }
 
   // Each photo (or several picked at once) is added to the current receipt.
@@ -370,7 +376,7 @@ export default function ScanReceipt({
     if (!expenseId && saveExpense && value > 0) {
       if (linking && match) {
         expenseId = match.id;
-        if (tripId && !match.tripId) update(match.id, { tripId, tripCategory });
+        if (tripId && !match.tripId) update(match.id, { tripId, tripCategory, outsideMonth: tripApart || undefined });
       } else {
         const { shekels, foreign } = fx.convert(value);
         expenseId = addExpenseNow({
@@ -380,7 +386,7 @@ export default function ScanReceipt({
           title: title || (tripId ? tripCategory : category),
           category: tripId ? TRIP_MONTH_CATEGORY : category,
           date,
-          ...(tripId ? { tripId, tripCategory } : {}),
+          ...(tripId ? { tripId, tripCategory, outsideMonth: tripApart } : {}),
           ...(installments > 1 ? { installments } : {}),
         });
       }

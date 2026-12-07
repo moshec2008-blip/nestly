@@ -32,3 +32,24 @@ describe("editing an expense", () => {
     expect(guessTripCategory("", "מסעדה")).toBe("אוכל");
   });
 });
+
+import { moneyTotals, spendingAmount } from "@/components/simple/moneyMath";
+import { withTripChoice, withoutTrip } from "@/components/simple/trips";
+
+describe("a trip kept apart from the month", () => {
+  const flight = { ...base, id: "f", amount: 3000, tripId: "t", tripCategory: "טיסות" } as FinanceTransaction;
+  const food = { ...base, id: "s", amount: 800, title: "סופר", category: "סופר" } as FinanceTransaction;
+  it("counts in the month by default", () => {
+    expect(moneyTotals([flight, food]).expense).toBe(3800);
+  });
+  it("is left out of the month's spending when the trip is apart", () => {
+    const apart = withTripChoice(flight, true);
+    expect(apart.outsideMonth).toBe(true);
+    expect(moneyTotals([apart, food]).expense).toBe(800);
+    expect(spendingAmount(apart)).toBe(0);
+    expect(withTripChoice(apart, false).outsideMonth).toBeUndefined();
+  });
+  it("counts again once it leaves the trip", () => {
+    expect(withoutTrip(withTripChoice(flight, true)).outsideMonth).toBeUndefined();
+  });
+});

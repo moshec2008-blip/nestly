@@ -179,6 +179,16 @@ export default function MoneyScreen() {
         <ScanReceipt className="s-big-action" dataTour="scan" acceptDrops />
         <ImportStatement className="s-big-action" />
       </div>
+      <ScanReceipt
+        className="s-link-row"
+        source="files"
+        label={
+          <>
+            קבלה שכבר צולמה — מהגלריה או מקובץ
+            <span aria-hidden="true">‹</span>
+          </>
+        }
+      />
       <p className="s-drop-hint">אפשר גם לגרור לכאן קבלות, תדפיסים וקובצי Excel מהמחשב.</p>
       {receipts.length > 0 && (
         <a href="#receipts" className="s-receipts-jump">
@@ -225,7 +235,8 @@ export default function MoneyScreen() {
                             </span>
                           )}
                         </span>
-                        {(item.title !== item.category || item.installment || item.foreign) && (
+                        {item.outsideMonth && <span className="s-row-sub">בטיול · לא נספר בחודש</span>}
+                        {!item.outsideMonth && (item.title !== item.category || item.installment || item.foreign) && (
                           <span className="s-row-sub">
                             {item.title !== item.category ? categoryLabel(item.category) : ""}
                             {item.title !== item.category && item.installment ? " · " : ""}
@@ -472,7 +483,8 @@ export default function MoneyScreen() {
               const trip = selected.tripId ? trips.find((item) => item.id === selected.tripId) : undefined;
               return trip ? (
                 <Link href={`/trips?id=${trip.id}`} className="s-text-button">
-                  <Icon name="plane" /> בטיול ״{trip.name}״{selected.tripCategory ? ` · ${selected.tripCategory}` : ""} ‹
+                  <Icon name="plane" /> בטיול ״{trip.name}״{selected.tripCategory ? ` · ${selected.tripCategory}` : ""}
+                  {selected.outsideMonth ? " · לא נספר בתקציב החודשי" : ""} ‹
                 </Link>
               ) : null;
             })()}
