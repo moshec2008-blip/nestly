@@ -40,6 +40,8 @@ export async function sendForReading(
   const token = data.session?.access_token;
   const started = Date.now();
   const payload = JSON.stringify(body);
+  // Cancelled while the session was being read: do not send a request nobody waits for any more.
+  if (signal.aborted) throw new StageError("send", "cancelled", 0);
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();

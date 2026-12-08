@@ -21,6 +21,8 @@ export function openGuide() {
 export default function GuideVideo() {
   const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
+  /** The file did not load or play: say so briefly; the sample receipt below stays available. */
+  const [failed, setFailed] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const show = () => setOpen(true);
@@ -31,6 +33,19 @@ export default function GuideVideo() {
   function close() {
     setOpen(false);
     setPlaying(false);
+    setFailed(false);
+  }
+
+  function play() {
+    const video = videoRef.current;
+    if (!video) return;
+    setFailed(false);
+    // After a failed load the element has to start over before it can play.
+    if (video.error) video.load();
+    void video.play().catch(() => {
+      setPlaying(false);
+      setFailed(true);
+    });
   }
 
   function tryIt() {
@@ -69,18 +84,27 @@ export default function GuideVideo() {
               aria-label="סרטון הדרכה: סריקת קבלה"
               onPlay={() => setPlaying(true)}
               onEnded={() => setPlaying(false)}
+              onError={() => {
+                setPlaying(false);
+                setFailed(true);
+              }}
             />
             {!playing && (
               <button
                 type="button"
                 className="s-guide-play"
                 aria-label="הפעלת הסרטון"
-                onClick={() => void videoRef.current?.play()}
+                onClick={play}
               >
                 <span aria-hidden="true">▶</span>
               </button>
             )}
           </div>
+          {failed && (
+            <p className="s-msg-err" role="alert">
+              הסרטון לא נטען כרגע. אפשר ללחוץ שוב על ההפעלה, או לנסות ישר עם קבלה לדוגמה.
+            </p>
+          )}
           <button type="button" className="s-primary" onClick={tryIt}>
             נסו עם קבלה לדוגמה
           </button>

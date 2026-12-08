@@ -56,6 +56,21 @@ const check = (ok, label, extra = '') => { if (!ok) fails++; console.log(`${ok ?
     await q.click('.s-menu-item:has-text("איך זה עובד")'); await q.waitForSelector('.s-guide-video');
     await q.screenshot({ path: __dirname + '/out/guide-menu.png' });
   }
+  // the video file fails to load: a short message, and "try with a sample receipt" still works
+  await ctx.route('**/guide/scan-receipt.mp4', (r) => r.abort());
+  const f = await ctx.newPage(); const errs3 = []; f.on('pageerror', (e) => errs3.push(e.message));
+  await f.goto('http://localhost:3100/', { waitUntil: 'networkidle' }); await f.waitForTimeout(500);
+  await f.locator('text=להציץ בלי להתחבר').click(); await f.waitForSelector('.s-tabbar'); await f.waitForTimeout(600);
+  await f.locator('.s-peek-guide').click(); await f.waitForSelector('.s-guide-video');
+  check(await f.locator('.s-guide [role=alert]').count() === 0, 'no error message before trying to play');
+  await f.click('.s-guide-play'); await f.waitForSelector('.s-guide [role=alert]', { timeout: 8000 }).catch(() => {});
+  check(await f.locator('.s-guide [role=alert]').count() === 1, 'video failed to load: a short message is shown', await f.locator('.s-guide [role=alert]').innerText().catch(() => ''));
+  check(await f.locator('.s-guide-play').isVisible(), 'the play button is still there (can try again)');
+  check(await f.locator('.s-guide >> text=נסו עם קבלה לדוגמה').isEnabled(), 'the sample-receipt button stays available');
+  await f.screenshot({ path: __dirname + '/out/guide-failed.png' });
+  await f.click('.s-guide >> text=נסו עם קבלה לדוגמה'); await f.waitForSelector('.s-sheet .s-amount input', { timeout: 8000 }).catch(() => {});
+  check(await f.locator('.s-sheet .s-amount input').count() === 1, 'and it opens the sample receipt even though the video failed');
+  check(errs3.length === 0, 'no page errors (failure case)', errs3.join('|'));
   check(errs.length + errs2.length === 0, 'no page errors', [...errs, ...errs2].join('|'));
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

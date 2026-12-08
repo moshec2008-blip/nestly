@@ -201,6 +201,8 @@ export default function ScanReceipt({
   // so a late answer never reopens the sheet or replaces what is on screen.
   const runRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  /** The next picked photo(s) replace the current ones ("צילום מחדש") instead of joining them. */
+  const replaceRef = useRef(false);
   const [sample, setSample] = useState(false);
 
   function close() {
@@ -222,7 +224,18 @@ export default function ScanReceipt({
       }, 900);
       return;
     }
-    (source === "files" ? galleryRef : inputRef).current?.click();
+    pick(source === "files" ? "files" : "camera", false);
+  }
+
+  /** Open the camera or the file picker. Nothing is touched until a photo is actually chosen and read in. */
+  function pick(input: "camera" | "files", replace: boolean) {
+    replaceRef.current = replace;
+    (input === "files" ? galleryRef : inputRef).current?.click();
+  }
+
+  /** After a failed reading: the old photo stays (for "לנסות שוב" and filling by hand) until a new one is in. */
+  function retake() {
+    pick(source === "files" ? "files" : "camera", true);
   }
 
   const startRef = useRef(start);
@@ -240,7 +253,9 @@ export default function ScanReceipt({
   async function onFile(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
-    await addFiles(files, false);
+    const replace = replaceRef.current;
+    replaceRef.current = false;
+    await addFiles(files, replace);
   }
 
   // Photos, PDFs, or files dragged in on a computer, all join the current receipt.
@@ -317,7 +332,10 @@ export default function ScanReceipt({
       setPhase("error");
     };
 
-    const slowHint = window.setTimeout(() => setSlow(true), 12_000);
+    const slowHint = window.setTimeout(() => {
+      if (runRef.current === run) setSlow(true);
+    }, 12_000);
+    setSlow(false);
     setSending(null);
     try {
       const images = pages.map(({ data, mimeType }) => ({ data, mimeType }));
@@ -358,8 +376,11 @@ export default function ScanReceipt({
       }
     } finally {
       window.clearTimeout(slowHint);
-      setSlow(false);
-      setSending(null);
+      // A late end of an older attempt must not wipe the progress of a newer one.
+      if (runRef.current === run) {
+        setSlow(false);
+        setSending(null);
+      }
     }
   }
 
@@ -581,7 +602,7 @@ export default function ScanReceipt({
               תמונות ייספר פעם אחת.
             </p>
             {pages.length < MAX_PAGES && (
-              <button type="button" className="s-big-action s-wide" onClick={() => inputRef.current?.click()}>
+              <button type="button" className="s-big-action s-wide" onClick={() => pick("camera", false)}>
                 <Icon name="camera" /> עוד חלק של אותה קבלה
               </button>
             )}
@@ -603,7 +624,7 @@ export default function ScanReceipt({
               למלא בעצמי, בלי AI
             </button>
             {pages.length < MAX_PAGES && (
-              <button type="button" className="s-text-button" onClick={() => galleryRef.current?.click()}>
+              <button type="button" className="s-text-button" onClick={() => pick("files", false)}>
                 או לבחור תמונה מהגלריה
               </button>
             )}
@@ -647,7 +668,7 @@ export default function ScanReceipt({
                 </button>
               </>
             )}
-            <button type="button" className="s-big-action s-wide" onClick={start}>
+            <button type="button" className="s-big-action s-wide" onClick={retake}>
               צילום מחדש
             </button>
           </div>
