@@ -16,7 +16,12 @@ const check = (ok, label, extra = '') => { if (!ok) fails++; console.log(`${ok ?
   const link = p.locator('.s-peek-guide');
   check(await link.count() === 1, 'demo bar has the guide link', await link.innerText());
   await link.focus(); await link.click(); await p.waitForSelector('.s-guide-video'); await p.waitForTimeout(800);
-  check(videoReqs.length > 0, 'video requested after opening', videoReqs.join(','));
+  check(videoReqs.every((u) => u.endsWith('.jpg')) && videoReqs.length > 0, 'opening loads only the title card, not the video file', videoReqs.join(','));
+  check(await p.locator('.s-guide-play').isVisible() && await p.locator('.s-guide >> text=בלי קול').count() === 1, 'a big play button and "no sound" note are shown');
+  await p.screenshot({ path: __dirname + '/out/guide-card.png' });
+  await p.click('.s-guide-play'); await p.waitForTimeout(800);
+  check(videoReqs.some((u) => u.endsWith('.mp4')), 'the video file loads on play', videoReqs.join(','));
+  check(await p.locator('.s-guide-play').count() === 0, 'play button gone while playing');
   const ok = await p.evaluate(async () => { const v = document.querySelector('.s-guide-video'); for (let i = 0; i < 30 && v.readyState < 1; i++) await new Promise(r => setTimeout(r, 200)); return { dur: Math.round(v.duration), w: v.videoWidth }; });
   check(ok.dur >= 20 && ok.dur <= 30, 'video loads, ~30s', JSON.stringify(ok));
   check(await p.locator('.s-guide >> text=נסו עם קבלה לדוגמה').isVisible(), 'try button under the video');

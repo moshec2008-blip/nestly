@@ -3899,8 +3899,10 @@ h3 .s-icon {
 
 /* Guide video */
 .s-guide { display: grid; gap: 12px; justify-items: center; }
-.s-guide-video { width: 100%; max-height: 46vh; border-radius: 16px; background: #1f2340; object-fit: contain; }
+.s-guide-video { width: 100%; height: 100%; border-radius: 16px; background: #1f2340; object-fit: contain; }
 .s-guide .s-primary { width: 100%; }
 .s-guide .s-hint { margin: 0; text-align: center; }
 .s-peek-guide { font-weight: 700; }
 .s-menu-group { margin: 8px 12px 2px; font-size: 12px; color: var(--s-muted, #6b6f85); }
+.s-guide-frame { position: relative; height: 46vh; aspect-ratio: 390 / 844; max-width: 100%; }
+.s-guide-play { position: absolute; top: auto; bottom: 10%; left: 0; right: 0; margin: auto; width: 76px; height: 76px; border-radius: 50%; border: 3px solid #fbf6ea; background: rgba(201, 162, 39, 0.95); color: #1f2340; font-size: 30px; display: grid; place-items: center; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); cursor: pointer; }
