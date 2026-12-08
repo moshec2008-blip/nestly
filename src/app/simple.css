@@ -3906,3 +3906,7 @@ h3 .s-icon {
 .s-menu-group { margin: 8px 12px 2px; font-size: 12px; color: var(--s-muted, #6b6f85); }
 .s-guide-frame { position: relative; height: 46vh; aspect-ratio: 390 / 844; max-width: 100%; }
 .s-guide-play { position: absolute; top: auto; bottom: 10%; left: 0; right: 0; margin: auto; width: 76px; height: 76px; border-radius: 50%; border: 3px solid #fbf6ea; background: rgba(201, 162, 39, 0.95); color: #1f2340; font-size: 30px; display: grid; place-items: center; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); cursor: pointer; }
+
+.s-line-head { display: flex; gap: 8px; align-items: center; }
+.s-line-head .s-input { flex: 1; }
+.s-line-amounts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }

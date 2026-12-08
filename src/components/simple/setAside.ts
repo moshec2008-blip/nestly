@@ -38,6 +38,18 @@ export type Maaser = {
   excluded?: string[];
 };
 
+/** A line in an event's budget: what it should cost and what was already paid. */
+export type EventLine = { id: string; name: string; planned: number; paid: number };
+
+/** Suggested lines for a simcha; the family picks, edits, or writes its own. */
+export const LINE_SUGGESTIONS = ["אולם", "קייטרינג", "מוזיקה", "צילום", "ביגוד", "הזמנות", "לינה ונסיעות"];
+
+export function linesTotals(lines: EventLine[]) {
+  const planned = lines.reduce((sum, line) => sum + line.planned, 0);
+  const paid = lines.reduce((sum, line) => sum + line.paid, 0);
+  return { planned, paid, left: Math.max(0, planned - paid), over: Math.max(0, paid - planned) };
+}
+
 export type SavingGoal = {
   id: string;
   kind: "event";
@@ -47,6 +59,10 @@ export type SavingGoal = {
   /** A simcha: one Gregorian date (YYYY-MM-DD). */
   date?: string;
   target?: number;
+  /** Budget lines (hall, catering...). When present, `target` is their planned total. */
+  lines?: EventLine[];
+  /** Payments entered on the lines are also recorded as ordinary expenses. */
+  flow?: boolean;
   saved: number;
   /** The occurrence `saved` belongs to (YYYY-MM-DD); a later one starts from 0. */
   cycle: string;
@@ -68,6 +84,17 @@ export function isSetAsideItem(value: unknown): value is SetAsideItem {
     typeof item.name === "string" &&
     typeof item.saved === "number" &&
     typeof item.cycle === "string" &&
+    (item.flow === undefined || typeof item.flow === "boolean") &&
+    (item.lines === undefined ||
+      (Array.isArray(item.lines) &&
+        item.lines.every(
+          (line) =>
+            line &&
+            typeof line.id === "string" &&
+            typeof line.name === "string" &&
+            typeof line.planned === "number" &&
+            typeof line.paid === "number"
+        ))) &&
     (item.date === undefined || typeof item.date === "string") &&
     (item.hebrew === undefined || (typeof item.hebrew.month === "string" && typeof item.hebrew.day === "number"))
   );

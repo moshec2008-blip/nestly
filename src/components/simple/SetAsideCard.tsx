@@ -8,10 +8,13 @@ import { MoneyForm } from "@/components/simple/QuickAdd";
 import {
   GIVING_CATEGORY,
   HOLIDAYS,
+  LINE_SUGGESTIONS,
   goalStatus,
+  linesTotals,
   lastYearExtra,
   maaserStatus,
   useSetAside,
+  type EventLine,
   type Maaser,
   type SavingGoal,
 } from "@/components/simple/setAside";
@@ -19,6 +22,7 @@ import type { FinanceTransaction } from "@/data/finance";
 import { Sheet } from "@/components/simple/ui";
 import { useModuleAccess } from "@/components/simple/wealth";
 import { formatHebrewDate } from "@/utils/hebrewDate";
+import { createUuid } from "@/utils/ids";
 
 type Editing =
   | { kind: "choose" }
@@ -38,7 +42,7 @@ function monthName(month: string) {
  * quiet card. Families that use none of it see only a small link.
  */
 export default function SetAsideCard() {
-  const { transactions } = useMoney();
+  const { transactions, add } = useMoney();
   const { maaser, goals, saveMaaser, saveGoal, putAside, removeGoal } = useSetAside();
   const canEdit = useModuleAccess("finance", "edit") === "edit";
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -99,6 +103,15 @@ export default function SetAsideCard() {
           today={today}
           transactions={transactions}
           onSave={(goal) => {
+            if (goal.flow) {
+              // Only what was newly paid since the last save becomes an expense.
+              for (const line of goal.lines ?? []) {
+                const before = editing.goal?.lines?.find((item) => item.id === line.id)?.paid ?? 0;
+                if (line.paid > before) {
+                  add({ type: "expense", amount: line.paid - before, title: `${goal.name} · ${line.name || "תשלום"}`, category: "אחר", date: today });
+                }
+              }
+            }
             saveGoal(goal);
             close();
           }}
@@ -184,6 +197,16 @@ export default function SetAsideCard() {
                     : `${formatHebrewDate(status.date)} · עוד ${status.months === 1 ? "חודש" : `${status.months} חודשים`}`}
                   {goal.target ? ` · נצבר ${formatMoney(status.saved)} מתוך ${formatMoney(goal.target)}` : ""}
                 </span>
+                {goal.lines && goal.lines.length > 0 && (
+                  <span className="s-row-sub">
+                    {(() => {
+                      const totals = linesTotals(goal.lines);
+                      return `שולם ${formatMoney(totals.paid)} מתוך ${formatMoney(totals.planned)} · ${
+                        totals.over > 0 ? `חריגה של ${formatMoney(totals.over)}` : `נשאר לשלם ${formatMoney(totals.left)}`
+                      }`;
+                    })()}
+                  </span>
+                )}
               </span>
               <span className="s-money-amount s-setaside-amount">
                 {status.passed
@@ -309,21 +332,26 @@ function GoalForm({
   const [name, setName] = useState(goal?.name ?? holiday?.name ?? "");
   const [date, setDate] = useState(goal?.date ?? "");
   const [target, setTarget] = useState(goal?.target ? String(goal.target) : "");
+  const [lines, setLines] = useState<EventLine[]>(goal?.lines ?? []);
+  const [flow, setFlow] = useState(goal?.flow ?? false);
+  const totals = linesTotals(lines);
+  const hasLines = lines.length > 0;
   const status = goal ? goalStatus(goal, today) : null;
   const [saved, setSaved] = useState(status?.saved ? String(status.saved) : "");
   const extra = hebrew ? lastYearExtra(hebrew, transactions, today) : null;
+  const targetValue = hasLines ? totals.planned : toNumber(target);
   const preview: SavingGoal = {
     id: "preview",
     kind: "event",
     name,
     ...(hebrew ? { hebrew } : { date }),
-    target: toNumber(target) || undefined,
+    target: targetValue || undefined,
     saved: toNumber(saved),
     cycle: "",
   };
-  const previewStatus = (hebrew || date) && toNumber(target) > 0 ? goalStatus(preview, today) : null;
+  const previewStatus = (hebrew || date) && targetValue > 0 ? goalStatus(preview, today) : null;
   const when = previewStatus ? previewStatus.date : hebrew ? goalStatus(preview, today).date : date;
-  const left = previewStatus ? Math.max(0, toNumber(target) - toNumber(saved)) : 0;
+  const left = previewStatus ? Math.max(0, targetValue - toNumber(saved)) : 0;
   const monthly = previewStatus ? Math.ceil(left / previewStatus.months / 10) * 10 : 0;
   const ready = name.trim() && (hebrew || date);
 
@@ -335,7 +363,8 @@ function GoalForm({
       id: goal?.id,
       name: name.trim(),
       ...(hebrew ? { hebrew } : { date }),
-      target: toNumber(target) || undefined,
+      target: targetValue || undefined,
+      ...(hasLines ? { lines, flow } : {}),
       saved: toNumber(saved),
       cycle: occurrence,
       lastMonth: goal?.lastMonth,
@@ -361,11 +390,32 @@ function GoalForm({
           {formatHebrewDate(when)} · {formatFriendlyDate(when)}
         </p>
       )}
-      <label className="s-field">
-        <span className="s-label">כמה צריך בערך?</span>
-        <input className="s-input" inputMode="numeric" value={target} onChange={(event) => setTarget(event.target.value)} placeholder="₪" />
-      </label>
-      {extra !== null && (
+      {isSimcha && (
+        <LinesEditor lines={lines} onChange={setLines} />
+      )}
+      {isSimcha && hasLines && (
+        <div className="s-field">
+          <p className="s-label" id="flow-label">איך לחשב את התשלומים?</p>
+          <div className="s-chips" role="group" aria-labelledby="flow-label">
+            <button type="button" className="s-chip" aria-pressed={flow} data-active={flow ? "true" : undefined} onClick={() => setFlow(true)}>
+              בשוטף — נרשם גם בהוצאות
+            </button>
+            <button type="button" className="s-chip" aria-pressed={!flow} data-active={!flow ? "true" : undefined} onClick={() => setFlow(false)}>
+              בנפרד — רק כאן
+            </button>
+          </div>
+          <p className="s-hint">
+            {flow ? "כל תשלום חדש שתוסיפו יירשם כהוצאה בכספים, ויספר בתקציב החודשי." : "התשלומים נשארים כאן ולא נכנסים להוצאות החודשיות."}
+          </p>
+        </div>
+      )}
+      {!hasLines && (
+        <label className="s-field">
+          <span className="s-label">כמה צריך בערך?</span>
+          <input className="s-input" inputMode="numeric" value={target} onChange={(event) => setTarget(event.target.value)} placeholder="₪" />
+        </label>
+      )}
+      {extra !== null && !hasLines && (
         <button type="button" className="s-chip-suggest" onClick={() => setTarget(String(extra))}>
           בשנה שעברה יצאו בתקופה הזו בערך {formatMoney(extra)} יותר מבחודש רגיל — להשתמש בסכום הזה
         </button>
@@ -388,5 +438,70 @@ function GoalForm({
         </button>
       )}
     </form>
+  );
+}
+
+/** The budget of a simcha: a line for each cost, what it should be and what was paid. */
+function LinesEditor({ lines, onChange }: { lines: EventLine[]; onChange: (lines: EventLine[]) => void }) {
+  const totals = linesTotals(lines);
+  const unused = LINE_SUGGESTIONS.filter((name) => !lines.some((line) => line.name === name));
+  const update = (id: string, patch: Partial<EventLine>) =>
+    onChange(lines.map((line) => (line.id === id ? { ...line, ...patch } : line)));
+  const add = (name: string) => onChange([...lines, { id: createUuid(), name, planned: 0, paid: 0 }]);
+
+  return (
+    <div className="s-form" role="group" aria-labelledby="lines-title">
+      <p className="s-label" id="lines-title">סעיפי ההוצאה</p>
+      {lines.map((line) => (
+        <div key={line.id} className="s-field">
+          <div className="s-line-head">
+            <input
+              className="s-input"
+              aria-label="שם הסעיף"
+              value={line.name}
+              onChange={(event) => update(line.id, { name: event.target.value })}
+              placeholder="למשל: אולם"
+            />
+            <button type="button" className="s-text-button" aria-label={`הסרת ${line.name || "סעיף"}`} onClick={() => onChange(lines.filter((item) => item.id !== line.id))}>
+              ✕
+            </button>
+          </div>
+          <div className="s-line-amounts">
+            <input
+              className="s-input"
+              inputMode="numeric"
+              aria-label={`${line.name || "סעיף"}: כמה אמור לעלות`}
+              value={line.planned ? String(line.planned) : ""}
+              onChange={(event) => update(line.id, { planned: toNumber(event.target.value) })}
+              placeholder="אמור לעלות ₪"
+            />
+            <input
+              className="s-input"
+              inputMode="numeric"
+              aria-label={`${line.name || "סעיף"}: כמה כבר שולם`}
+              value={line.paid ? String(line.paid) : ""}
+              onChange={(event) => update(line.id, { paid: toNumber(event.target.value) })}
+              placeholder="שולם ₪"
+            />
+          </div>
+        </div>
+      ))}
+      <div className="s-chips">
+        {unused.map((name) => (
+          <button key={name} type="button" className="s-chip" onClick={() => add(name)}>
+            + {name}
+          </button>
+        ))}
+        <button type="button" className="s-chip" onClick={() => add("")}>
+          + סעיף אחר
+        </button>
+      </div>
+      {lines.length > 0 && (
+        <p className="s-detail">
+          סך הכול {formatMoney(totals.planned)} · שולם {formatMoney(totals.paid)} ·{" "}
+          {totals.over > 0 ? `חריגה ${formatMoney(totals.over)}` : `נשאר לשלם ${formatMoney(totals.left)}`}
+        </p>
+      )}
+    </div>
   );
 }
