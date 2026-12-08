@@ -1,5 +1,6 @@
 "use client";
 
+import { IN_APP_BROWSER_EVENT, isInAppBrowser } from "@/lib/inAppBrowser";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 // Public project URL and publishable key. These are safe to ship to the
@@ -34,7 +35,12 @@ export function getSupabase(): SupabaseClient {
   return client;
 }
 
-export async function signInWithGoogle() {
+/** Returns false (and asks to open a real browser) when Google sign-in cannot work here. */
+export async function signInWithGoogle(): Promise<boolean> {
+  if (typeof window !== "undefined" && isInAppBrowser(navigator.userAgent)) {
+    window.dispatchEvent(new Event(IN_APP_BROWSER_EVENT));
+    return false;
+  }
   const redirectTo =
     typeof window === "undefined" ? undefined : `${window.location.origin}/`;
 
@@ -45,6 +51,7 @@ export async function signInWithGoogle() {
       queryParams: { prompt: "select_account" },
     },
   });
+  return true;
 }
 
 export async function signOutEverywhere() {

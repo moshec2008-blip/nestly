@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Heebo } from "next/font/google";
 import AuthSessionProvider from "@/components/auth/AuthSessionProvider";
+import InAppBrowserNotice from "@/components/auth/InAppBrowserNotice";
 import OfflineSupport from "@/components/pwa/OfflineSupport";
 import { brand } from "@/lib/branding";
 import "./globals.css";
@@ -47,6 +48,7 @@ export default function RootLayout({
           דלג לתוכן המרכזי
         </a>
         <AuthSessionProvider>{children}</AuthSessionProvider>
+        <InAppBrowserNotice />
         <OfflineSupport />
       </body>
     </html>
