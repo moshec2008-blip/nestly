@@ -50,7 +50,10 @@ export default function PeekBanner() {
             // Leave the look first: nothing from it moves to the new account.
             clearPeek();
             void isGoogleSignInEnabled()
-              .then((enabled) => (enabled ? signInWithGoogle() : window.location.assign("/")))
+              .then((enabled) => {
+                if (enabled) return signInWithGoogle();
+                window.location.assign("/");
+              })
               .catch(() => window.location.assign("/"));
           }}
         >

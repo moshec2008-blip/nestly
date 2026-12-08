@@ -88,7 +88,7 @@ function GoogleButton() {
         aria-describedby="nestly-google-hint"
         onClick={() => {
           setBusy(true);
-          void signInWithGoogle().catch(() => setBusy(false));
+          void signInWithGoogle().then((started) => { if (!started) setBusy(false); }).catch(() => setBusy(false));
         }}
         className="nestly-google-white mt-6 flex min-h-[56px] w-full items-center justify-center gap-3 rounded-2xl text-[16px] font-bold"
       >
