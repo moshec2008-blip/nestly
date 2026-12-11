@@ -1,6 +1,7 @@
 // Read a bank or credit-card statement (photo, PDF, or spreadsheet text) and
 // return its transactions for the family to review. Nothing is saved here.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { aiLimitMessage } from "../_shared/aiLimit.ts";
 import { callModels } from "../_shared/callModels.ts";
 
 const CORS = {
@@ -153,6 +154,10 @@ Deno.serve(async (req) => {
   if (files.reduce((sum, file) => sum + file.data.length * 0.75, 0) > MAX_BYTES) {
     return json({ error: "input", message: "הקובץ גדול מדי. נסו לייבא חודש אחד בכל פעם." }, 413);
   }
+
+  // The family's daily limit on automatic reading.
+  const limitMessage = await aiLimitMessage(supabase, "תדפיסים");
+  if (limitMessage) return json({ error: "family-limit", message: limitMessage }, 429);
 
   const trip = body.kind === "trip";
   const parts: unknown[] = [{ text: trip ? tripPrompt : prompt }];

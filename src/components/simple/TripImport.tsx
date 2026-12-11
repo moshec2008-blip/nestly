@@ -130,7 +130,7 @@ export default function TripImport({ trip }: { trip: Trip }) {
         try {
           const context = (invokeError as { context?: Response } | null)?.context;
           const body = context ? await context.json() : response;
-          if (body?.error === "quota" || body?.reason === "quota" || body?.error === "auth") message = body.message ?? message;
+          if (body?.error === "quota" || body?.reason === "quota" || body?.error === "auth" || body?.error === "family-limit") message = body.message ?? message;
         } catch {
           // keep the general message
         }
