@@ -1,6 +1,7 @@
 // Scan a receipt or bill photo with Gemini and return structured data.
 // Only signed-in family members may call it; the Gemini key never leaves
 // the server. Nothing is saved here: the app shows the result for review.
+import { aiLimitMessage } from "../_shared/aiLimit.ts";
 import { callModels } from "../_shared/callModels.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -143,7 +144,11 @@ Deno.serve(async (req) => {
     return json({ error: "input", message: "אפשר לסרוק תמונה או PDF בלבד." }, 415);
   }
 
-  // 3. Gemini (see callModels: retries a busy model once, then the next one, within ~50s).
+  // 3. The family's daily limit on automatic reading.
+  const limitMessage = await aiLimitMessage(supabase, "קבלות");
+  if (limitMessage) return json({ error: "family-limit", message: limitMessage }, 429);
+
+  // 4. Gemini (see callModels: retries a busy model once, then the next one, within ~50s).
   const started = Date.now();
   const outcome = await callModels(MODELS, (model, signal) =>
     fetch(
