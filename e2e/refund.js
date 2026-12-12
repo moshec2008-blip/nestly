@@ -19,7 +19,7 @@ const state = async (p) => clean(await p.locator('.s-hero-money').innerText()) +
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
   console.log('before:', await state(p));
-  await p.click('.s-big-in'); await p.keyboard.type('120'); await p.keyboard.press('Enter'); await p.keyboard.type('החזר זארה');
+  await p.click('.s-income-link'); await p.keyboard.type('120'); await p.keyboard.press('Enter'); await p.keyboard.type('החזר זארה');
   console.log('form line:', clean(await p.locator('.s-quick-details').innerText()));
   await p.click('.s-quick-details'); await a11y(p, 'refund form');
   await p.click('.s-sheet button[type=submit]'); await p.waitForTimeout(300);

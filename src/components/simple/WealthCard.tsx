@@ -3,17 +3,20 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { formatMoney } from "@/components/simple/format";
-import { debtLeft, recordDueRepayments, summarize, useModuleAccess, useWealth } from "@/components/simple/wealth";
+import { summarizeBalances } from "@/components/simple/balances";
+import { useLoans } from "@/components/simple/loans";
+import { recordDueRepayments, useModuleAccess, useWealth } from "@/components/simple/wealth";
 import { Icon } from "@/components/simple/icons";
 
 /** Entry to balances and debts ("the full picture") from the money screen (hidden without access). */
 export default function WealthCard() {
   const access = useModuleAccess("wealth", "none");
   const { items } = useWealth();
+  const { entries } = useLoans();
   if (!access || access === "none") return null;
 
-  const summary = summarize(items);
-  const open = items.filter((item) => item.kind === "loan" || (item.kind === "debt" && debtLeft(item) > 0)).length;
+  const summary = summarizeBalances(items, entries);
+  const empty = items.length === 0 && entries.length === 0;
 
   return (
     <Link href="/wealth" className="h-line w-entry" data-tour="wealth">
@@ -23,9 +26,9 @@ export default function WealthCard() {
       <span className="h-line-text">
         <strong>יתרות וחובות</strong>
         <span className="w-entry-sub">
-          {items.length === 0
+          {empty
             ? "חשבונות, חסכונות, הלוואות וחובות — מה יש לנו ומה עלינו"
-            : `שווי נקי ${summary.net < 0 ? "−" : ""}${formatMoney(Math.abs(summary.net))}${open ? ` · ${open} הלוואות וחובות` : ""}`}
+            : `יש לנו ${formatMoney(summary.assets)} · חייבים לנו ${formatMoney(summary.owedToUs)} · אנחנו חייבים ${formatMoney(summary.weOwe)}`}
         </span>
       </span>
       <span className="h-line-chevron" aria-hidden="true">‹</span>

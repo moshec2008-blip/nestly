@@ -3927,3 +3927,18 @@ h3 .s-icon {
 .l-amount-muted { color: var(--s-ink-faint); }
 .l-expected { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; background: var(--s-warn-soft); font-size: 15px; }
 .l-ledger-link { display: block; margin: 0 18px 8px; }
+
+/* Money screen: budget inside the month summary, secondary actions, one planning entry */
+.s-hero-budget { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.18); }
+.s-hero-budget-line { margin: 0 0 8px; font-size: 15px; opacity: 0.9; }
+.s-hero-budget-line strong { font-variant-numeric: tabular-nums; }
+.s-hero-budget-track { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.2); overflow: hidden; }
+.s-hero-budget-fill { height: 100%; border-radius: 999px; background: #8fd6a8; }
+.s-hero-budget[data-over="true"] .s-hero-budget-fill { background: #ff9d8f; }
+.s-secondary-actions .s-link-row { min-height: 48px; justify-content: center; text-align: center; }
+.s-planning { padding: 0; overflow: hidden; }
+.s-planning-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 64px; padding: 14px 18px; background: none; border: 0; font: inherit; color: inherit; text-align: right; cursor: pointer; }
+.s-planning-toggle .s-row-sub { display: block; }
+.s-planning-toggle .s-chev[data-open="true"] { transform: rotate(-90deg); }
+.s-planning-panel { padding: 0 12px 14px; }
+.s-active-trip { margin: 0; }

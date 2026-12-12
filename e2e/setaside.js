@@ -14,7 +14,7 @@ const rows = async (p) => (await p.locator('.s-setaside .s-row').allInnerTexts()
     const t = (id,type,amount,category,date) => ({id,title:category,category,amount,type,date,status:'done'});
     localStorage.setItem(FIN, JSON.stringify([t('a','income',10000,'משכורת','2026-11-01'), t('b','income',12000,'משכורת','2026-12-01'), t('c','income',500,'החזר','2026-12-02'), t('d','expense',700,'צדקה','2026-11-20'), t('e','expense',900,'סופר','2026-12-02')])); }, [FIN]);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-  await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
+  await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300); await p.click('.s-planning-toggle');
   await p.click('text=הפרשות: מעשרות, חגים ושמחות'); await p.waitForTimeout(200);
   await a11y(p, 'choose sheet');
   await p.click('.s-choice-row:has-text("מעשרות")');
@@ -39,7 +39,7 @@ const rows = async (p) => (await p.locator('.s-setaside .s-row').allInnerTexts()
   console.log('total:', await p.locator('.s-setaside-total').innerText());
   console.log('rows:', await rows(p));
   await p.click('.s-setaside-action:has-text("הפרשנו")'); await p.waitForTimeout(300);
-  await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(300);
+  await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(300); await p.click('.s-planning-toggle');
   console.log('after put aside + reload:', await rows(p), '| done marks:', await p.locator('.s-setaside-amount:has-text("הופרש החודש")').count(), '| total:', await p.locator('.s-setaside-total').innerText().catch(() => '-'));
   console.log('transactions:', await p.evaluate((FIN) => JSON.parse(localStorage.getItem(FIN)).map(t => t.title + ':' + t.amount + ':' + t.category).join(' | '), FIN));
   await a11y(p, '/finance');

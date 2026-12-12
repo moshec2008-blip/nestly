@@ -37,6 +37,8 @@ export type Loan = {
   endMonth?: string;
   /** Record the repayment as an expense every month. */
   autoExpense?: boolean;
+  /** Extra repayments recorded by hand; each one lowered `amount`. */
+  payments?: DebtPayment[];
   updatedAt: string;
 };
 
@@ -52,6 +54,12 @@ export type Debt = {
   since: string;
   note?: string;
   payments: DebtPayment[];
+  /**
+   * The same person may also appear in the loans ledger. Until the family says
+   * whether this is the same debt, it is not counted in the totals:
+   * "separate" = another debt, count it; "same" = already in the ledger, leave it out.
+   */
+  dup?: "separate" | "same";
   updatedAt: string;
 };
 
@@ -190,7 +198,23 @@ export function useWealth() {
     );
   }, []);
 
-  return { items, save, remove, addPayment };
+  /** A repayment on a loan: lowers what is left and keeps the line for the history. */
+  const addLoanPayment = useCallback((id: string, payment: DebtPayment) => {
+    mutate<WealthItem>(storageKeys.wealth, isWealthItem, (current) =>
+      current.map((item) =>
+        item.id === id && item.kind === "loan"
+          ? {
+              ...item,
+              amount: Math.max(0, Math.round((item.amount - payment.amount) * 100) / 100),
+              payments: [...(item.payments ?? []), payment],
+              updatedAt: new Date().toISOString(),
+            }
+          : item
+      )
+    );
+  }, []);
+
+  return { items, save, remove, addPayment, addLoanPayment };
 }
 
 /** Record this month's loan repayments as expenses (runs quietly when the area is open). */

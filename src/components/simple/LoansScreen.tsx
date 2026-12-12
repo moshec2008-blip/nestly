@@ -35,7 +35,7 @@ const CHOICES: Array<{ id: Choice; label: string; hint: string; icon: string }> 
   { id: "expected-from-us", label: "החזר צפוי מאיתנו", hint: "אנחנו אמורים להחזיר, עוד לא שילמנו", icon: "⏳" },
 ];
 
-type Draft = {
+export type Draft = {
   id: string;
   choice: Choice | null;
   person: string;
@@ -50,7 +50,7 @@ type Draft = {
 };
 
 const STEPS = ["kind", "person", "amount", "date", "topic", "method", "review"] as const;
-type Step = (typeof STEPS)[number];
+export type Step = (typeof STEPS)[number];
 
 type View =
   | { type: "wizard"; draft: Draft; step: Step; editing: boolean }
@@ -68,11 +68,11 @@ function choiceOf(entry: LoanEntry): Choice {
   return entry.direction === "from-us" ? "expected-from-us" : "expected-to-us";
 }
 
-function blankDraft(person = ""): Draft {
+export function blankDraft(person = ""): Draft {
   return { id: newLoanId(), choice: null, person, amount: "", date: todayIso(), topic: "", method: "", via: "", note: "", createdAt: new Date().toISOString() };
 }
 
-function draftOf(entry: LoanEntry): Draft {
+export function draftOf(entry: LoanEntry): Draft {
   return {
     id: entry.id,
     choice: choiceOf(entry),
@@ -117,7 +117,7 @@ function signedClass(entry: LoanEntry) {
 }
 
 /** One question at a time, then a sentence that says what will be saved. */
-function Wizard({
+export function Wizard({
   draft: initial,
   step: initialStep,
   editing,
@@ -385,7 +385,7 @@ function Wizard({
   );
 }
 
-function PaidForm({ entry, methods, onSave }: { entry: LoanEntry; methods: string[]; onSave: (date: string, method: string) => void }) {
+export function PaidForm({ entry, methods, onSave }: { entry: LoanEntry; methods: string[]; onSave: (date: string, method: string) => void }) {
   const [date, setDate] = useState(todayIso());
   const [method, setMethod] = useState(methods[0] ?? "לא ידוע");
   return (
@@ -408,7 +408,7 @@ function PaidForm({ entry, methods, onSave }: { entry: LoanEntry; methods: strin
   );
 }
 
-function EntryRow({ entry, onOpen, disabled }: { entry: LoanEntry; onOpen: () => void; disabled: boolean }) {
+export function EntryRow({ entry, onOpen, disabled }: { entry: LoanEntry; onOpen: () => void; disabled: boolean }) {
   return (
     <li>
       <button type="button" className="s-row s-row-button" disabled={disabled} onClick={onOpen}>
@@ -615,7 +615,7 @@ export default function LoansScreen() {
   );
 }
 
-function PersonDetail({
+export function PersonDetail({
   name,
   entries,
   canEdit,

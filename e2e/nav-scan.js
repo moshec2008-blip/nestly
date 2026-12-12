@@ -56,13 +56,14 @@ const check = (ok, label, extra = '') => { if (!ok) fails++; console.log(`${ok ?
   check(new URL(p.url()).pathname === '/shopping' && await p.locator('.s-chip[aria-checked="true"]:has-text("הקבועים שלנו")').count() === 1, 'from the saved screen: switches to regulars in place (same page)');
   check(reads === 2, 'two scans read, no more', String(reads));
 
-  // 3. Money: trips under the main actions.
+  // 3. Money: main actions, then the month summary, then the single planning entry (trips inside it).
   await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(500);
+  await p.click('.s-planning-toggle'); await p.waitForTimeout(200);
   const order = await p.evaluate(() => {
     const y = (sel) => document.querySelector(sel)?.getBoundingClientRect().top ?? -1;
     return { expense: y('[data-tour="money-buttons"]'), trips: y('.s-trips-link'), summary: y('.s-summary'), budget: y('.s-budget, [class*="budget"]') };
   });
-  check(order.expense < order.trips && (order.summary < 0 || order.trips < order.summary), 'money: the trips link sits under the main actions, above the month summary', JSON.stringify(order));
+  check(order.expense < order.summary && order.summary < order.trips, 'money: actions, then the month summary, then planning (with the trips link)', JSON.stringify(order));
   check((await p.locator('.s-trips-link').innerText()).trim().startsWith('טיולים · תקציב והוצאות'), 'and is named "טיולים · תקציב והוצאות"');
   await p.screenshot({ path: __dirname + '/out/nav-money.png' });
   check(errs.length === 0, 'no page errors', errs.join('|'));

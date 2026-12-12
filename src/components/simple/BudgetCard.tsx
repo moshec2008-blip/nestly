@@ -133,3 +133,35 @@ export default function BudgetCard({ month, isCurrentMonth }: { month: string; i
     </section>
   );
 }
+
+/** The budget in one line inside the month summary: spent of planned, and what is left. Nothing without a budget. */
+export function BudgetMini({ month }: { month: string }) {
+  const { transactions } = useMoney();
+  const { budget } = useBudget();
+  if (budget === null) return null;
+  const status = budgetStatus(budget, monthExpenses(transactions, month));
+  const isOver = status.over > 0;
+  return (
+    <div className="s-hero-budget" data-over={isOver ? "true" : undefined}>
+      <p className="s-hero-budget-line">
+        מתוך תקציב <strong>{formatMoney(status.budget)}</strong> ·{" "}
+        {isOver ? (
+          <>
+            חריגה <strong>{formatMoney(status.over)}</strong>
+          </>
+        ) : (
+          <>
+            נותר <strong>{formatMoney(status.left)}</strong>
+          </>
+        )}
+      </p>
+      <div
+        className="s-hero-budget-track"
+        role="img"
+        aria-label={`נוצלו ${Math.round((status.spent / status.budget) * 100)} אחוז מהתקציב`}
+      >
+        <div className="s-hero-budget-fill" style={{ width: `${status.share * 100}%` }} />
+      </div>
+    </div>
+  );
+}

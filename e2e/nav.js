@@ -13,7 +13,7 @@ const path = () => location.pathname + location.search;
   const w = () => p.waitForTimeout(400);
   // 1. trips
   await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await w();
-  await p.click('.s-trips-link'); await w();
+  await p.click('.s-planning-toggle'); await p.click('.s-trips-link'); await w();
   await p.click('text=אילת'); await w(); console.log('trip opened:', await where());
   await p.goBack(); await w(); console.log('Back →', await where(), '| list shown:', await p.locator('text=טיול חדש').count() > 0);
   await p.goForward(); await w(); console.log('Forward →', await where(), '| detail shown:', await p.locator('text=כל הטיולים').count() > 0);

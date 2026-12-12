@@ -6,7 +6,7 @@ let fail = 0; const ok = (c, m) => { console.log(c ? 'PASS' : 'FAIL', m); if (!c
  await ctx.addInitScript(([FIN]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance']) localStorage.setItem('nestly-tour-'+s,'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen');
    localStorage.setItem(FIN, JSON.stringify([])); }, [FIN]);
  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
- await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
+ await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300); await p.click('.s-planning-toggle');
  await p.click('text=הפרשות: מעשרות, חגים ושמחות');
  await p.click('.s-choice-row:has-text("שמחה")');
  await p.fill('input[placeholder="למשל: חתונה של יעקב"]', 'חתונה דניאל'); await p.fill('.s-sheet input[type=date]', '2027-06-01');
@@ -34,7 +34,7 @@ let fail = 0; const ok = (c, m) => { console.log(c ? 'PASS' : 'FAIL', m); if (!c
  console.log('  card:', card);
  ok(/שולם ₪?20,000 מתוך ₪?73,000/.test(card) || (/שולם/.test(card) && /73,000/.test(card)), 'card shows paid vs planned');
  ok(/נשאר לשלם/.test(card), 'card shows left to pay');
- await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(300);
+ await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(300); await p.click('.s-planning-toggle');
  await p.click('.s-setaside .s-row');
  ok(await p.locator('input[aria-label="כיסא קלה: כמה אמור לעלות"]').inputValue() === '5000', 'lines persist after reload and edit');
  ok(await p.locator('.s-sheet .s-chip[aria-pressed=true]:has-text("בשוטף")').count() === 1, 'flow choice persisted');

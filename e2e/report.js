@@ -18,7 +18,7 @@ const clean = (t) => t.replace(/\s+/g, ' ').trim();
     const t = (id, title, category, amount, type, extra) => ({ id, title, category, amount, type, date: today, status: 'done', ...extra });
     localStorage.setItem(FIN, JSON.stringify([t('a','משכורת','משכורת',8000,'income'), t('b','שופרסל','סופר',500,'expense'), t('c','החזר זארה','החזר',50,'income',{refundOf:'ביגוד'}), t('d','זארה','ביגוד',200,'expense',{installment:{group:'g',index:1,count:3,total:600}})])); }, [FIN, today]);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-  await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
+  await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300); await p.click('.s-planning-toggle');
   const hero = clean(await p.locator('.s-hero-money').innerText());
   await p.click('.s-report-link'); await p.waitForTimeout(300);
   console.log('sheet:', clean(await p.locator('.s-sheet .s-hint').innerText()));

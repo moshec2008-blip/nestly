@@ -16,7 +16,7 @@ const fixedExp = (p) => p.evaluate((FIN) => JSON.parse(localStorage.getItem(FIN)
   const ctx = await b.newContext(opts);
   await ctx.addInitScript(() => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance','tasks']) localStorage.setItem('nestly-tour-'+s,'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen'); });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-  await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
+  await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300); await p.click('.s-planning-toggle');
   await p.click('text=תשלומים קבועים: ארנונה, ועד בית, ביטוח');
   await p.fill('input[placeholder="למשל: ארנונה"]', 'ועד בית'); await p.fill('.s-sheet input[placeholder="₪"]', '300'); await p.fill('input[placeholder="למשל 10"]', String(day));
   console.log('form hints:', (await p.locator('.s-sheet .s-hint').allInnerTexts()).map(clean).join(' / '));
@@ -36,8 +36,8 @@ const fixedExp = (p) => p.evaluate((FIN) => JSON.parse(localStorage.getItem(FIN)
   await p.locator('li:has-text("לשלם ארנונה") button').first().click(); await p.waitForSelector('.s-paid');
   console.log('prompt:', clean(await p.locator('.s-paid-title').innerText()), '| amount:', await p.locator('.s-paid input[aria-label="כמה יצא"]').inputValue(), '|', clean(await p.locator('.s-paid .s-hint').innerText()));
   await p.click('.s-paid button[type=submit]'); await p.waitForTimeout(300);
-  await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(500);
-  await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(500);
+  await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(500); await p.click('.s-planning-toggle');
+  await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(500); await p.click('.s-planning-toggle');
   console.log('card after:', clean(await p.locator('.s-fixed .s-list').innerText()));
   console.log('expenses after reload:', await fixedExp(p));
   console.log('errors:', errs.join('|') || 'none'); await ctx.close(); }

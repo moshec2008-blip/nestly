@@ -13,14 +13,13 @@ import {
 } from "@/components/simple/data";
 import { formatFriendlyDate, formatMoney, formatMonth, todayIso } from "@/components/simple/format";
 import { MoneyForm } from "@/components/simple/QuickAdd";
-import BudgetCard from "@/components/simple/BudgetCard";
+import BudgetCard, { BudgetMini } from "@/components/simple/BudgetCard";
 import SetAsideCard from "@/components/simple/SetAsideCard";
 import FixedCard from "@/components/simple/FixedCard";
 import ReportButton from "@/components/simple/ReportButton";
 import FileDrop from "@/components/simple/FileDrop";
 import MonthSummary from "@/components/simple/MonthSummary";
 import WealthCard from "@/components/simple/WealthCard";
-import LoansCard from "@/components/simple/LoansCard";
 import ImportStatement from "@/components/simple/ImportStatement";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
@@ -41,10 +40,29 @@ function monthKey(year: number, month: number) {
   return `${year}-${String(month + 1).padStart(2, "0")}`;
 }
 
+/** A small shortcut to the trip that is on now. */
+function ActiveTripLink() {
+  const { trips } = useTrips();
+  const today = todayIso();
+  const active = trips.find(
+    (trip) => !trip.ended && (!trip.startDate || trip.startDate <= today) && (!trip.endDate || trip.endDate >= today)
+  );
+  if (!active) return null;
+  return (
+    <Link href="/trips" className="s-card s-link-row s-active-trip">
+      <span>
+        <Icon name="plane" /> {active.name} · הטיול הפעיל
+      </span>
+      <span aria-hidden="true">‹</span>
+    </Link>
+  );
+}
+
 export default function MoneyScreen() {
   const { transactions, remove, update, add } = useMoney();
   const now = new Date();
   const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() });
+  const [planningOpen, setPlanningOpen] = useState(false);
   const [adding, setAdding] = useState<"income" | "expense" | null>(null);
   const [selected, setSelected] = useState<FinanceTransaction | null>(null);
   const receipts = useReceipts();
@@ -164,54 +182,32 @@ export default function MoneyScreen() {
             יצא <strong>{formatMoney(expense)}</strong>
           </div>
         </div>
+        <BudgetMini month={key} />
       </section>
 
-      {/* Daily actions first (add, scan, find a receipt); planning tools below. */}
+      {/* The month first: what went out, where, and the last entries. Planning tools sit in one entry below. */}
       <div className="s-row-2" data-tour="money-buttons">
         <button type="button" className="s-big-action s-big-out" onClick={() => setAdding("expense")}>
-          <span aria-hidden="true">−</span> הוצאה
+          <span aria-hidden="true">−</span> הוספת הוצאה
         </button>
-        <button type="button" className="s-big-action s-big-in" onClick={() => setAdding("income")}>
-          <span aria-hidden="true">+</span> הכנסה
-        </button>
-      </div>
-
-      <div className="s-row-2">
         <ScanReceipt className="s-big-action" dataTour="scan" acceptDrops />
-        <ImportStatement className="s-big-action" />
       </div>
-      <ScanReceipt
-        className="s-link-row"
-        source="files"
-        label={
-          <>
-            קבלה שכבר צולמה — מהגלריה או מקובץ
-            <span aria-hidden="true">‹</span>
-          </>
-        }
-      />
-      <Link href="/trips" className="s-card s-link-row s-trips-link">
-        <span>
-          <Icon name="plane" /> טיולים · תקציב והוצאות
-        </span>
-        <span aria-hidden="true">‹</span>
-      </Link>
+      <div className="s-row-2 s-secondary-actions">
+        <button type="button" className="s-link-row s-income-link" onClick={() => setAdding("income")}>
+          <span>
+            <span aria-hidden="true">+</span> הוספת הכנסה
+          </span>
+        </button>
+        <ScanReceipt
+          className="s-link-row"
+          source="files"
+          label={<span>מהגלריה או מקובץ</span>}
+        />
+      </div>
       <p className="s-drop-hint">אפשר גם לגרור לכאן קבלות, תדפיסים וקובצי Excel מהמחשב.</p>
-      {receipts.length > 0 && (
-        <a href="#receipts" className="s-receipts-jump">
-          <Icon name="receipt" size={16} /> הקבלות שלנו · {receipts.length} <span aria-hidden="true">‹</span>
-        </a>
-      )}
       <FileDrop />
-      <BudgetCard month={key} isCurrentMonth={isCurrentMonth} />
-      <FixedCard />
-      <SetAsideCard />
-      <WealthCard />
-      <LoansCard />
 
       <MonthSummary items={monthItems} hidden={selected !== null} onOpenTransaction={setSelected} />
-
-      <ReportButton month={key} />
 
       <section className="s-card">
         <header className="s-card-header">
@@ -260,6 +256,12 @@ export default function MoneyScreen() {
           ))
         )}
       </section>
+
+      {receipts.length > 0 && (
+        <a href="#receipts" className="s-receipts-jump">
+          <Icon name="receipt" size={16} /> הקבלות שלנו · {receipts.length} <span aria-hidden="true">‹</span>
+        </a>
+      )}
 
       <section className="s-card" data-tour="receipts" id="receipts">
         <header className="s-card-header">
@@ -337,6 +339,39 @@ export default function MoneyScreen() {
               );
             })()}
           </>
+        )}
+      </section>
+
+      <ActiveTripLink />
+      <section className="s-card s-planning" data-tour="planning">
+        <button
+          type="button"
+          className="s-planning-toggle"
+          aria-expanded={planningOpen}
+          aria-controls="planning-panel"
+          onClick={() => setPlanningOpen((open) => !open)}
+        >
+          <span>
+            <strong>תכנון וניהול</strong>
+            <span className="s-row-sub">טיולים, תשלומים קבועים, תקציב, אירועים, יתרות, ייבוא וייצוא</span>
+          </span>
+          <span className="s-chev" aria-hidden="true" data-open={planningOpen ? "true" : undefined}>‹</span>
+        </button>
+        {planningOpen && (
+          <div id="planning-panel" className="s-planning-panel s-stack">
+            <Link href="/trips" className="s-link-row s-trips-link">
+              <span>
+                <Icon name="plane" /> טיולים · תקציב והוצאות
+              </span>
+              <span aria-hidden="true">‹</span>
+            </Link>
+            <FixedCard />
+            <BudgetCard month={key} isCurrentMonth={isCurrentMonth} />
+            <SetAsideCard />
+            <WealthCard />
+            <ImportStatement className="s-link-row" />
+            <ReportButton month={key} />
+          </div>
         )}
       </section>
 

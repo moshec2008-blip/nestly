@@ -7,7 +7,7 @@
 |---|---|---|
 | בית | `HomeScreen.tsx` | צעד פתיחה אחד, קניות קומפקטי, כרטיס כספים כהה (`h-money`) עם סריקה/הוצאה, ״השבוע״ (משימות, `useTaskToggle`) |
 | קניות | `ShoppingScreen.tsx` | `ListView` (רשימה, צפי מחיר, ״כמה יצא?״ = `PaidPrompt` על מוצרים `settled!=true` מ־3 ימים), `RegularsView` (״הקבועים שלנו״, `SwipeRow`, ביטול 6 שנ׳, ״לא נקנו מזמן״) |
-| כספים | `MoneyScreen.tsx` | חודש, כרטיס כהה, `BudgetCard`, כפתורי הוצאה/הכנסה/סריקה/ייבוא, `SetAsideCard`, `WealthCard`, `MonthSummary`, שורת טיולים, ״מה היה החודש״ (שורות עם `s-chev`), ״הקבלות שלנו״ (`#receipts`, קיצור `s-receipts-jump`) + גיליון קבלה (צילום), גיליון תנועה (קטגוריה, טיול, ״פתיחת הקבלה״ דרך `receiptOf` = expenseId→קבלה; סימן `s-has-receipt` בשורה) |
+| כספים | `MoneyScreen.tsx` | סדר: חודש → כרטיס כהה (+`BudgetMini` תקציב קומפקטי) → הוספת הוצאה / סריקת קבלה (ראשיות), הוספת הכנסה / מהגלריה או מקובץ (משניות, `s-secondary-actions`) → `MonthSummary` → ״מה היה החודש״ → קיצור לקבלות (`s-receipts-jump`) → ״הקבלות שלנו״ (`#receipts`) → `ActiveTripLink` (טיול פעיל) → ״תכנון וניהול״ (`s-planning-toggle`, נפתח/נסגר; בפנים: טיולים, `FixedCard`, `BudgetCard`, `SetAsideCard`, `WealthCard`, `ImportStatement`, `ReportButton`) + גיליון קבלה (צילום), גיליון תנועה (קטגוריה, טיול, ״פתיחת הקבלה״ דרך `receiptOf`; סימן `s-has-receipt`) |
 | משימות | `TasksScreen.tsx` | קבוצות לפי תאריך, `useTaskToggle` |
 | טיולים | `TripsScreen.tsx` + `trips.ts` | `/trips`, `?id=`; `useTrips`, `tripSummary`, `guessTripCategory(category,title)` |
 | מעטפת | `SimpleShell.tsx`, `QuickAdd.tsx` (פלוס: `MoneyForm` עם `category?`, `TaskForm`), `ui.tsx` (`Sheet`, `Chips`, `Empty`, `CheckCircle`), `icons.tsx` (`Icon`) |
@@ -50,3 +50,5 @@
 - `src/components/simple/SyncBadge.tsx` — חיווי "נשמר במכשיר" מול "נשלח למשפחה" (מנוי ל־syncEngine).
 - `src/lib/peekMode.ts` + `src/components/simple/PeekBanner.tsx` — הצצה ציבורית עם משפחה בדויה, בלשונית בלבד.
 - `src/components/simple/GuideVideo.tsx` — סרטון ההדרכה (גיליון אחד במעטפת, אירוע `nestly:guide`, דגל `nestly-guide-try`); קבצים ב־`public/guide/`; צילום: `e2e/record-guide.js`.
+
+| יתרות וחובות | `BalancesScreen.tsx` (נתיב `/wealth`; `/loans` מפנה אליו), `balances.ts` (`summarizeBalances`: חישוב אחד לשלושת הסכומים), `WealthCard.tsx` (הכניסה) | למעלה: מה יש לנו / חייבים לנו / אנחנו חייבים. חשבונות וחסכונות; הלוואות וחובות = שורה לכל אדם/גוף ממקורות: יומן (`loans.ts`, אשף `Wizard` מ־`LoansScreen.tsx`), חובות פרטיים ישנים (`wealth.ts` `Debt`), הלוואות בנק (`Loan`, עם `payments` להיסטוריית החזרים). `Debt.dup` = החלטה על כפילות אפשרית. טפסים מיוצאים מ־`WealthScreen.tsx` (`AssetForm`, `LoanForm`, `DebtForm`, `PaymentForm`); `WealthScreen` עצמו לא בשימוש עוד |

@@ -1,12 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import SimpleShell from "@/components/simple/SimpleShell";
-import LoansScreen from "@/components/simple/LoansScreen";
-
+/** The loans ledger now lives inside "יתרות וחובות". */
 export default function Page() {
-  return (
-    <SimpleShell title="הלוואות וחובות פרטיים">
-      <LoansScreen />
-    </SimpleShell>
-  );
+  redirect("/wealth");
 }

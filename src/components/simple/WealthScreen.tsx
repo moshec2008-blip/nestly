@@ -23,21 +23,21 @@ import {
 
 const MONTH_YEAR = new Intl.DateTimeFormat("he-IL", { month: "long", year: "numeric" });
 
-function parseAmount(value: string): number {
+export function parseAmount(value: string): number {
   const number = Number(value.replace(/[^\d.]/g, ""));
   return Number.isFinite(number) ? Math.round(number * 100) / 100 : 0;
 }
 
-function updatedText(iso: string) {
+export function updatedText(iso: string) {
   const day = iso.slice(0, 10);
   return day === todayIso() ? "עודכן היום" : `עודכן ${formatFriendlyDate(day)}`;
 }
 
-function monthLabel(month: string) {
+export function monthLabel(month: string) {
   return MONTH_YEAR.format(new Date(`${month}-01T12:00:00`));
 }
 
-function AmountField({ id, label, value, onChange, autoFocus }: { id: string; label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+export function AmountField({ id, label, value, onChange, autoFocus }: { id: string; label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
   return (
     <label className="w-field" htmlFor={id}>
       <span className="s-label">{label}</span>
@@ -49,7 +49,7 @@ function AmountField({ id, label, value, onChange, autoFocus }: { id: string; la
   );
 }
 
-function TextField({ id, label, value, onChange, placeholder, type = "text" }: { id: string; label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string }) {
+export function TextField({ id, label, value, onChange, placeholder, type = "text" }: { id: string; label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string }) {
   return (
     <label className="w-field" htmlFor={id}>
       <span className="s-label">{label}</span>
@@ -60,7 +60,7 @@ function TextField({ id, label, value, onChange, placeholder, type = "text" }: {
 
 /* ── Forms ─────────────────────────────────────────────── */
 
-function AssetForm({ asset, onSave, onRemove }: { asset: Asset | null; onSave: (a: Asset) => void; onRemove?: () => void }) {
+export function AssetForm({ asset, onSave, onRemove }: { asset: Asset | null; onSave: (a: Asset) => void; onRemove?: () => void }) {
   const [title, setTitle] = useState(asset?.title ?? "");
   const [assetType, setAssetType] = useState<Asset["assetType"]>(asset?.assetType ?? "bank");
   const [amount, setAmount] = useState(asset ? String(asset.amount) : "");
@@ -82,7 +82,7 @@ function AssetForm({ asset, onSave, onRemove }: { asset: Asset | null; onSave: (
   );
 }
 
-function LoanForm({ loan, onSave, onRemove }: { loan: Loan | null; onSave: (l: Loan) => void; onRemove?: () => void }) {
+export function LoanForm({ loan, onSave, onRemove }: { loan: Loan | null; onSave: (l: Loan) => void; onRemove?: () => void }) {
   const [title, setTitle] = useState(loan?.title ?? "");
   const [amount, setAmount] = useState(loan ? String(loan.amount) : "");
   const [monthly, setMonthly] = useState(loan?.monthlyPayment ? String(loan.monthlyPayment) : "");
@@ -129,7 +129,7 @@ function LoanForm({ loan, onSave, onRemove }: { loan: Loan | null; onSave: (l: L
   );
 }
 
-function DebtForm({ debt, onSave, onRemove, defaultDirection }: { debt: Debt | null; onSave: (d: Debt, remindIn: number | null) => void; onRemove?: () => void; defaultDirection: Debt["direction"] }) {
+export function DebtForm({ debt, onSave, onRemove, defaultDirection }: { debt: Debt | null; onSave: (d: Debt, remindIn: number | null) => void; onRemove?: () => void; defaultDirection: Debt["direction"] }) {
   const [direction, setDirection] = useState<Debt["direction"]>(debt?.direction ?? defaultDirection);
   const [person, setPerson] = useState(debt?.person ?? "");
   const [amount, setAmount] = useState(debt ? String(debt.amount) : "");
@@ -190,7 +190,7 @@ function DebtForm({ debt, onSave, onRemove, defaultDirection }: { debt: Debt | n
   );
 }
 
-function PaymentForm({ debt, onSave }: { debt: Debt; onSave: (amount: number, date: string) => void }) {
+export function PaymentForm({ debt, onSave }: { debt: Debt; onSave: (amount: number, date: string) => void }) {
   const left = debtLeft(debt);
   const [amount, setAmount] = useState(String(left));
   const [date, setDate] = useState(todayIso());
