@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useMyName } from "@/components/simple/data";
-import { addDays, formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
+import { addDays, formatMoney, todayIso } from "@/components/simple/format";
 import { Empty, Sheet } from "@/components/simple/ui";
 import { summarizeBalances, type BalanceRow } from "@/components/simple/balances";
-import { useLoans, formatShekels, knownMethods, type LoanEntry } from "@/components/simple/loans";
+import { useLoans, formatLoanDate, formatShekels, knownMethods, type LoanEntry } from "@/components/simple/loans";
 import { downloadLoansReport } from "@/components/simple/loansReport";
 import {
   ASSET_TYPES,
@@ -356,7 +356,7 @@ export default function BalancesScreen() {
               {debt.direction === "owed-to-us" ? `${debt.person} חייב לנו` : `אנחנו חייבים ל${debt.person}`} {formatMoney(debtLeft(debt))}
             </p>
             <p className="s-hint">
-              נרשם ב{new Date(`${debt.since}T12:00:00`).toLocaleDateString("he-IL")}: {formatMoney(debt.amount)}
+              נרשם ב־{formatLoanDate(debt.since) || "תאריך לא ידוע"}: {formatMoney(debt.amount)}
               {debt.note ? ` · ${debt.note}` : ""}
             </p>
             {canEdit && debtLeft(debt) > 0 && (
@@ -368,7 +368,7 @@ export default function BalancesScreen() {
               <ul className="s-list" aria-label="היסטוריית החזרים">
                 {debt.payments.map((payment, index) => (
                   <li key={`${payment.date}-${index}`} className="s-row">
-                    <span className="s-row-main"><span className="s-row-title">{formatFriendlyDate(payment.date)}</span></span>
+                    <span className="s-row-main"><span className="s-row-title">{formatLoanDate(payment.date) || "אין תאריך"}</span></span>
                     <span className="w-value">{formatMoney(payment.amount)}</span>
                   </li>
                 ))}
@@ -403,7 +403,7 @@ export default function BalancesScreen() {
               <ul className="s-list" aria-label="היסטוריית החזרים">
                 {loan.payments!.map((payment, index) => (
                   <li key={`${payment.date}-${index}`} className="s-row">
-                    <span className="s-row-main"><span className="s-row-title">{formatFriendlyDate(payment.date)}</span></span>
+                    <span className="s-row-main"><span className="s-row-title">{formatLoanDate(payment.date) || "אין תאריך"}</span></span>
                     <span className="w-value">{formatMoney(payment.amount)}</span>
                   </li>
                 ))}

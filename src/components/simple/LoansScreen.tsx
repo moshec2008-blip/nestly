@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { addDays, formatFriendlyDate, todayIso } from "@/components/simple/format";
+import { addDays, todayIso } from "@/components/simple/format";
 import { Empty, Sheet } from "@/components/simple/ui";
 import { useModuleAccess } from "@/components/simple/wealth";
 import {
   LOAN_KINDS,
   balanceSentence,
   describeEntry,
+  formatLoanDate,
   formatShekels,
   knownMethods,
   knownPeople,
@@ -108,7 +109,7 @@ function entryOf(draft: Draft): LoanEntry {
 }
 
 function dateText(date: string) {
-  return date ? formatFriendlyDate(date) : "אין תאריך";
+  return formatLoanDate(date) || "אין תאריך";
 }
 
 function signedClass(entry: LoanEntry) {

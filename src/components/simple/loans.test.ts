@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balanceSentence, formatShekels, loanTotals, personBalances, topicBalances, type LoanEntry } from "@/components/simple/loans";
+import { balanceSentence, formatLoanDate, formatShekels, loanTotals, personBalances, topicBalances, type LoanEntry } from "@/components/simple/loans";
 import { buildLoansReport } from "@/components/simple/loansReport";
 
 let n = 0;
@@ -53,5 +53,14 @@ describe("loans ledger", () => {
     expect(summary.data).toHaveLength(3);
     expect(lines.data).toHaveLength(sample.length + 1);
     expect(lines.data[lines.data.length - 1]?.[0]).toEqual({ value: "אין תאריך", type: String });
+  });
+});
+
+describe("loan dates", () => {
+  it("shows the full year and the Hebrew date", () => {
+    expect(formatLoanDate("2026-01-18")).toBe('18.01.2026 · כ"ט בטבת תשפ"ו');
+    expect(formatLoanDate("2026-01-20")).toBe("20.01.2026 · ב' בשבט תשפ\"ו");
+    expect(formatLoanDate("2025-11-28")).toBe("28.11.2025 · ח' בכסלו תשפ\"ו");
+    expect(formatLoanDate("")).toBe("");
   });
 });

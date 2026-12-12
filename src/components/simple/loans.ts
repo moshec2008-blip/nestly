@@ -6,6 +6,7 @@ import { todayIso } from "@/components/simple/format";
 import { usePersistentArrayState } from "@/hooks/usePersistentArrayState";
 import { storageKeys } from "@/lib/storageKeys";
 import { createUuid } from "@/utils/ids";
+import { formatGregorianDate, formatHebrewDate } from "@/utils/hebrewDate";
 
 /**
  * A ledger of money between the family and other people: what we lent, what
@@ -201,6 +202,16 @@ export function balanceSentence(person: string, balance: number, money: (n: numb
   if (balance > 0) return `${person} חייב לנו ${money(balance)}`;
   if (balance < 0) return `אנחנו חייבים ל${person} ${money(-balance)}`;
   return `אין חוב פתוח עם ${person}`;
+}
+
+/** A line's date in full, both calendars: 18.01.2026 · כ"ט בטבת תשפ"ו. "" when unknown. */
+export function formatLoanDate(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
+  // Noon, so no time zone moves the day.
+  const day = new Date(`${iso}T12:00:00`);
+  const gregorian = formatGregorianDate(day);
+  const hebrew = formatHebrewDate(day);
+  return hebrew ? `${gregorian} · ${hebrew}` : gregorian;
 }
 
 /** Shekels with agorot only when there are any (1,250.50 ₪, 250 ₪). */

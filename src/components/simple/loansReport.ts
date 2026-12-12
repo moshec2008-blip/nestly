@@ -1,4 +1,4 @@
-import { LOAN_KINDS, personBalances, type LoanEntry } from "@/components/simple/loans";
+import { LOAN_KINDS, formatLoanDate, personBalances, type LoanEntry } from "@/components/simple/loans";
 
 type Cell = { value?: string | number; type?: StringConstructor | NumberConstructor; format?: string; fontWeight?: "bold" } | null;
 export type LoansSheet = { sheet: string; data: Cell[][]; columns: Array<{ width: number }> };
@@ -32,7 +32,7 @@ export function buildLoansReport(entries: LoanEntry[]): LoansSheet[] {
   const lines: Cell[][] = [
     ["תאריך", "מה קרה", "עם מי", "על מה", "סכום", "איך שולם", "מי העביר בפועל", "הערה", "מצב"].map((h) => text(h, true)),
     ...sorted.map((entry) => [
-      text(entry.date || "אין תאריך"),
+      text(formatLoanDate(entry.date) || "אין תאריך"),
       text(kindLabel(entry)),
       text(entry.person),
       text(entry.topic),
@@ -45,7 +45,7 @@ export function buildLoansReport(entries: LoanEntry[]): LoansSheet[] {
   ];
   return [
     { sheet: "מאזן לפי אנשים", data: summary, columns: [{ width: 20 }, { width: 13 }, { width: 13 }, { width: 13 }, { width: 13 }, { width: 22 }, { width: 13 }, { width: 13 }] },
-    { sheet: "כל התנועות", data: lines, columns: [{ width: 12 }, { width: 16 }, { width: 18 }, { width: 18 }, { width: 12 }, { width: 16 }, { width: 16 }, { width: 40 }, { width: 8 }] },
+    { sheet: "כל התנועות", data: lines, columns: [{ width: 30 }, { width: 16 }, { width: 18 }, { width: 18 }, { width: 12 }, { width: 16 }, { width: 16 }, { width: 40 }, { width: 8 }] },
   ];
 }
 
