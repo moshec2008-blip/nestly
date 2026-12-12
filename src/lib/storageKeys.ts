@@ -24,6 +24,7 @@ export const storageKeys = {
   shoppingRegulars: "nestly-shopping-regulars",
   receipts: "nestly-receipts",
   wealth: "nestly-wealth",
+  loans: "nestly-loans",
   permissions: "beit-cohen-shor-permissions",
   smartCaptures: "nestly-smart-captures",
   familyKnowledge: "nestly-family-knowledge",

@@ -20,6 +20,7 @@ import ReportButton from "@/components/simple/ReportButton";
 import FileDrop from "@/components/simple/FileDrop";
 import MonthSummary from "@/components/simple/MonthSummary";
 import WealthCard from "@/components/simple/WealthCard";
+import LoansCard from "@/components/simple/LoansCard";
 import ImportStatement from "@/components/simple/ImportStatement";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
@@ -206,6 +207,7 @@ export default function MoneyScreen() {
       <FixedCard />
       <SetAsideCard />
       <WealthCard />
+      <LoansCard />
 
       <MonthSummary items={monthItems} hidden={selected !== null} onOpenTransaction={setSelected} />
 

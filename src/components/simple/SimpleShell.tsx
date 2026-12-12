@@ -375,7 +375,7 @@ export default function SimpleShell({
               key={tab.href}
               href={tab.href}
               className="s-tab"
-              aria-current={pathname === tab.href || (tab.href === "/finance" && (pathname === "/wealth" || pathname === "/trips")) ? "page" : undefined}
+              aria-current={pathname === tab.href || (tab.href === "/finance" && (pathname === "/wealth" || pathname === "/loans" || pathname === "/trips")) ? "page" : undefined}
             >
               <TabIcon>{tab.icon}</TabIcon>
               <span>{tab.label}</span>
@@ -400,7 +400,7 @@ export default function SimpleShell({
               key={tab.href}
               href={tab.href}
               className="s-tab"
-              aria-current={pathname === tab.href || (tab.href === "/finance" && (pathname === "/wealth" || pathname === "/trips")) ? "page" : undefined}
+              aria-current={pathname === tab.href || (tab.href === "/finance" && (pathname === "/wealth" || pathname === "/loans" || pathname === "/trips")) ? "page" : undefined}
             >
               <TabIcon>{tab.icon}</TabIcon>
               <span>{tab.label}</span>

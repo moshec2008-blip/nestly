@@ -34,6 +34,7 @@ const userScopedStorageKeys = new Set([
   "nestly-shopping-regulars",
   "nestly-receipts",
   "nestly-wealth",
+  "nestly-loans",
   "beit-cohen-shor-permissions",
   "nestly-smart-captures",
   "nestly-family-knowledge",

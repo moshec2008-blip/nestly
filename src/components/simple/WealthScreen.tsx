@@ -379,6 +379,7 @@ export default function WealthScreen() {
           <h2>חובות פרטיים</h2>
           {canEdit && <button type="button" className="s-text-button" onClick={() => setEditing({ type: "debt", item: null, direction: "owed-to-us" })}>+ הוספה</button>}
         </header>
+        <Link href="/loans" className="s-text-button l-ledger-link">יומן מפורט: כל הלוואה וכל החזר, לפי אנשים ‹</Link>
         {openDebts.length === 0 ? (
           <p className="s-calm">מי חייב לכם, ולמי אתם חייבים. כשמחזירים — מסמנים, וזה נסגר.</p>
         ) : (

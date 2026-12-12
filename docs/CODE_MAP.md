@@ -37,7 +37,8 @@
 | עברית | `src/utils/hebrewDate.ts` (`formatHebrewDate`) |
 
 ## מפתחות אחסון (finance = הרשאת כספים ב־RLS)
-`beit-cohen-shor-finance-transactions`, `-budget`, `-trips`, `-setaside`, `-fixed`, `nestly-receipts`, `beit-cohen-shor-shopping-items`, `nestly-shopping-regulars`, `beit-cohen-shor-family-tasks`, `nestly-wealth`.
+`beit-cohen-shor-finance-transactions`, `-budget`, `-trips`, `-setaside`, `-fixed`, `nestly-receipts`, `beit-cohen-shor-shopping-items`, `nestly-shopping-regulars`, `beit-cohen-shor-family-tasks`, `nestly-wealth`, `nestly-loans`.
+`nestly-wealth` ו־`nestly-loans` (יומן הלוואות, `/loans`, `LoansScreen.tsx` + `loans.ts`) תחת הרשאת wealth, מוסתרים מחברים כברירת מחדל.
 
 ## CSS
 הכול ב־`src/app/simple.css` (משתנים `--s-*` בראש הקובץ; חדש — מוסיפים בסוף עם הערה). בית: `h-*`. לא להריץ prettier על קבצים שלמים.
