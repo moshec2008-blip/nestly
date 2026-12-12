@@ -31,22 +31,22 @@ const TABS: Array<{ href: string; label: string; icon: ReactNode }> = [
     ),
   },
   {
-    href: "/shopping",
-    label: "קניות",
-    icon: (
-      <>
-        <path d="M5 7h14l-1.4 11.2a2 2 0 0 1-2 1.8H8.4a2 2 0 0 1-2-1.8z" />
-        <path d="M9 7V6a3 3 0 0 1 6 0v1" />
-      </>
-    ),
-  },
-  {
     href: "/finance",
     label: "כספים",
     icon: (
       <>
         <rect x="3.5" y="6" width="17" height="13" rx="2.5" />
         <path d="M3.5 10h17M15.5 14.5h2" />
+      </>
+    ),
+  },
+  {
+    href: "/shopping",
+    label: "קניות",
+    icon: (
+      <>
+        <path d="M5 7h14l-1.4 11.2a2 2 0 0 1-2 1.8H8.4a2 2 0 0 1-2-1.8z" />
+        <path d="M9 7V6a3 3 0 0 1 6 0v1" />
       </>
     ),
   },
