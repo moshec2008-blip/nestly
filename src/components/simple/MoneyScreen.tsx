@@ -22,6 +22,7 @@ import MonthSummary from "@/components/simple/MonthSummary";
 import ImportStatement from "@/components/simple/ImportStatement";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
+import { ReceiptActions } from "@/components/simple/ReceiptActions";
 import { Chips, Empty, Sheet } from "@/components/simple/ui";
 import { Icon, type IconName } from "@/components/simple/icons";
 import { requestPlan, type PlanTarget } from "@/components/simple/planEvents";
@@ -497,6 +498,15 @@ export default function MoneyScreen() {
                 </li>
               ))}
             </ul>
+            <ReceiptActions
+              key={openReceipt.id}
+              receipt={openReceipt}
+              expense={openReceipt.expenseId ? transactions.find((item) => item.id === openReceipt.expenseId) : undefined}
+              onUpdated={setOpenReceipt}
+              onDeleted={() => showReceipt(null)}
+              updateExpense={update}
+              removeExpense={remove}
+            />
           </div>
         )}
       </Sheet>

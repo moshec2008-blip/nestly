@@ -3,6 +3,7 @@ import { storageKeys } from "@/lib/storageKeys";
 import {
   createBackup,
   parseBackup,
+  previewRestore,
   restoreBackup,
 } from "@/lib/dataBackup";
 import {
@@ -136,5 +137,58 @@ describe("backup and restore", () => {
     expect(window.localStorage.getItem("nestly-a")).toBe("old-a");
     expect(window.localStorage.getItem("nestly-b")).toBeNull();
     expect(window.localStorage.getItem("nestly-c")).toBeNull();
+  });
+});
+
+describe("restore preview and merge mode", () => {
+  const backupWith = (entries: Record<string, string>) => ({
+    app: "nestly" as const,
+    version: 1 as const,
+    exportedAt: "2026-12-01T00:00:00.000Z",
+    entries,
+  });
+
+  it("merge adds only missing records, keeps existing ones, and is idempotent", () => {
+    window.localStorage.setItem(
+      "nestly-x",
+      JSON.stringify([{ id: "a", v: "local-edit" }, { id: "b" }])
+    );
+    const backup = backupWith({
+      "nestly-x": JSON.stringify([{ id: "a", v: "old" }, { id: "c" }, { id: "d" }]),
+    });
+
+    expect(previewRestore(backup).totalAddedInMerge).toBe(2);
+    expect(previewRestore(backup).totalLostInReplace).toBe(1);
+
+    restoreBackup(backup, "merge");
+    const after = JSON.parse(window.localStorage.getItem("nestly-x") as string);
+    expect(after.map((i: { id: string }) => i.id)).toEqual(["a", "b", "c", "d"]);
+    expect(after[0].v).toBe("local-edit");
+
+    // שחזור שני של אותו קובץ לא מכפיל כלום ולא כותב
+    expect(previewRestore(backup).totalAddedInMerge).toBe(0);
+    expect(restoreBackup(backup, "merge")).toBe(0);
+    expect(JSON.parse(window.localStorage.getItem("nestly-x") as string)).toHaveLength(4);
+  });
+
+  it("merge dedupes id-less items by content and keeps non-list settings", () => {
+    window.localStorage.setItem("nestly-list", JSON.stringify(["x", "y"]));
+    window.localStorage.setItem("nestly-setting", JSON.stringify({ on: true }));
+    const backup = backupWith({
+      "nestly-list": JSON.stringify(["y", "z"]),
+      "nestly-setting": JSON.stringify({ on: false }),
+      "nestly-new": JSON.stringify([{ id: "n1" }]),
+    });
+
+    restoreBackup(backup, "merge");
+    expect(JSON.parse(window.localStorage.getItem("nestly-list") as string)).toEqual(["x", "y", "z"]);
+    expect(window.localStorage.getItem("nestly-setting")).toBe(JSON.stringify({ on: true }));
+    expect(JSON.parse(window.localStorage.getItem("nestly-new") as string)).toEqual([{ id: "n1" }]);
+  });
+
+  it("replace still replaces whole keys", () => {
+    window.localStorage.setItem("nestly-x", JSON.stringify([{ id: "a" }, { id: "b" }]));
+    restoreBackup(backupWith({ "nestly-x": JSON.stringify([{ id: "c" }]) }), "replace");
+    expect(JSON.parse(window.localStorage.getItem("nestly-x") as string)).toEqual([{ id: "c" }]);
   });
 });

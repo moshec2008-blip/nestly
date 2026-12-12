@@ -117,3 +117,35 @@ export async function receiptPhotoUrl(path: string): Promise<string> {
   if (error || !data) throw error ?? new Error("missing");
   return data.signedUrl;
 }
+
+/** Removes the original photos of a deleted receipt. Best effort: returns false when some could not be removed. */
+export async function deleteReceiptPhotos(paths: string[]): Promise<boolean> {
+  let ok = true;
+  const remote = new Set<string>();
+
+  for (const path of paths) {
+    if (path.startsWith("local:")) {
+      try {
+        await withStore("readwrite", (store) => store.delete(path));
+      } catch {
+        ok = false;
+      }
+    } else {
+      // While moving to encryption both the readable and the encrypted copy can exist.
+      const base = path.replace(/\.enc$/, "");
+      remote.add(base);
+      remote.add(base + ".enc");
+    }
+  }
+
+  if (remote.size > 0) {
+    try {
+      const { error } = await getSupabase().storage.from(BUCKET).remove([...remote]);
+      if (error) ok = false;
+    } catch {
+      ok = false;
+    }
+  }
+
+  return ok;
+}

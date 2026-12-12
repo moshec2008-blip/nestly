@@ -52,3 +52,6 @@
 - `src/components/simple/GuideVideo.tsx` — סרטון ההדרכה (גיליון אחד במעטפת, אירוע `nestly:guide`, דגל `nestly-guide-try`); קבצים ב־`public/guide/`; צילום: `e2e/record-guide.js`.
 
 | יתרות וחובות | `BalancesScreen.tsx` (נתיב `/wealth`; `/loans` מפנה אליו), `balances.ts` (`summarizeBalances`: חישוב אחד לשלושת הסכומים), `WealthCard.tsx` (הכניסה) | למעלה: מה יש לנו / חייבים לנו / אנחנו חייבים. חשבונות וחסכונות; הלוואות וחובות = שורה לכל אדם/גוף ממקורות: יומן (`loans.ts`, אשף `Wizard` מ־`LoansScreen.tsx`), חובות פרטיים ישנים (`wealth.ts` `Debt`), הלוואות בנק (`Loan`, עם `payments` להיסטוריית החזרים). `Debt.dup` = החלטה על כפילות אפשרית. טפסים מיוצאים מ־`WealthScreen.tsx` (`AssetForm`, `LoanForm`, `DebtForm`, `PaymentForm`); `WealthScreen` עצמו לא בשימוש עוד |
+| גיבוי ושחזור | `src/lib/dataBackup.ts` (`createBackup`, `parseBackup`, `previewRestore`, `restoreBackup(backup, "merge"\|"replace")`), UI ב־`settings/SettingsManager.tsx` (`exportBackup`, `handleRestoreFile`) | מיזוג לפי `id` (בלי id: תוכן), אטומי; אין תמונות קבלה, אין הצפנה; בדיקות `dataBackup.test.ts` |
+| עריכה/מחיקה של קבלה | `ReceiptActions.tsx` (בגיליון הקבלה ב־`MoneyScreen`), `updateReceipt`/`deleteReceipt` ב־`data.ts`, `deleteReceiptPhotos` ב־`receiptPhotos.ts` | מחיקה: רק קבלה / קבלה והוצאה; עריכה מעדכנת הוצאה רגילה בשקלים בהסכמה. בדיקה: `e2e/receipt-manage.js` (preview) |
+

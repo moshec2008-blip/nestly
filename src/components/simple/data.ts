@@ -570,6 +570,20 @@ export function archiveReceipt(receipt: Omit<ScannedReceipt, "scannedAt">): bool
   ]);
 }
 
+/** Change a few fields of a saved receipt (name, date, total). */
+export function updateReceipt(id: string, patch: Partial<Pick<ScannedReceipt, "merchant" | "date" | "total">>): boolean {
+  return mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) =>
+    current.map((item) => (item.id === id ? { ...item, ...patch } : item))
+  );
+}
+
+/** Remove a saved receipt. The linked expense is a separate record and is left to the caller. */
+export function deleteReceipt(id: string): boolean {
+  return mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) =>
+    current.filter((item) => item.id !== id)
+  );
+}
+
 /** Link uploaded photos to a receipt already saved (a late upload, or "try again"). */
 export function attachReceiptPhotos(receiptId: string, photos: string[]): boolean {
   return mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) =>

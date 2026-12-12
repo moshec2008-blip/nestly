@@ -20,7 +20,9 @@ import {
   createBackup,
   getBackupFileName,
   parseBackup,
+  previewRestore,
   restoreBackup,
+  type RestoreMode,
 } from "@/lib/dataBackup";
 import {
   getActiveFamilySpace,
@@ -126,8 +128,19 @@ type SettingCopy = {
     invalidTitle: string;
     invalidDescription: string;
     restoreTitle: string;
-    restoreDescription: (date: string, count: number) => string;
-    restoreConfirm: string;
+    restoreMergeDescription: (
+      date: string,
+      inFile: number,
+      added: number
+    ) => string;
+    restoreMergeConfirm: string;
+    restoreMoreOptions: string;
+    nothingNewTitle: string;
+    nothingNewDescription: string;
+    replaceTitle: string;
+    replaceDescription: (lost: number) => string;
+    replaceConfirm: string;
+    restoreDoneMergeDescription: (added: number) => string;
     restoreFailedTitle: string;
     restoreFailedDescription: string;
     restoreDoneTitle: string;
@@ -189,7 +202,7 @@ const copyByLanguage: Record<"he" | "en", SettingCopy> = {
     backup: {
       title: "גיבוי ושחזור",
       description:
-        "המידע נשמר בדפדפן של המכשיר. מומלץ לייצא גיבוי לפני איפוס או מעבר מכשיר.",
+        "הקובץ כולל את נתוני המשפחה שבמכשיר הזה (הוצאות, קבלות כטקסט, קניות, משימות ועוד) ואת תאריך היצירה. הוא לא כולל תמונות קבלה, ואינו מוצפן — מי שמחזיק בו יכול לקרוא אותו, ולכן שמרו אותו במקום בטוח. במשפחה מחוברת הנתונים גם מסונכרנים לשרת; הגיבוי הוא עותק נוסף. בשחזור אפשר להוסיף רק מה שחסר, בלי כפילויות.",
       export: "ייצוא גיבוי",
       restore: "שחזור מקובץ",
       demoTitle: "רוצים לראות דמו?",
@@ -230,13 +243,24 @@ const copyByLanguage: Record<"he" | "en", SettingCopy> = {
       invalidTitle: "הקובץ אינו גיבוי תקין של Nestly",
       invalidDescription: "יש לבחור קובץ שנוצר מכפתור ייצוא גיבוי.",
       restoreTitle: "שחזור מגיבוי",
-      restoreDescription: (date, count) =>
-        `הגיבוי${date ? ` מ-${date}` : ""} כולל ${count} רשומות. נתונים קיימים באותם אזורים יוחלפו. להמשיך?`,
-      restoreConfirm: "שחזר נתונים",
+      restoreMergeDescription: (date, inFile, added) =>
+        `הגיבוי${date ? ` מ-${date}` : ""} כולל ${inFile} רשומות. ${added} מהן חסרות אצלכם ויתווספו. מה שכבר קיים לא ישתנה ולא יוכפל.`,
+      restoreMergeConfirm: "הוספת מה שחסר",
+      restoreMoreOptions: "אפשרויות נוספות",
+      nothingNewTitle: "אין בקובץ שום דבר חדש",
+      nothingNewDescription: "כל הרשומות שבקובץ כבר קיימות במכשיר.",
+      replaceTitle: "להחליף את הנתונים בקובץ?",
+      replaceDescription: (lost) =>
+        lost > 0
+          ? `הנתונים שבמכשיר יוחלפו במה שבקובץ. ${lost} רשומות שקיימות עכשיו ואינן בקובץ יימחקו.`
+          : "הנתונים שבמכשיר יוחלפו במה שבקובץ. לא יימחקו רשומות שאינן בקובץ.",
+      replaceConfirm: "להחליף הכל",
       restoreFailedTitle: "השחזור נכשל",
       restoreFailedDescription: "אין מספיק מקום באחסון הדפדפן. פנו מקום ונסו שוב.",
       restoreDoneTitle: "השחזור הושלם",
       restoreDoneDescription: "האפליקציה תיטען מחדש עם הנתונים המשוחזרים.",
+      restoreDoneMergeDescription: (added) =>
+        `נוספו ${added} רשומות. האפליקציה תיטען מחדש.`,
     },
   },
   en: {
@@ -293,7 +317,7 @@ const copyByLanguage: Record<"he" | "en", SettingCopy> = {
     backup: {
       title: "Backup and restore",
       description:
-        "Family data is saved in this browser. Export a backup before reset or device changes.",
+        "The file holds this device's family data (expenses, receipts as text, shopping, tasks and more) and the date it was made. It does not include receipt photos and is not encrypted, so keep it somewhere safe. For a connected family the data is also synced to the server; the backup is an extra copy. When restoring you can add only what is missing, without duplicates.",
       export: "Export backup",
       restore: "Restore file",
       demoTitle: "Want to see a demo?",
@@ -334,14 +358,25 @@ const copyByLanguage: Record<"he" | "en", SettingCopy> = {
       invalidTitle: "This is not a valid Nestly backup",
       invalidDescription: "Choose a file created by the export backup button.",
       restoreTitle: "Restore backup",
-      restoreDescription: (date, count) =>
-        `This backup${date ? ` from ${date}` : ""} includes ${count} records. Existing data in the same areas will be replaced. Continue?`,
-      restoreConfirm: "Restore data",
+      restoreMergeDescription: (date, inFile, added) =>
+        `This backup${date ? ` from ${date}` : ""} has ${inFile} records. ${added} are missing here and will be added. Existing records stay as they are and are not duplicated.`,
+      restoreMergeConfirm: "Add what is missing",
+      restoreMoreOptions: "More options",
+      nothingNewTitle: "Nothing new in this file",
+      nothingNewDescription: "Every record in the file is already on this device.",
+      replaceTitle: "Replace the data with the file?",
+      replaceDescription: (lost) =>
+        lost > 0
+          ? `Data on this device will be replaced by the file. ${lost} records that exist now and are not in the file will be removed.`
+          : "Data on this device will be replaced by the file. No records will be removed.",
+      replaceConfirm: "Replace everything",
       restoreFailedTitle: "Restore failed",
       restoreFailedDescription:
         "There is not enough browser storage available. Free space and try again.",
       restoreDoneTitle: "Restore complete",
       restoreDoneDescription: "The app will reload with the restored data.",
+      restoreDoneMergeDescription: (added) =>
+        `${added} records were added. The app will reload.`,
     },
   },
 };
@@ -847,22 +882,48 @@ export default function SettingsManager() {
           language === "en" ? "en-US" : "he-IL"
         )
       : "";
-    const approved = await confirm({
-      title: text.backupMessages.restoreTitle,
-      description: text.backupMessages.restoreDescription(
-        exportedAtLabel,
-        countBackupDataEntries(backup)
-      ),
-      confirmLabel: text.backupMessages.restoreConfirm,
-      cancelLabel: text.reset.cancel,
-      tone: "danger",
-    });
+    const preview = previewRestore(backup);
+    let mode: RestoreMode = "merge";
 
-    if (!approved) {
-      return;
+    if (preview.totalAddedInMerge === 0) {
+      toast({
+        title: text.backupMessages.nothingNewTitle,
+        description: text.backupMessages.nothingNewDescription,
+        tone: "info",
+      });
     }
 
-    const restoredCount = restoreBackup(backup);
+    const mergeApproved =
+      preview.totalAddedInMerge > 0 &&
+      (await confirm({
+        title: text.backupMessages.restoreTitle,
+        description: text.backupMessages.restoreMergeDescription(
+          exportedAtLabel,
+          preview.totalInFile,
+          preview.totalAddedInMerge
+        ),
+        confirmLabel: text.backupMessages.restoreMergeConfirm,
+        cancelLabel: text.backupMessages.restoreMoreOptions,
+      }));
+
+    if (!mergeApproved) {
+      mode = "replace";
+      const replaceApproved = await confirm({
+        title: text.backupMessages.replaceTitle,
+        description: text.backupMessages.replaceDescription(
+          preview.totalLostInReplace
+        ),
+        confirmLabel: text.backupMessages.replaceConfirm,
+        cancelLabel: text.reset.cancel,
+        tone: "danger",
+      });
+
+      if (!replaceApproved) {
+        return;
+      }
+    }
+
+    const restoredCount = restoreBackup(backup, mode);
 
     if (restoredCount === null) {
       toast({
@@ -875,7 +936,12 @@ export default function SettingsManager() {
 
     toast({
       title: text.backupMessages.restoreDoneTitle,
-      description: text.backupMessages.restoreDoneDescription,
+      description:
+        mode === "merge"
+          ? text.backupMessages.restoreDoneMergeDescription(
+              preview.totalAddedInMerge
+            )
+          : text.backupMessages.restoreDoneDescription,
       tone: "success",
     });
     window.setTimeout(() => window.location.reload(), 1200);
