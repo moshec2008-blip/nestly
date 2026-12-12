@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { FinanceTransaction } from "@/data/finance";
 import { useMoney } from "@/components/simple/data";
-import { formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
+import { formatFriendlyDate, formatMoney, formatMoneyExact, todayIso } from "@/components/simple/format";
 import { Icon } from "@/components/simple/icons";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
@@ -365,7 +365,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
                     </span>
                   </span>
                   <span className="s-money-amount" data-type="expense">
-                    −{formatMoney(item.amount)}
+                    −{formatMoneyExact(item.amount)}
                   </span>
                 </button>
               </li>
@@ -435,7 +435,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
                       <span className="s-row-title">{item.title}</span>
                       <span className="s-row-sub">{formatFriendlyDate(item.date)}</span>
                     </span>
-                    <span className="s-import-amount s-import-out">−{formatMoney(item.amount)}</span>
+                    <span className="s-import-amount s-import-out">−{formatMoneyExact(item.amount)}</span>
                   </label>
                 </li>
               ))}
@@ -451,7 +451,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
         {selected && (
           <div className="s-form">
             <p className="s-detail">
-              הוצאה של <strong>{formatMoney(selected.amount)}</strong>
+              הוצאה של <strong>{formatMoneyExact(selected.amount)}</strong>
               {selected.foreign && (
                 <>
                   {" "}

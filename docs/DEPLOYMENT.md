@@ -53,6 +53,11 @@ npm.cmd audit --audit-level=high
 
 ## Rollback Procedure
 
+Fastest (no code change): Vercel dashboard → Deployments → the last good one → "Promote to Production"
+(or `vercel rollback`). Then, so the next push does not bring the bad change back, `git revert` the
+commit on `main` and push. Database migrations are not rolled back by this: check the migration
+that went with the deployment before rolling back past it. (Documented; not exercised in a test.)
+
 1. Identify the failing deployment.
 2. Check health route and logs.
 3. Disable risky feature flags if possible.

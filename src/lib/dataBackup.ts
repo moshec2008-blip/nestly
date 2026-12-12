@@ -151,25 +151,44 @@ export function parseBackup(rawContent: string): NestlyBackup | null {
 // משחזר את הרשומות מהגיבוי אל המרחב הפעיל.
 // אם הגיבוי נוצר תחת scope אחר, המפתחות מותאמים למרחב הפעיל כדי לא לדרוס משפחה אחרת.
 export function restoreBackup(backup: NestlyBackup): number | null {
-  let restoredCount = 0;
   const activeScope = getActiveStorageUserScope();
+  const plan = new Map<string, string>();
+
+  for (const [key, value] of Object.entries(backup.entries)) {
+    const restoreKey = getRestoreKey(key, activeScope);
+
+    if (restoreKey) {
+      plan.set(restoreKey, value);
+    }
+  }
+
+  // הכל או כלום: שומרים את הערכים הקודמים, וכשכתיבה נכשלת באמצע
+  // מחזירים את מה שכבר נכתב, כדי שלא יישאר שחזור חלקי.
+  const previous = new Map<string, string | null>();
+  const storage = window.localStorage;
 
   try {
-    for (const [key, value] of Object.entries(backup.entries)) {
-      const restoreKey = getRestoreKey(key, activeScope);
-
-      if (!restoreKey) {
-        continue;
-      }
-
-      window.localStorage.setItem(restoreKey, value);
-      restoredCount += 1;
+    for (const [restoreKey, value] of plan) {
+      previous.set(restoreKey, storage.getItem(restoreKey));
+      storage.setItem(restoreKey, value);
     }
   } catch {
+    for (const [restoreKey, oldValue] of previous) {
+      try {
+        if (oldValue === null) {
+          storage.removeItem(restoreKey);
+        } else {
+          storage.setItem(restoreKey, oldValue);
+        }
+      } catch {
+        // ממשיכים לשחזר את שאר המפתחות
+      }
+    }
+
     return null;
   }
 
-  return restoredCount;
+  return plan.size;
 }
 
 export function countBackupDataEntries(backup: NestlyBackup) {

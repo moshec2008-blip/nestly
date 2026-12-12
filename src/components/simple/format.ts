@@ -35,6 +35,14 @@ export function formatMoney(value: number): string {
   return shekel.format(Math.round(value));
 }
 
+const shekelExact = new Intl.NumberFormat("he-IL", { style: "currency", currency: "ILS", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** One transaction's real amount: 24.50 stays 24.50, a whole amount has no agorot. For details; summaries keep formatMoney. */
+export function formatMoneyExact(value: number): string {
+  const rounded = Math.round(value * 100) / 100;
+  return Number.isInteger(rounded) ? shekel.format(rounded) : shekelExact.format(rounded);
+}
+
 const monthFormatter = new Intl.DateTimeFormat("he-IL", { month: "long", year: "numeric" });
 
 export function formatMonth(year: number, monthIndex: number): string {

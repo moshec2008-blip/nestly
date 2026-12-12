@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { storageKeys } from "@/lib/storageKeys";
 import {
   createBackup,
@@ -111,5 +111,30 @@ describe("backup and restore", () => {
     expect(
       parseBackup(JSON.stringify({ app: "nestly", version: 99, entries: {} }))
     ).toBeNull();
+  });
+
+  it("leaves no partial restore when a write fails midway", () => {
+    window.localStorage.setItem("nestly-a", "old-a");
+    const backup = {
+      app: "nestly" as const,
+      version: 1 as const,
+      exportedAt: "",
+      entries: { "nestly-a": "new-a", "nestly-b": "new-b", "nestly-c": "new-c" },
+    };
+    const original = Storage.prototype.setItem;
+    let calls = 0;
+    const spy = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (this: Storage, k: string, v: string) {
+        calls += 1;
+        if (calls === 3) throw new Error("quota");
+        return original.call(this, k, v);
+      });
+
+    expect(restoreBackup(backup)).toBeNull();
+    spy.mockRestore();
+    expect(window.localStorage.getItem("nestly-a")).toBe("old-a");
+    expect(window.localStorage.getItem("nestly-b")).toBeNull();
+    expect(window.localStorage.getItem("nestly-c")).toBeNull();
   });
 });

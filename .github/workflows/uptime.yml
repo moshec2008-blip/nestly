@@ -1,0 +1,50 @@
+name: Uptime
+
+# Two separate questions, so an alert says which one broke:
+#   site     - does the website answer at all?
+#   services - do sign-in, data sync and receipt scanning answer? (reachability only: no sign-in
+#              and no family data are used, so nothing private is ever read)
+# A failed scheduled run makes GitHub send a notification email (Settings > Notifications > Actions).
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SITE: https://nestly-nu.vercel.app
+  SUPABASE: https://zrbfjhhvxtbjqmcpcwyx.supabase.co
+  # The publishable key is public by design (it is shipped in the app).
+  KEY: sb_publishable_W9N-ei8C_WGGv-AQkmNPzw_K0XhUEX1
+
+jobs:
+  site:
+    name: Site answers
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Home page and connectivity route
+        run: |
+          curl -fsS --retry 3 --retry-delay 10 --max-time 20 -o /dev/null "$SITE/"
+          curl -fsS --retry 3 --retry-delay 10 --max-time 20 -o /dev/null "$SITE/api/connectivity"
+
+  services:
+    name: Sign-in, sync and scan answer
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Sign-in service is up and Google sign-in is on
+        run: |
+          curl -fsS --retry 3 --retry-delay 10 --max-time 20 "$SUPABASE/auth/v1/health" -H "apikey: $KEY" -o /dev/null
+          curl -fsS --retry 3 --retry-delay 10 --max-time 20 "$SUPABASE/auth/v1/settings" -H "apikey: $KEY" | grep -q '"google":true'
+      - name: Data sync (database) answers
+        run: |
+          curl -fsS --retry 3 --retry-delay 10 --max-time 20 "$SUPABASE/rest/v1/family_state?select=key&limit=1" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -o /dev/null
+      - name: Receipt scan function answers (no sign-in = 401 means it is alive)
+        run: |
+          code=$(curl -s --retry 3 --retry-delay 10 --max-time 20 -o /dev/null -w "%{http_code}" -X POST "$SUPABASE/functions/v1/scan-receipt" -H "content-type: application/json" -d '{}')
+          echo "scan-receipt answered $code"
+          [ "$code" = "401" ] || [ "$code" = "400" ] || [ "$code" = "200" ]

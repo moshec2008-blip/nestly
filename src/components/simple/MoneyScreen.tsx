@@ -11,7 +11,7 @@ import {
   useReceipts,
   type ScannedReceipt,
 } from "@/components/simple/data";
-import { formatFriendlyDate, formatMoney, formatMonth, todayIso } from "@/components/simple/format";
+import { formatFriendlyDate, formatMoney, formatMoneyExact, formatMonth, todayIso } from "@/components/simple/format";
 import { MoneyForm } from "@/components/simple/QuickAdd";
 import BudgetCard, { BudgetMini } from "@/components/simple/BudgetCard";
 import SetAsideCard from "@/components/simple/SetAsideCard";
@@ -34,7 +34,7 @@ import { formatForeign, formatRate } from "@/components/simple/currency";
 
 /** A receipt shows its own currency (a receipt from abroad). */
 function receiptMoney(amount: number, currency?: string) {
-  return currency ? formatForeign(amount, currency) : formatMoney(amount);
+  return currency ? formatForeign(amount, currency) : formatMoneyExact(amount);
 }
 
 function monthKey(year: number, month: number) {
@@ -61,6 +61,16 @@ function ActiveTripLink() {
 
 const RECENT = 5;
 
+/** Scroll to a section and move keyboard focus to its heading, so the next Tab continues from there. */
+function jumpTo(event: React.MouseEvent, headingId: string) {
+  const heading = document.getElementById(headingId);
+  if (!heading) return;
+  event.preventDefault();
+  heading.scrollIntoView({ block: "start" });
+  heading.focus({ preventScroll: true });
+  window.history.replaceState(window.history.state, "", `#${(heading.closest("section")?.id ?? "")}`);
+}
+
 /** The four places people look for first, always visible. */
 function Entries({ transactions, receipts }: { transactions: number; receipts: number }) {
   const balances = useModuleAccess("wealth", "none");
@@ -73,8 +83,8 @@ function Entries({ transactions, receipts }: { transactions: number; receipts: n
   );
   return (
     <nav className="s-entries" aria-label="כניסות מהירות" data-tour="entries">
-      <a href="#transactions" className="s-entry s-entry-transactions">{tile("card", "תנועות", transactions)}</a>
-      <a href="#receipts" className="s-entry s-entry-receipts">{tile("receipt", "קבלות", receipts)}</a>
+      <a href="#transactions" className="s-entry s-entry-transactions" onClick={(event) => jumpTo(event, "transactions-title")}>{tile("card", "תנועות", transactions)}</a>
+      <a href="#receipts" className="s-entry s-entry-receipts" onClick={(event) => jumpTo(event, "receipts-title")}>{tile("receipt", "קבלות", receipts)}</a>
       <Link href="/trips" className="s-entry s-trips-link">{tile("plane", "טיולים")}</Link>
       {balances !== null && balances !== "none" && (
         <Link href="/wealth" className="s-entry s-entry-balances" data-tour="wealth">{tile("scale", "יתרות וחובות")}</Link>
@@ -277,7 +287,7 @@ export default function MoneyScreen() {
 
       <section className="s-card" id="transactions" aria-labelledby="transactions-title">
         <header className="s-card-header">
-          <h2 id="transactions-title">{allEntries ? "כל התנועות" : "תנועות אחרונות"}</h2>
+          <h2 id="transactions-title" tabIndex={-1}>{allEntries ? "כל התנועות" : "תנועות אחרונות"}</h2>
           <span className="s-count">{monthItems.length}</span>
         </header>
         {byDay.length === 0 ? (
@@ -311,7 +321,7 @@ export default function MoneyScreen() {
                       </span>
                       <span className="s-money-amount" data-type={item.type}>
                         {item.type === "income" ? "+" : "−"}
-                        {formatMoney(item.amount)}
+                        {formatMoneyExact(item.amount)}
                       </span>
                       <span className="s-chev" aria-hidden="true">‹</span>
                     </button>
@@ -332,9 +342,9 @@ export default function MoneyScreen() {
         </div>
       </section>
 
-      <section className="s-card" data-tour="receipts" id="receipts">
+      <section className="s-card" data-tour="receipts" id="receipts" aria-labelledby="receipts-title">
         <header className="s-card-header">
-          <h2>
+          <h2 id="receipts-title" tabIndex={-1}>
             <Icon name="receipt" /> הקבלות שלנו
           </h2>
           <span className="s-count">{receipts.length}</span>
@@ -450,7 +460,7 @@ export default function MoneyScreen() {
                 : undefined;
               return expense ? (
                 <p className="s-hint">
-                  רשומה בכספים כהוצאה אחת: {expense.title} · {formatMoney(expense.amount)}
+                  רשומה בכספים כהוצאה אחת: {expense.title} · {formatMoneyExact(expense.amount)}
                 </p>
               ) : null;
             })()}
@@ -503,7 +513,7 @@ export default function MoneyScreen() {
         {selected && (
           <div className="s-form">
             <p className="s-detail">
-              {selected.type === "income" ? "הכנסה" : "הוצאה"} של <strong>{formatMoney(selected.amount)}</strong>
+              {selected.type === "income" ? "הכנסה" : "הוצאה"} של <strong>{formatMoneyExact(selected.amount)}</strong>
               {selected.foreign && (
                 <>
                   {" "}
@@ -520,7 +530,7 @@ export default function MoneyScreen() {
               {selected.installment && (
                 <>
                   <br />
-                  {installmentLabel(selected)} · הקנייה כולה {formatMoney(selected.installment.total)}
+                  {installmentLabel(selected)} · הקנייה כולה {formatMoneyExact(selected.installment.total)}
                 </>
               )}
               {selected.notes && (
