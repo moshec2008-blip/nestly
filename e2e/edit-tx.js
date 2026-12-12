@@ -85,7 +85,7 @@ async function fromFiles(p, where) {
     check(sup.amount === 850.5 && sup.date === '2026-12-03' && sup.category === 'סופר', 'money edit saved', `${sup.amount} ${sup.date}`);
     await p.screenshot({ path: __dirname + `/out/edit-money-${name}.png` });
     await p.locator('.s-sheet button:has-text("סיום")').click(); await p.waitForTimeout(300);
-    check(await p.locator('button.s-row-button:has-text("רמי לוי"):has-text("851")').first().isVisible(), 'the money list shows the new amount');
+    check(await p.locator('button.s-row-button:has-text("רמי לוי"):has-text("850.50")').first().isVisible(), 'the money list shows the new amount');
     await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
     await fromFiles(p, 'money');
     await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
