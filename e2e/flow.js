@@ -44,6 +44,6 @@ async function a11y(p, label) { if (!axe) return; await p.addScriptTag({ content
   console.log('quick saved:', q && `${q.title} / ${q.category} / ${q.date}`, '| taps: plus, expense, type amount, Enter, type title, Enter');
   await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
   await a11y(p, '/finance');
-  if (name === 'iPhone') { await p.locator('text=מה היה החודש').scrollIntoViewIfNeeded(); await p.screenshot({ path: __dirname + '/out/flow-fin.png' }); }
+  if (name === 'iPhone') { await p.locator('#transactions').scrollIntoViewIfNeeded(); await p.screenshot({ path: __dirname + '/out/flow-fin.png' }); }
   console.log('errors:', errs.join('|') || 'none'); await ctx.close(); }
  await b.close(); })();

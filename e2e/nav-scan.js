@@ -63,8 +63,8 @@ const check = (ok, label, extra = '') => { if (!ok) fails++; console.log(`${ok ?
     const y = (sel) => document.querySelector(sel)?.getBoundingClientRect().top ?? -1;
     return { expense: y('[data-tour="money-buttons"]'), trips: y('.s-trips-link'), summary: y('.s-summary'), budget: y('.s-budget, [class*="budget"]') };
   });
-  check(order.expense < order.summary && order.summary < order.trips, 'money: actions, then the month summary, then planning (with the trips link)', JSON.stringify(order));
-  check((await p.locator('.s-trips-link').innerText()).trim().startsWith('טיולים · תקציב והוצאות'), 'and is named "טיולים · תקציב והוצאות"');
+  check(order.expense < order.trips && order.trips < order.summary, 'money: actions, then the four entries (with the trips entry), then the month summary', JSON.stringify(order));
+  check((await p.locator('.s-trips-link').innerText()).trim().startsWith('טיולים'), 'and is named "טיולים"');
   await p.screenshot({ path: __dirname + '/out/nav-money.png' });
   check(errs.length === 0, 'no page errors', errs.join('|'));
   await b.close(); console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

@@ -7,7 +7,7 @@ import { downloadReport, inPeriod, periodLabel, type ReportPeriod } from "@/comp
 import { Chips, Sheet } from "@/components/simple/ui";
 
 /** "הורדת דוח": the shown month, or its whole year, as an Excel file. */
-export default function ReportButton({ month }: { month: string }) {
+export default function ReportButton({ month, className = "s-card s-link-row s-report-link" }: { month: string; className?: string }) {
   const { transactions } = useMoney();
   const receipts = useReceipts();
   const [open, setOpen] = useState(false);
@@ -31,7 +31,7 @@ export default function ReportButton({ month }: { month: string }) {
     <>
       <button
         type="button"
-        className="s-card s-link-row s-report-link"
+        className={className}
         onClick={() => {
           setState("idle");
           setOpen(true);

@@ -7,6 +7,7 @@ import { formatMoney, todayIso } from "@/components/simple/format";
 import { Sheet } from "@/components/simple/ui";
 import { useModuleAccess } from "@/components/simple/wealth";
 import { Icon } from "@/components/simple/icons";
+import { usePlanRequest } from "@/components/simple/planEvents";
 
 /**
  * An optional monthly budget for all expenses. Families that never set one see
@@ -26,6 +27,13 @@ export default function BudgetCard({ month, isCurrentMonth }: { month: string; i
     setDraft(budget ? String(budget) : "");
     setEditing(true);
   }
+  usePlanRequest(
+    "budget",
+    () => {
+      if (canEdit) open();
+    },
+    access !== null
+  );
 
   function save(event: FormEvent) {
     event.preventDefault();

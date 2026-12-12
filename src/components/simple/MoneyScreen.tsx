@@ -19,12 +19,13 @@ import FixedCard from "@/components/simple/FixedCard";
 import ReportButton from "@/components/simple/ReportButton";
 import FileDrop from "@/components/simple/FileDrop";
 import MonthSummary from "@/components/simple/MonthSummary";
-import WealthCard from "@/components/simple/WealthCard";
 import ImportStatement from "@/components/simple/ImportStatement";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
 import { Chips, Empty, Sheet } from "@/components/simple/ui";
-import { Icon } from "@/components/simple/icons";
+import { Icon, type IconName } from "@/components/simple/icons";
+import { requestPlan, type PlanTarget } from "@/components/simple/planEvents";
+import { useModuleAccess } from "@/components/simple/wealth";
 import { receiptPhotoUrl } from "@/components/simple/receiptPhotos";
 import { useTrips } from "@/components/simple/trips";
 import { REFUND_CATEGORY, moneyTotals } from "@/components/simple/moneyMath";
@@ -49,7 +50,7 @@ function ActiveTripLink() {
   );
   if (!active) return null;
   return (
-    <Link href="/trips" className="s-card s-link-row s-active-trip">
+    <Link href={`/trips?id=${active.id}`} className="s-card s-link-row s-active-trip">
       <span>
         <Icon name="plane" /> {active.name} · הטיול הפעיל
       </span>
@@ -58,11 +59,60 @@ function ActiveTripLink() {
   );
 }
 
+const RECENT = 5;
+
+/** The four places people look for first, always visible. */
+function Entries({ transactions, receipts }: { transactions: number; receipts: number }) {
+  const balances = useModuleAccess("wealth", "none");
+  const tile = (icon: IconName, label: string, count?: number) => (
+    <>
+      <Icon name={icon} size={22} />
+      <span className="s-entry-label">{label}</span>
+      {count !== undefined && <span className="s-entry-count">{count}</span>}
+    </>
+  );
+  return (
+    <nav className="s-entries" aria-label="כניסות מהירות" data-tour="entries">
+      <a href="#transactions" className="s-entry s-entry-transactions">{tile("card", "תנועות", transactions)}</a>
+      <a href="#receipts" className="s-entry s-entry-receipts">{tile("receipt", "קבלות", receipts)}</a>
+      <Link href="/trips" className="s-entry s-trips-link">{tile("plane", "טיולים")}</Link>
+      {balances !== null && balances !== "none" && (
+        <Link href="/wealth" className="s-entry s-entry-balances" data-tour="wealth">{tile("scale", "יתרות וחובות")}</Link>
+      )}
+    </nav>
+  );
+}
+
+/** Planning tools by the names people search for; each opens its own form. */
+const PLANNING: Array<{ id: PlanTarget; label: string; icon: IconName }> = [
+  { id: "budget", label: "תקציב חודשי", icon: "target" },
+  { id: "fixed", label: "תשלומים קבועים", icon: "calendar" },
+  { id: "event", label: "תקציב לאירוע", icon: "star" },
+  { id: "setaside", label: "מעשרות והפרשות", icon: "coins" },
+];
+
 export default function MoneyScreen() {
   const { transactions, remove, update, add } = useMoney();
   const now = new Date();
   const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() });
   const [planningOpen, setPlanningOpen] = useState(false);
+  const [allEntries, setAllEntries] = useState(false);
+  // A planning shortcut pressed while the cards are folded away: unfold, then ask once they are there.
+  const [pendingPlan, setPendingPlan] = useState<PlanTarget | null>(null);
+  useEffect(() => {
+    if (planningOpen && pendingPlan) {
+      requestPlan(pendingPlan);
+      const timer = window.setTimeout(() => setPendingPlan(null), 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [planningOpen, pendingPlan]);
+  function plan(target: PlanTarget) {
+    if (planningOpen) requestPlan(target);
+    else {
+      setPendingPlan(target);
+      setPlanningOpen(true);
+    }
+  }
   const [adding, setAdding] = useState<"income" | "expense" | null>(null);
   const [selected, setSelected] = useState<FinanceTransaction | null>(null);
   const receipts = useReceipts();
@@ -132,17 +182,19 @@ export default function MoneyScreen() {
   const { income, expense } = useMemo(() => moneyTotals(monthItems), [monthItems]);
   const left = income - expense;
 
+  const shownItems = useMemo(() => (allEntries ? monthItems : monthItems.slice(0, RECENT)), [allEntries, monthItems]);
   const byDay = useMemo(() => {
     const groups = new Map<string, FinanceTransaction[]>();
-    monthItems.forEach((item) => {
+    shownItems.forEach((item) => {
       const list = groups.get(item.date) ?? [];
       list.push(item);
       groups.set(item.date, list);
     });
     return Array.from(groups.entries());
-  }, [monthItems]);
+  }, [shownItems]);
 
   function shiftMonth(delta: number) {
+    setAllEntries(false);
     setCursor((current) => {
       const date = new Date(current.year, current.month + delta, 1);
       return { year: date.getFullYear(), month: date.getMonth() };
@@ -207,11 +259,25 @@ export default function MoneyScreen() {
       <p className="s-drop-hint">אפשר גם לגרור לכאן קבלות, תדפיסים וקובצי Excel מהמחשב.</p>
       <FileDrop />
 
+      <Entries transactions={monthItems.length} receipts={receipts.length} />
+      <ActiveTripLink />
+
+      <section className="s-planning-strip" aria-labelledby="planning-strip-title">
+        <h2 id="planning-strip-title" className="s-strip-title">תכנון</h2>
+        <div className="s-chips">
+          {PLANNING.map((item) => (
+            <button key={item.id} type="button" className="s-chip s-plan-chip" onClick={() => plan(item.id)}>
+              <Icon name={item.icon} size={16} /> {item.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
       <MonthSummary items={monthItems} hidden={selected !== null} onOpenTransaction={setSelected} />
 
-      <section className="s-card">
+      <section className="s-card" id="transactions" aria-labelledby="transactions-title">
         <header className="s-card-header">
-          <h2>מה היה החודש</h2>
+          <h2 id="transactions-title">{allEntries ? "כל התנועות" : "תנועות אחרונות"}</h2>
           <span className="s-count">{monthItems.length}</span>
         </header>
         {byDay.length === 0 ? (
@@ -255,13 +321,16 @@ export default function MoneyScreen() {
             </div>
           ))
         )}
+        {monthItems.length > RECENT && (
+          <button type="button" className="s-text-button s-center" aria-expanded={allEntries} aria-controls="transactions" onClick={() => setAllEntries((open) => !open)}>
+            {allEntries ? "הצגת התנועות האחרונות בלבד" : `לכל התנועות · ${monthItems.length} ‹`}
+          </button>
+        )}
+        <div className="s-tools-row">
+          <ImportStatement className="s-text-button" />
+          <ReportButton month={key} className="s-text-button s-report-link" />
+        </div>
       </section>
-
-      {receipts.length > 0 && (
-        <a href="#receipts" className="s-receipts-jump">
-          <Icon name="receipt" size={16} /> הקבלות שלנו · {receipts.length} <span aria-hidden="true">‹</span>
-        </a>
-      )}
 
       <section className="s-card" data-tour="receipts" id="receipts">
         <header className="s-card-header">
@@ -342,7 +411,6 @@ export default function MoneyScreen() {
         )}
       </section>
 
-      <ActiveTripLink />
       <section className="s-card s-planning" data-tour="planning">
         <button
           type="button"
@@ -352,25 +420,16 @@ export default function MoneyScreen() {
           onClick={() => setPlanningOpen((open) => !open)}
         >
           <span>
-            <strong>תכנון וניהול</strong>
-            <span className="s-row-sub">טיולים, תשלומים קבועים, תקציב, אירועים, יתרות, ייבוא וייצוא</span>
+            <strong>תכנון וניהול · פירוט</strong>
+            <span className="s-row-sub">תקציב חודשי, תשלומים קבועים, מעשרות, הפרשות ותקציבי אירועים</span>
           </span>
           <span className="s-chev" aria-hidden="true" data-open={planningOpen ? "true" : undefined}>‹</span>
         </button>
         {planningOpen && (
           <div id="planning-panel" className="s-planning-panel s-stack">
-            <Link href="/trips" className="s-link-row s-trips-link">
-              <span>
-                <Icon name="plane" /> טיולים · תקציב והוצאות
-              </span>
-              <span aria-hidden="true">‹</span>
-            </Link>
             <FixedCard />
             <BudgetCard month={key} isCurrentMonth={isCurrentMonth} />
             <SetAsideCard />
-            <WealthCard />
-            <ImportStatement className="s-link-row" />
-            <ReportButton month={key} />
           </div>
         )}
       </section>

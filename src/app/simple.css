@@ -3942,3 +3942,15 @@ h3 .s-icon {
 .s-planning-toggle .s-chev[data-open="true"] { transform: rotate(-90deg); }
 .s-planning-panel { padding: 0 12px 14px; }
 .s-active-trip { margin: 0; }
+
+/* Money screen: four entries, planning strip, tools under the entries */
+.s-entries { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.s-entries .s-entry { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 76px; padding: 10px 4px; border-radius: 18px; background: var(--s-card, #fff); box-shadow: var(--s-shadow, 0 1px 3px rgba(31, 35, 64, 0.08)); border: 1px solid var(--s-border, rgba(31, 35, 64, 0.08)); color: var(--s-ink); text-decoration: none; text-align: center; }
+.s-entry-label { font-size: 13px; font-weight: 700; line-height: 1.2; }
+.s-entry-count { position: absolute; top: 6px; inset-inline-end: 8px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--s-fill); color: var(--s-ink-soft); font-size: 11px; font-weight: 700; line-height: 18px; }
+.s-planning-strip { margin: 0; }
+.s-strip-title { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--s-ink-soft); }
+.s-plan-chip { display: inline-flex; align-items: center; gap: 6px; }
+.s-tools-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; padding: 4px 12px 12px; }
+.s-tools-row .s-text-button { font-size: 14px; color: var(--s-ink-soft); }
+#transactions { scroll-margin-top: 16px; }

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { usePlanRequest } from "@/components/simple/planEvents";
 import { categoryLabel, useMoney, useMyName, useTasks } from "@/components/simple/data";
 import { guessExpenseCategory } from "@/components/simple/categoryGuess";
 import { formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
@@ -39,10 +40,25 @@ export default function FixedCard() {
   const { items, save, remove } = useFixedPayments();
   const { transactions } = useMoney();
   const { tasks } = useTasks();
-  const canEdit = useModuleAccess("finance", "edit") === "edit";
+  const access = useModuleAccess("finance", "edit");
+  const canEdit = access === "edit";
   const [editing, setEditing] = useState<{ item?: FixedPayment } | null>(null);
   const today = todayIso();
   const month = today.slice(0, 7);
+  const sectionRef = useRef<HTMLElement>(null);
+  // From the shortcut: no payments yet → the form; otherwise show the list.
+  usePlanRequest(
+    "fixed",
+    () => {
+      if (items.length === 0) {
+        if (canEdit) setEditing({});
+      } else {
+        sectionRef.current?.scrollIntoView({ block: "start" });
+        sectionRef.current?.focus({ preventScroll: true });
+      }
+    },
+    access !== null
+  );
 
   const sheet = (
     <Sheet open={editing !== null} title={editing?.item ? editing.item.title : "תשלום קבוע"} onClose={() => setEditing(null)}>
@@ -99,7 +115,7 @@ export default function FixedCard() {
   const monthTotal = rows.filter((row) => row.thisMonth).reduce((sum, row) => sum + (row.item.amount ?? 0), 0);
 
   return (
-    <section className="s-card s-setaside s-fixed" aria-labelledby="fixed-title">
+    <section ref={sectionRef} tabIndex={-1} className="s-card s-setaside s-fixed" aria-labelledby="fixed-title">
       <header className="s-card-header">
         <h2 id="fixed-title">תשלומים קבועים</h2>
         {canEdit && (

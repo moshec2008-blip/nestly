@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { usePlanRequest } from "@/components/simple/planEvents";
 import { INCOME_CATEGORIES, useMoney } from "@/components/simple/data";
 import { formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
 import { Icon } from "@/components/simple/icons";
@@ -44,9 +45,31 @@ function monthName(month: string) {
 export default function SetAsideCard() {
   const { transactions, add } = useMoney();
   const { maaser, goals, saveMaaser, saveGoal, putAside, removeGoal } = useSetAside();
-  const canEdit = useModuleAccess("finance", "edit") === "edit";
+  const access = useModuleAccess("finance", "edit");
+  const canEdit = access === "edit";
   const [editing, setEditing] = useState<Editing | null>(null);
   const today = todayIso();
+  const sectionRef = useRef<HTMLElement>(null);
+  // "תקציב לאירוע": straight to the simcha form. "מעשרות והפרשות": the list when there is one, else what to set aside.
+  usePlanRequest(
+    "event",
+    () => {
+      if (canEdit) setEditing({ kind: "goal", simcha: true });
+    },
+    access !== null
+  );
+  usePlanRequest(
+    "setaside",
+    () => {
+      if (!maaser && goals.length === 0) {
+        if (canEdit) setEditing({ kind: "choose" });
+      } else {
+        sectionRef.current?.scrollIntoView({ block: "start" });
+        sectionRef.current?.focus({ preventScroll: true });
+      }
+    },
+    access !== null
+  );
 
   const close = () => setEditing(null);
   const empty = !maaser && goals.length === 0;
@@ -147,7 +170,7 @@ export default function SetAsideCard() {
   const thisMonth = sortedGoals.reduce((sum, { status }) => sum + (status.doneThisMonth ? 0 : status.monthly), 0);
 
   return (
-    <section className="s-card s-setaside" aria-labelledby="setaside-title">
+    <section ref={sectionRef} tabIndex={-1} className="s-card s-setaside" aria-labelledby="setaside-title">
       <header className="s-card-header">
         <div>
           <h2 id="setaside-title">הפרשות</h2>

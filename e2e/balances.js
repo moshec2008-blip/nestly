@@ -16,10 +16,7 @@ const at = new Date().toISOString();
  const rowText = async (name) => (await p.locator(`.s-card:has(#bal-debts) .s-row:has-text("${name}")`).first().innerText()).replace(/\s+/g, ' ');
  // entry from the money screen: one row
  await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(400);
- await p.click('.s-planning-toggle');
- ok(await p.locator('a[href="/loans"]').count() === 0 && await p.locator('a[href="/wealth"]').count() === 1, 'planning has one entry for balances and debts (no separate loans row)');
- const entry = (await p.locator('a[href="/wealth"]').innerText()).replace(/\s+/g, ' ');
- ok(/20,000/.test(entry) && /אנחנו חייבים/.test(entry), 'the entry shows the three amounts', entry);
+ ok(await p.locator('a[href="/loans"]').count() === 0 && await p.locator('a[href="/wealth"]').count() === 1, 'one visible entry for balances and debts (no separate loans row)');
  await p.click('a[href="/wealth"]'); await p.waitForTimeout(500);
  let h = await hero(); console.log('  hero:', h);
  ok(/מה יש לנו.*20,000/.test(h) && /חייבים לנו ₪?\s?6,000/.test(h.replace('₪ ', '₪')) || /חייבים לנו.*6,000/.test(h), 'owed to us counts the ledger 5,000 + Ronit 1,000, once (Dudu\'s old 700 is held back)');
