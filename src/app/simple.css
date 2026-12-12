@@ -3911,25 +3911,19 @@ h3 .s-icon {
 .s-line-head .s-input { flex: 1; }
 .s-line-amounts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
 
-/* Private loans ledger (/loans): the guided entry card and the per-person view. */
-.l-progress { margin: 0; font-size: 13px; color: var(--s-muted, #6b6f85); }
+/* Private loans ledger (/loans): the guided entry card and the per-person view. Built from the app's tokens only. */
+.l-progress { margin: 0; font-size: 14px; color: var(--s-ink-faint); }
 .l-question { margin: 0; font-size: 22px; font-weight: 800; }
-.l-choices { display: grid; gap: 8px; }
-.l-choice { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 1px solid var(--s-line, rgba(31, 35, 64, 0.12)); border-radius: 16px; background: var(--s-card, #fff); text-align: start; font: inherit; color: inherit; cursor: pointer; }
-.l-choice[data-active="true"] { border-color: #c9a227; box-shadow: 0 0 0 2px rgba(201, 162, 39, 0.25); }
-.l-choice-icon { font-size: 22px; }
-.l-choice-text { display: grid; gap: 2px; }
-.l-choice-text strong { font-size: 17px; }
-.l-choice-text span { font-size: 14px; color: var(--s-muted, #6b6f85); }
-.l-sentence { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.4; }
+.l-choice[data-active="true"] { box-shadow: inset 0 0 0 2px var(--s-accent), var(--s-shadow); }
+.l-sentence { margin: 0; font-size: 19px; font-weight: 800; line-height: 1.4; }
 .l-review { display: grid; gap: 8px; margin: 0; }
-.l-review > div { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--s-line, rgba(31, 35, 64, 0.08)); }
-.l-review dt { color: var(--s-muted, #6b6f85); font-size: 15px; }
-.l-review dd { margin: 0; display: flex; gap: 10px; align-items: baseline; font-weight: 600; text-align: end; }
-.l-effect { margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--s-fill, rgba(31, 35, 64, 0.05)); font-size: 15px; line-height: 1.5; }
+.l-review > div { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--s-line); }
+.l-review dt { color: var(--s-ink-soft); font-size: 15px; }
+.l-review dd { margin: 0; display: flex; gap: 10px; align-items: baseline; font-weight: 700; text-align: left; }
+.l-effect { margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--s-fill); font-size: 15px; line-height: 1.5; }
 .l-amount { flex-shrink: 0; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .l-amount-in { color: var(--s-in); }
 .l-amount-out { color: var(--s-out); }
-.l-amount-muted { color: var(--s-muted, #6b6f85); }
+.l-amount-muted { color: var(--s-ink-faint); }
 .l-expected { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; background: var(--s-warn-soft); font-size: 15px; }
-.l-ledger-link { display: block; margin: 0 0 8px; }
+.l-ledger-link { display: block; margin: 0 18px 8px; }

@@ -163,23 +163,21 @@ function Wizard({
       <div className="s-form">
         {progress}
         <p className="l-question">מה קרה?</p>
-        <div className="l-choices">
+        <div className="s-choice-grid">
           {CHOICES.map((choice) => (
             <button
               key={choice.id}
               type="button"
-              className="l-choice"
+              className="s-choice l-choice"
               data-active={draft.choice === choice.id ? "true" : undefined}
               onClick={() => {
                 set({ choice: choice.id });
                 next();
               }}
             >
-              <span className="l-choice-icon" aria-hidden="true">{choice.icon}</span>
-              <span className="l-choice-text">
-                <strong>{choice.label}</strong>
-                <span>{choice.hint}</span>
-              </span>
+              <span className="s-choice-icon" aria-hidden="true">{choice.icon}</span>
+              <span className="s-choice-label">{choice.label}</span>
+              <span className="s-choice-hint">{choice.hint}</span>
             </button>
           ))}
         </div>
