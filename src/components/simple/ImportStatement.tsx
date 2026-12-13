@@ -95,6 +95,7 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
   const [lines, setLines] = useState<StatementLine[]>([]);
   const [chosen, setChosen] = useState<boolean[]>([]);
   const [savedCount, setSavedCount] = useState(0);
+  const [saveProblem, setSaveProblem] = useState("");
   // What was picked, read on this device; sent for AI reading only after the user chooses so.
   const pendingRef = useRef<Payload | null>(null);
   const [pickedNames, setPickedNames] = useState<string[]>([]);
@@ -250,6 +251,12 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
             : {}),
         }))
     );
+    if (count === null) {
+      // Nothing was saved: stay on the review with the same lines and choices.
+      setSaveProblem("השמירה לא הצליחה ושום תנועה לא נשמרה. הבחירות שלכם נשארו — נסו שוב.");
+      return;
+    }
+    setSaveProblem("");
     setSavedCount(count);
     setPhase("saved");
   }
@@ -395,6 +402,7 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
               ))}
             </ul>
 
+            {saveProblem && <p className="s-detail" role="alert">{saveProblem}</p>}
             <button type="button" className="s-primary" onClick={save} disabled={totals.count === 0}>
               {totals.count === 0 ? "לא נבחרו תנועות" : `שמירת ${totals.count} תנועות`}
             </button>

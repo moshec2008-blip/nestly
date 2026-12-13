@@ -49,15 +49,21 @@ function toBlob(page: PhotoPage): Blob {
 }
 
 /** Stores the photos and returns their paths. Throws when nothing could be stored. */
+export class StaleContextError extends Error {}
+
 export async function saveReceiptPhotos(
   receiptId: string,
   pages: PhotoPage[],
-  familyId: string | null | undefined
+  familyId: string | null | undefined,
+  /** False once the device left the family/space this upload started in: stop before the next step,
+   *  so no page is encrypted with another family's key or stored under its mode. */
+  stillCurrent: () => boolean = () => true
 ): Promise<string[]> {
   const paths: string[] = [];
 
   for (const [index, page] of pages.entries()) {
     if (!page.data) continue;
+    if (!stillCurrent()) throw new StaleContextError("context changed");
     const blob = toBlob(page);
     const extension = page.mimeType === "application/pdf" ? "pdf" : "jpg";
 
@@ -71,6 +77,7 @@ export async function saveReceiptPhotos(
         if (error) throw error;
       }
       if (mode !== "plain") {
+        if (!stillCurrent()) throw new StaleContextError("context changed");
         try {
           const sealed = await encryptPhoto(path, new Uint8Array(await blob.arrayBuffer()));
           const { error } = await getSupabase()
@@ -119,24 +126,31 @@ export async function receiptPhotoUrl(path: string): Promise<string> {
 }
 
 export type PhotoDeleteResult = {
-  /** Photos confirmed removed. */
+  /** Photos whose recorded copy the server confirmed removed. */
   removed: number;
-  /** Photos that could not be removed or whose removal could not be confirmed. */
+  /** The server answered without an error but did not list the recorded copy: not confirmed. */
+  unverified: number;
+  /** An error or no answer. */
   failed: number;
   /** Paths that do not belong to this family and receipt: never touched. */
   skipped: number;
+  /** While the family is (or was) moving to encryption a second copy may exist; it was asked to be
+   *  removed too, but whether it existed and went cannot be confirmed from the answer. */
+  companionUnknown: number;
 };
 
 /**
  * Removes the original photos of a deleted receipt — only those that belong to the active family
- * and to this receipt. The result says what really happened: removal is counted only when the
- * server (or the device store) confirmed it, including the encrypted `.enc` copy.
+ * and to this receipt. Storage lists only what it really removed: a file that did not exist and a
+ * removal that was refused both come back without an error and without the file. So only the copy
+ * the receipt recorded (it is known to exist) can be confirmed; anything else is reported as such.
  */
 export async function deleteReceiptPhotos(
   paths: string[],
   owner: { receiptId: string; familyId: string | null | undefined }
 ): Promise<PhotoDeleteResult> {
-  const result: PhotoDeleteResult = { removed: 0, failed: 0, skipped: 0 };
+  const result: PhotoDeleteResult = { removed: 0, unverified: 0, failed: 0, skipped: 0, companionUnknown: 0 };
+  const mayHaveCompanion = keyMode("nestly-receipts") !== "plain";
 
   for (const path of paths) {
     if (path.startsWith("local:")) {
@@ -158,14 +172,15 @@ export async function deleteReceiptPhotos(
       result.skipped += 1;
       continue;
     }
-    // While moving to encryption both the readable and the encrypted copy can exist.
     const base = path.replace(/\.enc$/, "");
+    const companion = path.endsWith(".enc") ? base : base + ".enc";
     try {
-      const { data, error } = await getSupabase().storage.from(BUCKET).remove([base, base + ".enc"]);
-      // A refused removal can come back without an error but without the file in the answer.
-      const confirmed = (data ?? []).some((file) => file.name === base || file.name === base + ".enc");
-      if (error || !confirmed) result.failed += 1;
-      else result.removed += 1;
+      const { data, error } = await getSupabase().storage.from(BUCKET).remove([path, companion]);
+      const listed = new Set((data ?? []).map((file) => file.name));
+      if (error) result.failed += 1;
+      else if (listed.has(path)) result.removed += 1;
+      else result.unverified += 1;
+      if (!error && mayHaveCompanion && !listed.has(companion)) result.companionUnknown += 1;
     } catch {
       result.failed += 1;
     }
@@ -174,10 +189,20 @@ export async function deleteReceiptPhotos(
   return result;
 }
 
-/** Plain words for what happened to a receipt's photos, or null when there is nothing to tell. */
+/** Everything that was meant to go is confirmed gone. */
+export function photoDeleteComplete(result: PhotoDeleteResult): boolean {
+  return result.failed === 0 && result.unverified === 0 && result.skipped === 0 && result.companionUnknown === 0;
+}
+
+/** Plain words for what happened to a receipt's photos (nothing more than what is known). */
 export function photoDeleteMessage(result: PhotoDeleteResult, had: number): string | null {
   if (had === 0) return null;
-  if (result.failed === 0 && result.skipped === 0) return result.removed > 0 ? "הצילום המקורי נמחק." : null;
-  if (result.failed > 0) return "הצילום המקורי לא נמחק מהשרת (לא אושר). הוא נשאר שמור בנפרד, ואפשר לנסות שוב מאוחר יותר או לפנות לבעל החשבון.";
-  return "הצילום לא שייך למשפחה הפעילה או לקבלה הזו, ולכן לא נמחק.";
+  if (result.failed > 0 || result.unverified > 0) {
+    return "לא הצלחנו לאשר שהצילום המקורי נמחק מהשרת. ייתכן שהוא עדיין שמור שם בנפרד.";
+  }
+  if (result.skipped > 0) return "הצילום לא שייך למשפחה הפעילה או לקבלה הזו, ולכן לא נמחק.";
+  if (result.companionUnknown > 0) {
+    return "הצילום המקורי נמחק. לא ניתן היה לאשר אם היה ממנו גם עותק מוצפן נוסף ואם נמחק.";
+  }
+  return result.removed > 0 ? "הצילום המקורי נמחק." : null;
 }

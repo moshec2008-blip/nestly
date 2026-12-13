@@ -4,7 +4,7 @@ import { UNCLEAR_AMOUNT, amountUnclear, parseMoneyField } from "@/lib/moneyInput
 import { useState, type FormEvent } from "react";
 import type { FinanceTransaction } from "@/data/finance";
 import { deleteReceipt, updateReceipt, type ScannedReceipt } from "@/components/simple/data";
-import { deleteReceiptPhotos, photoDeleteMessage, type PhotoDeleteResult } from "@/components/simple/receiptPhotos";
+import { deleteReceiptPhotos, photoDeleteComplete, photoDeleteMessage, type PhotoDeleteResult } from "@/components/simple/receiptPhotos";
 import { formatMoneyExact } from "@/components/simple/format";
 import { getSyncedFamilyId } from "@/lib/familySync/syncEngine";
 
@@ -15,7 +15,7 @@ export async function removeReceiptWithPhotos(
   receipt: ScannedReceipt
 ): Promise<{ receiptRemoved: boolean; photos: PhotoDeleteResult; message: string | null }> {
   const receiptRemoved = deleteReceipt(receipt.id);
-  const empty: PhotoDeleteResult = { removed: 0, failed: 0, skipped: 0 };
+  const empty: PhotoDeleteResult = { removed: 0, unverified: 0, failed: 0, skipped: 0, companionUnknown: 0 };
   if (!receiptRemoved) return { receiptRemoved, photos: empty, message: null };
   const had = receipt.photos?.length ?? 0;
   const photos = had
@@ -108,7 +108,7 @@ export function ReceiptActions({ receipt, expense, onUpdated, onDeleted, updateE
       );
       return;
     }
-    if (outcome.message && (outcome.photos.failed > 0 || outcome.photos.skipped > 0)) {
+    if (outcome.message && !photoDeleteComplete(outcome.photos)) {
       // The receipt is gone; the photo state is not what was promised — say so before closing.
       setPhotoNote(outcome.message);
       return;
@@ -167,7 +167,7 @@ export function ReceiptActions({ receipt, expense, onUpdated, onDeleted, updateE
             </button>
           </>
         )}
-        {receipt.photos?.length ? <p className="s-hint">נמחק גם הצילום המקורי, ונבדוק שהמחיקה אכן הושלמה.</p> : null}
+        {receipt.photos?.length ? <p className="s-hint">ננסה למחוק גם את הצילום המקורי, ונגיד לכם אם לא הצלחנו לאשר זאת.</p> : null}
         {photoNote && (
           <div role="alert">
             <p className="s-detail">הקבלה נמחקה. {photoNote}</p>

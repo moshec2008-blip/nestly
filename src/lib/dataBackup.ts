@@ -478,22 +478,18 @@ export function restoreBackup(backup: NestlyBackup, mode: RestoreMode = "merge",
     for (const item of planned) {
       const next = nextValue(item, mode);
       if (next === null || next === item.existingRaw) continue;
-      written.push(item);
       storage.setItem(item.storageKey, next);
+      // Only a write that really happened is taken back later (a failed setItem leaves the old value).
+      written.push(item);
       added += item.area.added;
     }
   } catch {
-    // Free the space first (remove what was written), then put back the old values.
-    for (const item of written) {
+    // Put the old values back, newest first. Nothing is removed first: if putting a value back
+    // fails, the key keeps the restored value rather than losing both — and it is reported.
+    for (const item of [...written].reverse()) {
       try {
-        storage.removeItem(item.storageKey);
-      } catch {
-        // checked below
-      }
-    }
-    for (const item of written) {
-      try {
-        if (item.existingRaw !== null) storage.setItem(item.storageKey, item.existingRaw);
+        if (item.existingRaw === null) storage.removeItem(item.storageKey);
+        else storage.setItem(item.storageKey, item.existingRaw);
       } catch {
         // checked below
       }

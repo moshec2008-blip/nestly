@@ -365,5 +365,46 @@ describe("restore: verified review findings", () => {
     expect(restoreBackup(fileWith({ [storageKeys.financeBudget]: budget }), "merge")).toMatchObject({ ok: true });
     expect(read(storageKeys.financeBudget)).toEqual(budget);
   });
+
+  it("round 8: a failed first write never touches the original value", () => {
+    window.localStorage.setItem(key(storageKeys.tasks), JSON.stringify([{ id: "old" }]));
+    const original = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, k: string, v: string) {
+      if (k.endsWith(storageKeys.tasks) && v.includes("new")) throw new Error("quota");
+      return original.call(this, k, v);
+    });
+    const result = restoreBackup(fileWith({ [storageKeys.tasks]: [{ id: "new" }] }), "replace");
+    spy.mockRestore();
+    expect(result).toEqual({ ok: false, reason: "storage", rolledBack: true });
+    expect(read(storageKeys.tasks)).toEqual([{ id: "old" }]);
+  });
+
+  it("round 8: when every write fails, every original value is kept", () => {
+    window.localStorage.setItem(key(storageKeys.tasks), JSON.stringify([{ id: "t-old" }]));
+    window.localStorage.setItem(key(storageKeys.shopping), JSON.stringify([{ id: "s-old" }]));
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    const result = restoreBackup(fileWith({ [storageKeys.tasks]: [{ id: "t" }], [storageKeys.shopping]: [{ id: "s" }] }), "replace");
+    spy.mockRestore();
+    expect(result).toEqual({ ok: false, reason: "storage", rolledBack: true });
+    expect(read(storageKeys.tasks)).toEqual([{ id: "t-old" }]);
+    expect(read(storageKeys.shopping)).toEqual([{ id: "s-old" }]);
+  });
+
+  it("round 8: a failure midway puts back what was written and keeps what was not touched", () => {
+    window.localStorage.setItem(key(storageKeys.tasks), JSON.stringify([{ id: "t-old" }]));
+    window.localStorage.setItem(key(storageKeys.shopping), JSON.stringify([{ id: "s-old" }]));
+    const original = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, k: string, v: string) {
+      if (k.endsWith(storageKeys.shopping) && v.includes('"s"')) throw new Error("quota");
+      return original.call(this, k, v);
+    });
+    const result = restoreBackup(fileWith({ [storageKeys.tasks]: [{ id: "t" }], [storageKeys.shopping]: [{ id: "s" }] }), "replace");
+    spy.mockRestore();
+    expect(result).toEqual({ ok: false, reason: "storage", rolledBack: true });
+    expect(read(storageKeys.tasks)).toEqual([{ id: "t-old" }]);
+    expect(read(storageKeys.shopping)).toEqual([{ id: "s-old" }]);
+  });
 });
 

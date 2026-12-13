@@ -96,6 +96,11 @@ function setStatus(next: SyncStatus) {
 }
 
 /** The family this device is syncing with, or null (guest / preview). */
+/** Changes whenever this device starts or stops syncing a family (part of a work context). */
+export function getSyncGeneration() {
+  return generation;
+}
+
 export function getSyncedFamilyId() {
   return familyId;
 }

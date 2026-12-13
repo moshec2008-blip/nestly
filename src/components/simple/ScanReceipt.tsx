@@ -31,7 +31,8 @@ import { Chips, Sheet, leavingSheet, handOverSheet } from "@/components/simple/u
 import { Icon } from "@/components/simple/icons";
 import { savedProtectionNote, useE2EE } from "@/components/simple/EncryptionSheet";
 import { saveReceiptPhotos } from "@/components/simple/receiptPhotos";
-import { flushFamilySync, getSyncedFamilyId } from "@/lib/familySync/syncEngine";
+import { flushFamilySync, getSyncGeneration, getSyncedFamilyId } from "@/lib/familySync/syncEngine";
+import { getStorageContext } from "@/utils/storage";
 import { StageError, reportScanFailure, sendForReading, withLimit } from "@/components/simple/scanTransport";
 import { storageKeys } from "@/lib/storageKeys";
 import { createUuid } from "@/utils/ids";
@@ -124,6 +125,11 @@ function readFailureMessage(problem: StageError): string {
     : "הצילום נשלח, אבל התשובה לא הגיעה. ייתכן שהחיבור נותק.";
 }
 
+/** The space and family-sync context work is in right now (compared before any late write). */
+function workContext() {
+  return getStorageContext(String(getSyncGeneration()));
+}
+
 export default function ScanReceipt({
   label = (
     <>
@@ -193,7 +199,9 @@ export default function ScanReceipt({
   const pathname = usePathname();
   const onShopping = pathname === "/shopping";
   /** What this scan already wrote, so "try again" never adds a second expense. */
-  const savedRef = useRef<{ receiptId: string; expenseId?: string; photos?: string[] } | null>(null);
+  // `context`/`familyId`: the space and family the receipt was saved in. Every late step (photo
+  // upload, linking, retry, sync, shopping) checks it first and never writes into another one.
+  const savedRef = useRef<{ receiptId: string; expenseId?: string; photos?: string[]; context?: string; familyId?: string | null } | null>(null);
   const [photoNote, setPhotoNote] = useState("");
   const [savedInfo, setSavedInfo] = useState<{ receiptId: string; hasPhoto: boolean } | null>(null);
   const [syncNote, setSyncNote] = useState("");
@@ -409,6 +417,17 @@ export default function ScanReceipt({
 
     const saved = savedRef.current ?? { receiptId: createUuid() };
     savedRef.current = saved;
+    if (!saved.context) {
+      saved.context = workContext();
+      saved.familyId = getSyncedFamilyId();
+    }
+    const stillHere = () => workContext() === saved.context;
+    if (!stillHere()) {
+      // A retry after the family changed: the first save went to the other family; never mix.
+      setError("עברתם משפחה מאז השמירה הקודמת, ולכן לא נשמר כאן דבר. פתחו את הסריקה מחדש.");
+      setPhase("saveError");
+      return;
+    }
 
     let expenseId = saved.expenseId && expenseExists(saved.expenseId) ? saved.expenseId : undefined;
     if (!expenseId && saveExpense && value > 0) {
@@ -454,10 +473,19 @@ export default function ScanReceipt({
     // and is linked then), so the screen never hangs on it.
     if (!saved.photos && pages.length > 0) {
       const started = Date.now();
-      const upload = saveReceiptPhotos(saved.receiptId, pages, getSyncedFamilyId());
+      const upload = saveReceiptPhotos(saved.receiptId, pages, saved.familyId, stillHere);
       try {
-        saved.photos = await withLimit(upload, photoLimitMs(pages), "photo");
-        archiveReceipt({ ...receipt, photos: saved.photos });
+        const photos = await withLimit(upload, photoLimitMs(pages), "photo");
+        // Only the photos field of the saved receipt, and only in the space it was saved in.
+        if (stillHere() && attachReceiptPhotos(saved.receiptId, photos)) {
+          saved.photos = photos;
+        } else {
+          setPhotoNote(
+            stillHere()
+              ? "הצילום עלה, אבל לא קושר לקבלה (ייתכן שנמחקה בינתיים)."
+              : "עברתם משפחה בזמן ההעלאה, ולכן הצילום לא קושר לקבלה."
+          );
+        }
       } catch (problem) {
         const stalled = problem instanceof StageError;
         reportScanFailure("photo", Date.now() - started, stalled ? "stall" : offline() ? "offline" : "error");
@@ -467,14 +495,22 @@ export default function ScanReceipt({
             : "הקבלה וההוצאה נשמרו, אבל צילום הקבלה לא עלה."
         );
         if (stalled) {
-          // Finished after all: link it, quietly.
+          // Finished after all: link it, quietly — only if still in the same space and receipt.
           void upload.then((photos) => {
-            if (savedRef.current?.receiptId !== saved.receiptId || saved.photos) return;
-            saved.photos = photos;
+            if (savedRef.current?.receiptId !== saved.receiptId || saved.photos || !stillHere()) return;
             linkPhotos(saved.receiptId, photos);
           }, () => undefined);
         }
       }
+    }
+
+    if (!stillHere()) {
+      // Moved to another family while saving: what was saved stays in the family it was saved in;
+      // nothing more (sending, shopping list) is done here.
+      setSyncNote("עברתם משפחה בזמן השמירה. הקבלה נשמרה במשפחה הקודמת.");
+      setSavedInfo({ receiptId: saved.receiptId, hasPhoto: Boolean(saved.photos?.length) });
+      setPhase("saved");
+      return;
     }
 
     const syncStarted = Date.now();
@@ -490,6 +526,12 @@ export default function ScanReceipt({
     }
     if (sync === "pending") {
       setSyncNote("נשמר במכשיר. אין כרגע חיבור, והקבלה תישלח למשפחה כשהחיבור יחזור.");
+    }
+    if (!stillHere()) {
+      setSyncNote("עברתם משפחה בזמן השמירה. הקבלה נשמרה במשפחה הקודמת.");
+      setSavedInfo({ receiptId: saved.receiptId, hasPhoto: Boolean(saved.photos?.length) });
+      setPhase("saved");
+      return;
     }
 
     (result.items ?? []).forEach((item, index) => {
@@ -515,9 +557,15 @@ export default function ScanReceipt({
     onSaved?.();
   }
 
-  /** Put the uploaded photos on the saved receipt, and say so. */
+  /** Put the uploaded photos on the saved receipt, and say so — only once the link really holds. */
   function linkPhotos(receiptId: string, photos: string[]) {
-    attachReceiptPhotos(receiptId, photos);
+    const saved = savedRef.current;
+    if (!saved || saved.receiptId !== receiptId || workContext() !== saved.context) return;
+    if (!attachReceiptPhotos(receiptId, photos)) {
+      setPhotoNote("הצילום עלה, אבל לא קושר לקבלה (ייתכן שנמחקה בינתיים).");
+      return;
+    }
+    saved.photos = photos;
     setPhotoNote("");
     setSavedInfo({ receiptId, hasPhoto: true });
     void flushFamilySync([storageKeys.receipts]);
@@ -526,10 +574,16 @@ export default function ScanReceipt({
   async function retryPhoto() {
     const saved = savedRef.current;
     if (!saved) return;
+    const stillHere = () => workContext() === saved.context;
+    if (!stillHere()) {
+      setPhotoNote("עברתם משפחה מאז השמירה, ולכן אי אפשר לקשר כאן את הצילום לקבלה.");
+      return;
+    }
     const started = Date.now();
     try {
-      saved.photos = await withLimit(saveReceiptPhotos(saved.receiptId, pages, getSyncedFamilyId()), photoLimitMs(pages), "photo");
-      linkPhotos(saved.receiptId, saved.photos);
+      // The family the receipt was saved in, never the one active now.
+      const photos = await withLimit(saveReceiptPhotos(saved.receiptId, pages, saved.familyId, stillHere), photoLimitMs(pages), "photo");
+      linkPhotos(saved.receiptId, photos);
     } catch (problem) {
       reportScanFailure("photo", Date.now() - started, problem instanceof StageError ? "stall" : "error");
       setPhotoNote("הצילום עדיין לא עלה. בדקו את החיבור ונסו שוב.");

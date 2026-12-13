@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { FinanceTransaction } from "@/data/finance";
 import { unlinkReceiptExpense, useReceipts } from "@/components/simple/data";
 import { removeReceiptWithPhotos } from "@/components/simple/ReceiptActions";
+import { photoDeleteComplete } from "@/components/simple/receiptPhotos";
 
 /**
  * Delete an expense — the same in the money screen and in a trip. When a receipt is linked to it,
@@ -63,7 +64,7 @@ export function ExpenseDelete({
     for (const receipt of linked) {
       const outcome = await removeReceiptWithPhotos(receipt);
       if (!outcome.receiptRemoved) failed += 1;
-      else if (outcome.message && (outcome.photos.failed > 0 || outcome.photos.skipped > 0)) photoNote = outcome.message;
+      else if (outcome.message && !photoDeleteComplete(outcome.photos)) photoNote = outcome.message;
     }
     setBusy(false);
     if (failed > 0) {

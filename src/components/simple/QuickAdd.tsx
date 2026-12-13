@@ -1,6 +1,6 @@
 "use client";
 
-import { parseMoneyField } from "@/lib/moneyInput";
+import { UNCLEAR_AMOUNT, amountUnclear, parseMoneyField } from "@/lib/moneyInput";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
@@ -112,14 +112,18 @@ export function MoneyForm({
   const refundOf = isRefund ? (refundPicked ?? refundGuess ?? "") : "";
   const whenLabel = when === "today" ? "היום" : when === "yesterday" ? "אתמול" : formatFriendlyDate(date);
 
-  // "דלק 120" written in one line (amount left empty) is understood too.
-  const oneLine = !(value > 0) ? splitAmountLine(title) : null;
-  const finalValue = value > 0 ? value : Number(oneLine?.amount ?? 0);
+  // "דלק 120" written in one line is understood too — but only when the amount box is really
+  // empty. Something typed there that is not a clear positive amount blocks saving; it is never
+  // quietly replaced by a number from the description.
+  const amountEmpty = amount.trim() === "";
+  const amountBad = !amountEmpty && !(value > 0);
+  const oneLine = amountEmpty ? splitAmountLine(title) : null;
+  const finalValue = amountEmpty ? parseMoneyField(oneLine?.amount ?? "") : value;
   const finalTitle = oneLine ? oneLine.title : title;
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!(finalValue > 0) || !fx.ready) return;
+    if (amountBad || !(finalValue > 0) || !fx.ready) return;
     const { shekels, foreign } = fx.convert(finalValue);
     add({
       type,
@@ -153,9 +157,16 @@ export function MoneyForm({
           }}
           placeholder="0"
           autoFocus
+          aria-invalid={amountBad || undefined}
+          aria-describedby={amountBad ? "quick-amount-error" : undefined}
           aria-label="סכום"
         />
       </label>
+      {amountBad && (
+        <p id="quick-amount-error" className="s-hint" role="alert">
+          {amountUnclear(amount) ? UNCLEAR_AMOUNT : "כתבו סכום גדול מאפס."}
+        </p>
+      )}
 
       <input
         id="quick-money-title"
@@ -248,7 +259,7 @@ export function MoneyForm({
         </>
       )}
 
-      <button type="submit" className="s-primary" disabled={!(finalValue > 0) || !fx.ready}>
+      <button type="submit" className="s-primary" disabled={amountBad || !(finalValue > 0) || !fx.ready}>
         {type === "expense" ? "שמירת ההוצאה" : "שמירת ההכנסה"}
         {oneLine ? ` · ${fx.foreign ? formatForeign(finalValue, fx.currency) : formatMoney(finalValue)}` : ""}
       </button>

@@ -103,6 +103,15 @@ export function getStorageDataChangeEventName() {
   return storageDataChangeEventName;
 }
 
+// Counts every change of the active space in this tab, so work that started in one space can tell,
+// after an await, that it is no longer in it — even after A → B → A.
+let scopeEpoch = 0;
+
+/** The space work is writing into right now; compare before any late write (see `sameStorageContext`). */
+export function getStorageContext(extra = ""): string {
+  return `${scopeEpoch}|${getActiveStorageUserScope() ?? ""}|${extra}`;
+}
+
 export function setActiveStorageUserScope(value: string) {
   if (typeof window === "undefined") {
     return;
@@ -120,6 +129,7 @@ export function setActiveStorageUserScope(value: string) {
     return;
   }
 
+  scopeEpoch += 1;
   window.localStorage.setItem(activeStorageUserScopeKey, scope);
   window.dispatchEvent(new CustomEvent(storageScopeEventName));
 }
@@ -133,6 +143,7 @@ export function clearActiveStorageUserScope() {
     return;
   }
 
+  scopeEpoch += 1;
   window.localStorage.removeItem(activeStorageUserScopeKey);
   window.dispatchEvent(new CustomEvent(storageScopeEventName));
 }

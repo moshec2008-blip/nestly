@@ -599,11 +599,20 @@ export function unlinkReceiptExpense(expenseIds: string[]): boolean {
   );
 }
 
-/** Link uploaded photos to a receipt already saved (a late upload, or "try again"). */
+/**
+ * Link uploaded photos to a receipt already saved (a late upload, or "try again"). Only the photos
+ * field changes, so an edit made meanwhile stays; a receipt deleted meanwhile is not brought back.
+ * True only when the receipt is there and now really holds these photos.
+ */
 export function attachReceiptPhotos(receiptId: string, photos: string[]): boolean {
-  return mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) =>
+  const exists = () =>
+    readStorageArray<ScannedReceipt>(storageKeys.receipts, [], isScannedReceipt).find((item) => item.id === receiptId);
+  if (!exists()) return false;
+  const written = mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) =>
     current.map((item) => (item.id === receiptId ? { ...item, photos } : item))
   );
+  const after = exists();
+  return written && Boolean(after) && JSON.stringify(after?.photos ?? []) === JSON.stringify(photos);
 }
 
 /** Add an expense and return its id (used to link a scanned receipt). */
@@ -613,15 +622,19 @@ export function addExpenseNow(input: MoneyInput): string {
   return created[0].id;
 }
 
-/** Save several reviewed statement lines in one write. */
-export function addStatementLines(lines: MoneyInput[]): number {
+/**
+ * Save several reviewed statement lines in one write. Returns how many were saved, or null when
+ * the write failed — then nothing was saved (one write, all or nothing), so trying again cannot
+ * add any of them twice.
+ */
+export function addStatementLines(lines: MoneyInput[]): number | null {
   const valid = lines.filter((line) => line.amount > 0);
   if (valid.length === 0) return 0;
-  mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => [
+  const saved = mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => [
     ...valid.flatMap((input) => toTransactions(input, "statement")),
     ...current,
   ]);
-  return valid.length;
+  return saved ? valid.length : null;
 }
 
 /** A receipt was saved: the shopping it covers is accounted for, so the list
