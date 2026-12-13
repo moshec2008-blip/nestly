@@ -1,6 +1,6 @@
 "use client";
 
-import { parseMoneyInput } from "@/lib/moneyInput";
+import { parseMoneyField } from "@/lib/moneyInput";
 import { useRef, useState, type FormEvent } from "react";
 import { usePlanRequest } from "@/components/simple/planEvents";
 import { INCOME_CATEGORIES, useMoney } from "@/components/simple/data";
@@ -32,7 +32,7 @@ type Editing =
   | { kind: "goal"; goal?: SavingGoal; holiday?: (typeof HOLIDAYS)[number]; simcha?: boolean }
   | { kind: "give" };
 
-const toNumber = parseMoneyInput;
+const toNumber = parseMoneyField;
 
 function monthName(month: string) {
   const [year, number] = month.split("-").map(Number);

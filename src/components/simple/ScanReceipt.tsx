@@ -1,6 +1,6 @@
 "use client";
 
-import { parseMoneyInput } from "@/lib/moneyInput";
+import { parseMoneyField } from "@/lib/moneyInput";
 import { PEEK_RECEIPT, isPeeking } from "@/lib/peekMode";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -385,7 +385,7 @@ export default function ScanReceipt({
     }
   }
 
-  const value = parseMoneyInput(amount);
+  const value = parseMoneyField(amount);
   const match =
     // A receipt in another currency never equals a shekel line, so no match is looked for.
     phase === "review" && saveExpense && !fx.foreign

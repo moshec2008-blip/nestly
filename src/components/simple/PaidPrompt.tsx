@@ -1,6 +1,6 @@
 "use client";
 
-import { parseMoneyInput } from "@/lib/moneyInput";
+import { parseMoneyField } from "@/lib/moneyInput";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { formatMoney } from "@/components/simple/format";
 
@@ -28,7 +28,7 @@ export default function PaidPrompt({
 }) {
   const [amount, setAmount] = useState(initialAmount ? String(initialAmount) : "");
   const [place, setPlace] = useState("");
-  const value = parseMoneyInput(amount);
+  const value = parseMoneyField(amount);
 
   function submit(event: FormEvent) {
     event.preventDefault();

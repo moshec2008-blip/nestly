@@ -1,6 +1,6 @@
 "use client";
 
-import { parseMoneyInput } from "@/lib/moneyInput";
+import { parseMoneyField } from "@/lib/moneyInput";
 import Link from "next/link";
 import { useState } from "react";
 import { addDays, formatFriendlyDate, todayIso } from "@/components/simple/format";
@@ -61,7 +61,7 @@ type View =
 
 function parseAmount(value: string): number {
   // Invalid or ambiguous input counts as nothing typed (0), never as another amount.
-  const number = parseMoneyInput(value);
+  const number = parseMoneyField(value);
   return Number.isFinite(number) ? number : 0;
 }
 

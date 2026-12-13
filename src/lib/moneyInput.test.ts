@@ -30,3 +30,13 @@ describe("parseMoneyInput", () => {
     expect(parseMoneyInput("24,50")).not.toBe(2450);
   });
 });
+
+describe("parseMoneyField", () => {
+  it("treats an empty optional field as 0 and still rejects bad input", async () => {
+    const { parseMoneyField } = await import("@/lib/moneyInput");
+    expect(parseMoneyField("")).toBe(0);
+    expect(parseMoneyField("  ")).toBe(0);
+    expect(parseMoneyField("24,50")).toBe(24.5);
+    expect(parseMoneyField("-3")).toBeNaN();
+  });
+});

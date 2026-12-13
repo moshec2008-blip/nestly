@@ -1,6 +1,6 @@
 "use client";
 
-import { parseMoneyInput } from "@/lib/moneyInput";
+import { parseMoneyField } from "@/lib/moneyInput";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { useMyName } from "@/components/simple/data";
@@ -26,7 +26,7 @@ const MONTH_YEAR = new Intl.DateTimeFormat("he-IL", { month: "long", year: "nume
 
 export function parseAmount(value: string): number {
   // Invalid or ambiguous input counts as nothing typed (0), never as another amount.
-  const number = parseMoneyInput(value);
+  const number = parseMoneyField(value);
   return Number.isFinite(number) ? number : 0;
 }
 

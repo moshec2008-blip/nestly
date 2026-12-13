@@ -1,6 +1,6 @@
 "use client";
 
-import { parseMoneyInput } from "@/lib/moneyInput";
+import { parseMoneyField } from "@/lib/moneyInput";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
@@ -98,7 +98,7 @@ export function MoneyForm({
   const [details, setDetails] = useState(false);
   const [installments, setInstallments] = useState(1);
   const fx = useCurrencyChoice("ILS");
-  const value = parseMoneyInput(amount);
+  const value = parseMoneyField(amount);
 
   // Amount and "on what" are enough; the category follows from the words
   // (or from what the family chose before for the same business).

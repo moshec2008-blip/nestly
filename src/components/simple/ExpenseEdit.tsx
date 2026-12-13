@@ -1,11 +1,11 @@
 "use client";
 
-import { parseMoneyInput } from "@/lib/moneyInput";
+import { parseMoneyField } from "@/lib/moneyInput";
 import { useState, type FormEvent } from "react";
 import type { FinanceTransaction } from "@/data/finance";
 import { currencyName, currencySymbol, toShekels } from "@/components/simple/currency";
 
-const toNumber = parseMoneyInput;
+const toNumber = parseMoneyField;
 
 /** The fields an existing expense or income can change after it was written down. */
 export function editPatch(

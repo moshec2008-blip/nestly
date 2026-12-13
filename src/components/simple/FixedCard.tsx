@@ -1,6 +1,6 @@
 "use client";
 
-import { parseMoneyInput } from "@/lib/moneyInput";
+import { parseMoneyField } from "@/lib/moneyInput";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { usePlanRequest } from "@/components/simple/planEvents";
 import { categoryLabel, useMoney, useMyName, useTasks } from "@/components/simple/data";
@@ -19,7 +19,7 @@ import {
 import { Chips, Sheet } from "@/components/simple/ui";
 import { useModuleAccess } from "@/components/simple/wealth";
 
-const toNumber = parseMoneyInput;
+const toNumber = parseMoneyField;
 
 function monthName(month: string) {
   const [year, number] = month.split("-").map(Number);

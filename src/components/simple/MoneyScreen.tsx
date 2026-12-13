@@ -1,6 +1,6 @@
 "use client";
 
-import { parseMoneyInput } from "@/lib/moneyInput";
+import { parseMoneyField } from "@/lib/moneyInput";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { FinanceTransaction } from "@/data/finance";
@@ -671,7 +671,7 @@ export default function MoneyScreen() {
 function RefundOnExpense({ expense, onSave }: { expense: FinanceTransaction; onSave: (amount: number) => void }) {
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(String(expense.amount));
-  const value = parseMoneyInput(amount);
+  const value = parseMoneyField(amount);
   if (!open) {
     return (
       <button type="button" className="s-text-button" onClick={() => setOpen(true)}>

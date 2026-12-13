@@ -1,13 +1,13 @@
 "use client";
 
-import { parseMoneyInput } from "@/lib/moneyInput";
+import { parseMoneyField } from "@/lib/moneyInput";
 import { useState, type FormEvent } from "react";
 import type { FinanceTransaction } from "@/data/finance";
 import { deleteReceipt, updateReceipt, type ScannedReceipt } from "@/components/simple/data";
 import { deleteReceiptPhotos } from "@/components/simple/receiptPhotos";
 import { formatMoneyExact } from "@/components/simple/format";
 
-const toNumber = parseMoneyInput;
+const toNumber = parseMoneyField;
 
 type Props = {
   receipt: ScannedReceipt;

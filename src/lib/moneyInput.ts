@@ -47,3 +47,8 @@ function groupsOfThree(text: string, separator: string) {
   const parts = text.split(separator);
   return parts.length > 1 && /^\d{1,3}$/.test(parts[0]) && parts.slice(1).every((part) => /^\d{3}$/.test(part));
 }
+
+/** Same, but an empty field is 0 (as before), so optional amount fields keep working. */
+export function parseMoneyField(text: string): number {
+  return String(text ?? "").trim() === "" ? 0 : parseMoneyInput(text);
+}
