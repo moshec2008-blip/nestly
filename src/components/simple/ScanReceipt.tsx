@@ -201,7 +201,10 @@ export default function ScanReceipt({
   /** What this scan already wrote, so "try again" never adds a second expense. */
   // `context`/`familyId`: the space and family the receipt was saved in. Every late step (photo
   // upload, linking, retry, sync, shopping) checks it first and never writes into another one.
-  const savedRef = useRef<{ receiptId: string; expenseId?: string; photos?: string[]; context?: string; familyId?: string | null } | null>(null);
+  // `expenseInput`: what an expense created here was saved with, so a retry after edits does not
+  // pretend the saved expense changed (it is never created twice, and never deleted to "fix" a failure).
+  const savedRef = useRef<{ receiptId: string; expenseId?: string; expenseInput?: string; photos?: string[]; context?: string; familyId?: string | null } | null>(null);
+  const [expenseNote, setExpenseNote] = useState("");
   const [photoNote, setPhotoNote] = useState("");
   const [savedInfo, setSavedInfo] = useState<{ receiptId: string; hasPhoto: boolean } | null>(null);
   const [syncNote, setSyncNote] = useState("");
@@ -429,23 +432,42 @@ export default function ScanReceipt({
       return;
     }
 
+    setExpenseNote("");
     let expenseId = saved.expenseId && expenseExists(saved.expenseId) ? saved.expenseId : undefined;
+    const wanted =
+      saveExpense && value > 0 && !(linking && match)
+        ? (() => {
+            const { shekels, foreign } = fx.convert(value);
+            return {
+              type: "expense" as const,
+              amount: shekels,
+              ...(foreign ? { foreign } : {}),
+              title: title || (tripId ? tripCategory : category),
+              category: tripId ? TRIP_MONTH_CATEGORY : category,
+              date,
+              ...(tripId ? { tripId, tripCategory, outsideMonth: tripApart } : {}),
+              ...(installments > 1 ? { installments } : {}),
+            };
+          })()
+        : null;
+    if (expenseId && saved.expenseInput && wanted && JSON.stringify(wanted) !== saved.expenseInput) {
+      // A retry after the details were changed: the expense already saved stays as it was.
+      setExpenseNote("ההוצאה כבר נשמרה בניסיון הקודם, עם הפרטים הקודמים. אפשר לערוך אותה בכספים.");
+    }
     if (!expenseId && saveExpense && value > 0) {
       if (linking && match) {
         expenseId = match.id;
         if (tripId && !match.tripId) update(match.id, { tripId, tripCategory, outsideMonth: tripApart || undefined });
-      } else {
-        const { shekels, foreign } = fx.convert(value);
-        expenseId = addExpenseNow({
-          type: "expense",
-          amount: shekels,
-          ...(foreign ? { foreign } : {}),
-          title: title || (tripId ? tripCategory : category),
-          category: tripId ? TRIP_MONTH_CATEGORY : category,
-          date,
-          ...(tripId ? { tripId, tripCategory, outsideMonth: tripApart } : {}),
-          ...(installments > 1 ? { installments } : {}),
-        });
+      } else if (wanted) {
+        const created = addExpenseNow(wanted);
+        if (!created) {
+          // Nothing was saved: no receipt is written with a link to an expense that does not exist.
+          setError("השמירה לא הצליחה — ההוצאה לא נשמרה, ולכן גם הקבלה לא נשמרה. נסו שוב.");
+          setPhase("saveError");
+          return;
+        }
+        expenseId = created;
+        saved.expenseInput = JSON.stringify(wanted);
       }
     }
     saved.expenseId = expenseId;
@@ -463,7 +485,11 @@ export default function ScanReceipt({
     };
 
     if (!archiveReceipt(receipt) || !isSavedOnDevice(saved.receiptId, expenseId)) {
-      setError("השמירה לא הצליחה — הקבלה לא נשמרה במכשיר. נסו שוב.");
+      setError(
+        expenseId && saved.expenseInput
+          ? "ההוצאה נשמרה, אבל הקבלה לא נשמרה במכשיר. לחצו ״לנסות לשמור שוב״ — ההוצאה לא תירשם פעמיים."
+          : "השמירה לא הצליחה — הקבלה לא נשמרה במכשיר. נסו שוב."
+      );
       setPhase("saveError");
       return;
     }
@@ -507,7 +533,7 @@ export default function ScanReceipt({
     if (!stillHere()) {
       // Moved to another family while saving: what was saved stays in the family it was saved in;
       // nothing more (sending, shopping list) is done here.
-      setSyncNote("עברתם משפחה בזמן השמירה. הקבלה נשמרה במשפחה הקודמת.");
+      setSyncNote("עברתם משפחה בזמן השמירה. הקבלה נשמרה במכשיר במשפחה הקודמת, והסנכרון שלה עדיין לא הושלם.");
       setSavedInfo({ receiptId: saved.receiptId, hasPhoto: Boolean(saved.photos?.length) });
       setPhase("saved");
       return;
@@ -525,10 +551,10 @@ export default function ScanReceipt({
       return;
     }
     if (sync === "pending") {
-      setSyncNote("נשמר במכשיר. אין כרגע חיבור, והקבלה תישלח למשפחה כשהחיבור יחזור.");
+      setSyncNote("נשמר במכשיר. הסנכרון עם המשפחה עדיין לא הושלם.");
     }
     if (!stillHere()) {
-      setSyncNote("עברתם משפחה בזמן השמירה. הקבלה נשמרה במשפחה הקודמת.");
+      setSyncNote("עברתם משפחה בזמן השמירה. הקבלה נשמרה במכשיר במשפחה הקודמת, והסנכרון שלה עדיין לא הושלם.");
       setSavedInfo({ receiptId: saved.receiptId, hasPhoto: Boolean(saved.photos?.length) });
       setPhase("saved");
       return;
@@ -772,6 +798,7 @@ export default function ScanReceipt({
                 ) : (
                   "לא נרשמה הוצאה — בחרת לא לשמור אותה"
                 )}
+                {expenseNote && <span className="s-hint"> {expenseNote}</span>}
               </li>
               <li data-ok={chosenCount > 0 ? "true" : "skip"}>
                 {chosenCount > 0 ? (

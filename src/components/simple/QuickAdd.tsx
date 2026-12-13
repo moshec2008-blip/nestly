@@ -115,6 +115,7 @@ export function MoneyForm({
   // "דלק 120" written in one line is understood too — but only when the amount box is really
   // empty. Something typed there that is not a clear positive amount blocks saving; it is never
   // quietly replaced by a number from the description.
+  const [saveProblem, setSaveProblem] = useState("");
   const amountEmpty = amount.trim() === "";
   const amountBad = !amountEmpty && !(value > 0);
   const oneLine = amountEmpty ? splitAmountLine(title) : null;
@@ -125,7 +126,7 @@ export function MoneyForm({
     event.preventDefault();
     if (amountBad || !(finalValue > 0) || !fx.ready) return;
     const { shekels, foreign } = fx.convert(finalValue);
-    add({
+    const saved = add({
       type,
       amount: shekels,
       ...(foreign ? { foreign } : {}),
@@ -135,6 +136,11 @@ export function MoneyForm({
       ...(refundOf ? { refundOf } : {}),
       ...(type === "expense" && installments > 1 ? { installments } : {}),
     });
+    if (!saved) {
+      // Nothing was saved: the form stays open with what was typed; trying again saves it once.
+      setSaveProblem("השמירה לא הצליחה ושום דבר לא נשמר. מה שהקלדתם נשאר — נסו שוב.");
+      return;
+    }
     onDone();
   }
 
@@ -259,6 +265,7 @@ export function MoneyForm({
         </>
       )}
 
+      {saveProblem && <p className="s-detail" role="alert">{saveProblem}</p>}
       <button type="submit" className="s-primary" disabled={amountBad || !(finalValue > 0) || !fx.ready}>
         {type === "expense" ? "שמירת ההוצאה" : "שמירת ההכנסה"}
         {oneLine ? ` · ${fx.foreign ? formatForeign(finalValue, fx.currency) : formatMoney(finalValue)}` : ""}

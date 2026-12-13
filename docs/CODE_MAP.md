@@ -61,4 +61,5 @@
 | מחיקת הוצאה עם קבלה | `ExpenseDelete.tsx` (מסך הכספים + טיולים), `unlinkReceiptExpense` ב־`data.ts` | ברירת מחדל: הקבלה נשארת בארכיון בלי קישור; בחירה מפורשת למחוק גם אותה |
 | מחיקת צילומים | `deleteReceiptPhotos`/`photoDeleteMessage` ב־`receiptPhotos.ts`, `removeReceiptWithPhotos` ב־`ReceiptActions.tsx` | בעלות לפי משפחה+קבלה; הצלחה רק באישור השרת |
 | הקשר עבודה (מעבר משפחה) | `getStorageContext` ב־`utils/storage.ts`, `getSyncGeneration` ב־`syncEngine.ts`; בשימוש ב־`ScanReceipt` (`workContext`) | כל כתיבה מאוחרת בודקת שהמרחב והמשפחה לא התחלפו |
+| עריכת קבלה פתוחה | `checkReceiptEdit` ב־`data.ts` (בשימוש ב־`ReceiptActions`) | רק שדות ששונו; התנגשות/נמחקה נבדקות לפני שינוי ההוצאה |
 

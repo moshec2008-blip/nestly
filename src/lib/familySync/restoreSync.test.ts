@@ -18,6 +18,7 @@ const e2ee = vi.hoisted(() => ({
   kind: "off",
   // When set, decoding a value waits on this (to switch family while a Realtime event is decoding).
   decode: undefined as undefined | ((key: string, value: unknown) => Promise<unknown>),
+  encode: undefined as undefined | ((key: string, value: unknown) => Promise<unknown>),
 }));
 // The real suffix of encrypted copies (checked against familyKeys below).
 const ENC = vi.hoisted(() => "@enc");
@@ -64,7 +65,7 @@ vi.mock("@/lib/supabase/client", () => {
 vi.mock("@/lib/e2ee/familyKeys", () => ({
   ENC_SUFFIX: ENC,
   decodeValue: async (key: string, value: unknown) => (e2ee.decode ? e2ee.decode(key, value) : value),
-  encodeValue: async (_key: string, value: unknown) => value,
+  encodeValue: async (key: string, value: unknown) => (e2ee.encode ? e2ee.encode(key, value) : value),
   e2eeBlocked: () => false,
   e2eeReady: () => e2ee.ready,
   getE2EEState: () => ({ kind: e2ee.kind }),
@@ -87,6 +88,7 @@ describe("restore readiness and refused writes (mock server, test data only)", (
     e2ee.ready = false;
     e2ee.kind = "off";
     e2ee.decode = undefined;
+    e2ee.encode = undefined;
     realtime.handlers = [];
   });
   afterEach(async () => {
@@ -308,6 +310,25 @@ describe("restore readiness and refused writes (mock server, test data only)", (
     stateHandler("fam-a")({ new: { family_id: "fam-z", key: storageKeys.tasks, value: [{ id: "z" }] } });
     await tick();
     expect(window.localStorage.getItem(`nestly:family-fam-a:${storageKeys.tasks}`)).toBeNull();
+  });
+
+  it("encrypted area: a switch while sealing the value sends nothing for the old family", async () => {
+    const { startFamilySync, flushFamilySync } = await import("./syncEngine");
+    await startFamilySync("fam-a");
+    e2ee.mode = "encrypted" as never;
+    e2ee.ready = true;
+    window.localStorage.setItem(`nestly:family-fam-a:${storageKeys.tasks}`, JSON.stringify([{ id: "a1" }]));
+    let release!: (value: unknown) => void;
+    e2ee.encode = () => new Promise((resolve) => (release = resolve));
+    const pending = flushFamilySync([storageKeys.tasks]);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    e2ee.encode = undefined;
+    await startFamilySync("fam-b"); // switched while sealing (as if B's key is now loaded)
+    server.calls = [];
+    release({ sealed: "with-whatever-key" });
+    await pending;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(server.calls.filter((call) => call.family === "fam-a" && call.key === storageKeys.tasks)).toEqual([]);
   });
 });
 

@@ -79,7 +79,11 @@ export async function saveReceiptPhotos(
       if (mode !== "plain") {
         if (!stillCurrent()) throw new StaleContextError("context changed");
         try {
-          const sealed = await encryptPhoto(path, new Uint8Array(await blob.arrayBuffer()));
+          // Prepare, then check; encrypt (with this family's key only), then check; then upload.
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          if (!stillCurrent()) throw new StaleContextError("context changed");
+          const sealed = await encryptPhoto(path, bytes, familyId);
+          if (!stillCurrent()) throw new StaleContextError("context changed");
           const { error } = await getSupabase()
             .storage.from(BUCKET)
             .upload(path + ".enc", new Blob([sealed], { type: "application/octet-stream" }), {
@@ -88,6 +92,8 @@ export async function saveReceiptPhotos(
             });
           if (error) throw error;
         } catch (problem) {
+          // A changed context always stops the upload — never swallowed, also while moving.
+          if (problem instanceof StaleContextError) throw problem;
           // While moving, the readable copy is enough (the check step adds the encrypted one).
           if (mode === "encrypted") throw problem;
         }

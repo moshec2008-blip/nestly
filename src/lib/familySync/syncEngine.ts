@@ -499,15 +499,24 @@ async function pushDirty() {
       const parsed = JSON.parse(local);
       // What this request is about: the family and the exact value sent. Anything that happened
       // while it was in flight (another edit, another family) is checked against these.
+      // Encrypted keys leave this device only as ciphertext — sealed first, with this family's key,
+      // and the context checked again before anything is sent.
+      let outgoing: unknown = parsed;
+      if (!owesSealed && mode === "encrypted") {
+        try {
+          outgoing = await encodeValue(key, parsed, passFamily);
+        } catch {
+          if (passGeneration !== generation) break;
+          hadError = true;
+          continue;
+        }
+        if (passGeneration !== generation) break;
+      }
       let { error }: { error: { code?: string; message: string } | null } = owesSealed
         ? { error: null }
         : await getSupabase()
             .from("family_state")
-            .upsert(
-              // Encrypted keys leave this device only as ciphertext.
-              { family_id: passFamily, key, value: mode === "encrypted" ? await encodeValue(key, parsed) : parsed },
-              { onConflict: "family_id,key" }
-            );
+            .upsert({ family_id: passFamily, key, value: outgoing }, { onConflict: "family_id,key" });
 
       if (passGeneration !== generation) {
         // The device moved to another family meanwhile (even if it came back): stop here, so no
@@ -518,7 +527,16 @@ async function pushDirty() {
       if (!error && mode === "dual" && e2eeReady()) {
         // While moving: keep the encrypted copy current too (checked before the readable one goes).
         // If that copy was not saved the key is not "synced": it stays pending and is sent again.
-        const sealedValue = await encodeValue(key, parsed);
+        let sealedValue: unknown;
+        try {
+          sealedValue = await encodeValue(key, parsed, passFamily);
+        } catch {
+          if (passGeneration !== generation) break;
+          encPending.add(key);
+          shadow[key] = local;
+          hadError = true;
+          continue;
+        }
         if (passGeneration !== generation) break;
         const sealed = await getSupabase()
           .from("family_state")

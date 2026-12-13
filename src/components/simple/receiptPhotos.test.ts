@@ -5,7 +5,8 @@ const storage = vi.hoisted(() => ({ remove: vi.fn(), upload: vi.fn(), mode: "pla
 vi.mock("@/lib/supabase/client", () => ({
   getSupabase: () => ({ storage: { from: () => ({ remove: storage.remove, upload: storage.upload }) } }),
 }));
-vi.mock("@/lib/e2ee/familyKeys", () => ({ decryptPhoto: vi.fn(), encryptPhoto: vi.fn(), keyMode: () => storage.mode }));
+const keys = vi.hoisted(() => ({ encryptPhoto: vi.fn() }));
+vi.mock("@/lib/e2ee/familyKeys", () => ({ decryptPhoto: vi.fn(), encryptPhoto: keys.encryptPhoto, keyMode: () => storage.mode }));
 
 import { StaleContextError, deleteReceiptPhotos, photoDeleteComplete, photoDeleteMessage, saveReceiptPhotos } from "./receiptPhotos";
 
@@ -84,6 +85,49 @@ describe("saveReceiptPhotos and a family switch (regression)", () => {
     await expect(run).rejects.toBeInstanceOf(StaleContextError);
     expect(storage.upload).toHaveBeenCalledTimes(1);
     expect(storage.upload.mock.calls[0][0]).toBe("fam-a/r1-1.jpg");
+  });
+});
+
+describe("encrypted photo upload and a family switch (regression)", () => {
+  const page = { data: btoa("x"), mimeType: "image/jpeg" };
+  const deferred = <T,>() => {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((res) => (resolve = res));
+    return { promise, resolve };
+  };
+
+  beforeEach(() => {
+    storage.upload.mockReset();
+    storage.upload.mockResolvedValue({ error: null });
+    keys.encryptPhoto.mockReset();
+    storage.mode = "dual";
+  });
+
+  it("switch while the photo bytes are being prepared: no encryption, no encrypted upload, not swallowed", async () => {
+    const bytes = deferred<ArrayBuffer>();
+    const spy = vi.spyOn(Blob.prototype, "arrayBuffer").mockImplementation(() => bytes.promise);
+    let current = true;
+    const run = saveReceiptPhotos("r1", [page], "fam-a", () => current);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    current = false; // A → B (or A → B → A) while preparing
+    bytes.resolve(new ArrayBuffer(1));
+    await expect(run).rejects.toBeInstanceOf(StaleContextError);
+    spy.mockRestore();
+    expect(keys.encryptPhoto).not.toHaveBeenCalled();
+    expect(storage.upload.mock.calls.map((call) => call[0])).toEqual(["fam-a/r1-1.jpg"]); // the readable copy only
+  });
+
+  it("switch while encrypting: the sealed copy is never uploaded, and the family is checked by the key", async () => {
+    const sealed = deferred<Uint8Array>();
+    keys.encryptPhoto.mockImplementation(() => sealed.promise);
+    let current = true;
+    const run = saveReceiptPhotos("r1", [page], "fam-a", () => current);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(keys.encryptPhoto).toHaveBeenCalledWith("fam-a/r1-1.jpg", expect.any(Uint8Array), "fam-a");
+    current = false;
+    sealed.resolve(new Uint8Array([1]));
+    await expect(run).rejects.toBeInstanceOf(StaleContextError);
+    expect(storage.upload.mock.calls.some((call) => String(call[0]).endsWith(".enc"))).toBe(false);
   });
 });
 

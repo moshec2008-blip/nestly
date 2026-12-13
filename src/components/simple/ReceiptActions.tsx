@@ -3,7 +3,7 @@
 import { UNCLEAR_AMOUNT, amountUnclear, parseMoneyField } from "@/lib/moneyInput";
 import { useState, type FormEvent } from "react";
 import type { FinanceTransaction } from "@/data/finance";
-import { deleteReceipt, updateReceipt, type ScannedReceipt } from "@/components/simple/data";
+import { checkReceiptEdit, deleteReceipt, expenseExists, updateReceipt, type ScannedReceipt } from "@/components/simple/data";
 import { deleteReceiptPhotos, photoDeleteComplete, photoDeleteMessage, type PhotoDeleteResult } from "@/components/simple/receiptPhotos";
 import { formatMoneyExact } from "@/components/simple/format";
 import { getSyncedFamilyId } from "@/lib/familySync/syncEngine";
@@ -56,26 +56,40 @@ export function ReceiptActions({ receipt, expense, onUpdated, onDeleted, updateE
     const value = totalValue;
     const next = { merchant: merchant.trim() || receipt.merchant, date: date || receipt.date, total: value };
 
+    // Compared with the receipt as this window opened it (`receipt`), before anything is written:
+    // a receipt deleted or changed meanwhile on another device stops here, so no partial change.
+    const check = checkReceiptEdit(receipt, next);
+    if (check.status !== "ok") {
+      setProblem(
+        check.status === "missing"
+          ? "הקבלה נמחקה בינתיים, ולכן לא נשמר דבר. סגרו את החלון."
+          : "הקבלה השתנתה בינתיים במכשיר אחר, ולכן לא נשמר דבר. סגרו ופתחו אותה שוב כדי לראות את הגרסה העדכנית."
+      );
+      return;
+    }
+    const changed = check.changed;
+
     // Only what the person changed on the receipt reaches the expense, and only fields that still
     // agree with the receipt — an amount edited separately on the expense is never overwritten.
     let expensePatch: Partial<FinanceTransaction> = {};
-    if (expense && followable && alsoExpense) {
-      if (next.total !== receipt.total && expense.amount === receipt.total) expensePatch.amount = next.total;
-      if (next.date !== receipt.date && expense.date === receipt.date) expensePatch.date = next.date;
-      if (next.merchant !== receipt.merchant && expense.title === receipt.merchant) expensePatch.title = next.merchant;
+    const linkedExpense = expense && expenseExists(expense.id) ? expense : undefined;
+    if (linkedExpense && followable && alsoExpense) {
+      if (changed.total !== undefined && linkedExpense.amount === receipt.total) expensePatch.amount = changed.total;
+      if (changed.date !== undefined && linkedExpense.date === receipt.date) expensePatch.date = changed.date;
+      if (changed.merchant !== undefined && linkedExpense.title === receipt.merchant) expensePatch.title = changed.merchant;
       // An edit that was already applied to the expense (a retry) is not applied twice.
       expensePatch = Object.fromEntries(
-        Object.entries(expensePatch).filter(([key, value]) => (expense as Record<string, unknown>)[key] !== value)
+        Object.entries(expensePatch).filter(([key, value]) => (linkedExpense as Record<string, unknown>)[key] !== value)
       );
     }
 
     // Expense first: if it fails nothing has changed. If the receipt fails afterwards the expense
     // is already right and a retry only has the receipt left to do (the patch above is idempotent).
-    if (Object.keys(expensePatch).length > 0 && expense && !updateExpense(expense.id, expensePatch)) {
+    if (Object.keys(expensePatch).length > 0 && linkedExpense && !updateExpense(linkedExpense.id, expensePatch)) {
       setProblem("השמירה לא הצליחה, ושום דבר לא השתנה. נסו שוב.");
       return;
     }
-    if (!updateReceipt(receipt.id, next)) {
+    if (Object.keys(changed).length > 0 && !updateReceipt(receipt.id, changed)) {
       setProblem(
         Object.keys(expensePatch).length > 0
           ? "ההוצאה עודכנה, אבל הקבלה לא נשמרה. לחצו שוב על שמירה כדי להשלים."
@@ -83,7 +97,7 @@ export function ReceiptActions({ receipt, expense, onUpdated, onDeleted, updateE
       );
       return;
     }
-    onUpdated({ ...receipt, ...next });
+    onUpdated({ ...receipt, ...changed });
     setProblem(null);
     setMode("idle");
   }

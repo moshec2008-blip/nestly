@@ -403,10 +403,12 @@ export function useMoney() {
     isFinanceTransaction
   );
 
+  /** Adds a transaction (or all payments of a purchase). False when nothing was saved — one
+   *  write, all or nothing, so trying again cannot add it twice. */
   const add = useCallback(
-    (input: MoneyInput) => {
-      if (!(input.amount > 0)) return;
-      mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => [
+    (input: MoneyInput): boolean => {
+      if (!(input.amount > 0)) return false;
+      return mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => [
         ...toTransactions(input, "manual"),
         ...current,
       ]);
@@ -571,10 +573,33 @@ export function archiveReceipt(receipt: Omit<ScannedReceipt, "scannedAt">): bool
 }
 
 /** Change a few fields of a saved receipt (name, date, total). */
+/** Change a few fields of a saved receipt. False when the receipt is not there (never re-created) or the write failed. */
 export function updateReceipt(id: string, patch: Partial<Pick<ScannedReceipt, "merchant" | "date" | "total">>): boolean {
+  const stored = () => readStorageArray<ScannedReceipt>(storageKeys.receipts, [], isScannedReceipt).find((item) => item.id === id);
+  if (!stored()) return false;
   return mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) =>
     current.map((item) => (item.id === id ? { ...item, ...patch } : item))
   );
+}
+
+type ReceiptEditFields = Pick<ScannedReceipt, "merchant" | "date" | "total">;
+export type ReceiptEditCheck = { status: "ok"; changed: Partial<ReceiptEditFields> } | { status: "missing" | "conflict" };
+
+/**
+ * Like saveWealthItem: compare with the receipt as the form opened it. Only fields the person
+ * changed are written; if one of them also changed meanwhile (another device) it is a conflict,
+ * and a receipt deleted meanwhile is "missing" (never re-created). Writes nothing.
+ */
+export function checkReceiptEdit(opened: ScannedReceipt, next: ReceiptEditFields): ReceiptEditCheck {
+  const stored = readStorageArray<ScannedReceipt>(storageKeys.receipts, [], isScannedReceipt).find((item) => item.id === opened.id);
+  if (!stored) return { status: "missing" };
+  const changed: Partial<ReceiptEditFields> = {};
+  for (const field of ["merchant", "date", "total"] as const) {
+    if (next[field] === opened[field]) continue;
+    if (stored[field] !== opened[field] && stored[field] !== next[field]) return { status: "conflict" };
+    (changed as Record<string, unknown>)[field] = next[field];
+  }
+  return { status: "ok", changed };
 }
 
 /** Remove a saved receipt. The linked expense is a separate record and is left to the caller. */
@@ -616,10 +641,11 @@ export function attachReceiptPhotos(receiptId: string, photos: string[]): boolea
 }
 
 /** Add an expense and return its id (used to link a scanned receipt). */
-export function addExpenseNow(input: MoneyInput): string {
+/** Add an expense and return its id (used to link a scanned receipt), or null when it was not saved. */
+export function addExpenseNow(input: MoneyInput): string | null {
   const created = toTransactions(input, "receipt_scan");
-  mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => [...created, ...current]);
-  return created[0].id;
+  const saved = mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => [...created, ...current]);
+  return saved && expenseExists(created[0].id) ? created[0].id : null;
 }
 
 /**

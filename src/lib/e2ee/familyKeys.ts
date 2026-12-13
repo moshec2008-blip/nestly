@@ -213,8 +213,10 @@ export function e2eeReady() {
   return state.kind === "ready" && latest !== null;
 }
 
-export async function encodeValue(key: string, value: unknown): Promise<Envelope> {
+/** `forFamily`: the family the caller is writing for — the key in use must be that family's. */
+export async function encodeValue(key: string, value: unknown, forFamily?: string | null): Promise<Envelope> {
   if (!latest || !familyId) throw new Error("e2ee-locked");
+  if (forFamily !== undefined && forFamily !== familyId) throw new Error("e2ee-family-mismatch");
   return encryptJson(latest, familyId, key, value);
 }
 export async function decodeValue(key: string, value: unknown): Promise<unknown> {
@@ -224,8 +226,9 @@ export async function decodeValue(key: string, value: unknown): Promise<unknown>
 }
 
 const photoSlot = (path: string) => path.replace(/\.enc$/, "");
-export async function encryptPhoto(path: string, bytes: Uint8Array<ArrayBuffer>) {
+export async function encryptPhoto(path: string, bytes: Uint8Array<ArrayBuffer>, forFamily?: string | null) {
   if (!latest || !familyId) throw new Error("e2ee-locked");
+  if (forFamily !== undefined && forFamily !== familyId) throw new Error("e2ee-family-mismatch");
   return encryptBytes(latest, familyId, photoSlot(path), bytes);
 }
 export async function decryptPhoto(path: string, bytes: Uint8Array<ArrayBuffer>) {
