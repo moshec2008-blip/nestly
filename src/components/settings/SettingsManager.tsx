@@ -131,6 +131,7 @@ type SettingCopy = {
     invalidDescription: string;
     invalidAreas: (count: number) => string;
     conflictAreas: string;
+    mixedSpaces: string;
     restoreTitle: string;
     summary: (date: string, added: number, same: number, changed: number) => string;
     otherSpace: string;
@@ -253,6 +254,7 @@ const copyByLanguage: Record<"he" | "en", SettingCopy> = {
       invalidDescription: "יש לבחור קובץ שנוצר מכפתור ייצוא גיבוי.",
       invalidAreas: (count) =>
         `${count === 1 ? "אזור אחד בקובץ פגום" : `${count} אזורים בקובץ פגומים`}, ולכן לא שוחזר דבר. הנתונים שלכם לא השתנו.`,
+      mixedSpaces: "בקובץ יש נתונים של יותר ממרחב משפחתי אחד, ולכן לא שוחזר דבר. הנתונים שלכם לא השתנו.",
       conflictAreas:
         "בקובץ יש שתי גרסאות שונות של אותה רשומה, ולא ברור איזו נכונה. לא שוחזר דבר והנתונים שלכם לא השתנו.",
       restoreTitle: "שחזור מגיבוי",
@@ -383,6 +385,7 @@ const copyByLanguage: Record<"he" | "en", SettingCopy> = {
       invalidDescription: "Choose a file created by the export backup button.",
       invalidAreas: (count) =>
         `${count} area${count === 1 ? " is" : "s are"} damaged in the file, so nothing was restored. Your data did not change.`,
+      mixedSpaces: "The file holds data of more than one family space, so nothing was restored. Your data did not change.",
       conflictAreas:
         "The file holds two different versions of the same record, and it is unclear which is right. Nothing was restored and your data did not change.",
       restoreTitle: "Restore backup",
@@ -928,6 +931,11 @@ export default function SettingsManager() {
 
     if (preview.invalid.length > 0) {
       toast({ title: m.invalidTitle, description: m.invalidAreas(preview.invalid.length), tone: "danger" });
+      return;
+    }
+
+    if (preview.mixedSpaces) {
+      toast({ title: m.invalidTitle, description: m.mixedSpaces, tone: "danger" });
       return;
     }
 

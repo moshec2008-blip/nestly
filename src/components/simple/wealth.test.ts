@@ -121,3 +121,41 @@ describe("a form opened before a repayment (regression)", () => {
     expect(after.note).toBe("על הרכב");
   });
 });
+
+describe("a form and a record that changed elsewhere (regression)", () => {
+  const KEY = "nestly:test-family:nestly-wealth";
+  const stored = () => JSON.parse(window.localStorage.getItem(KEY) ?? "[]") as WealthItem[];
+  const setup = (items: WealthItem[]) => {
+    window.localStorage.clear();
+    window.localStorage.setItem("nestly-active-user-scope", "test-family");
+    window.localStorage.setItem(KEY, JSON.stringify(items));
+  };
+
+  it("does not bring back a record deleted on another device", async () => {
+    const { saveWealthItem } = await import("./wealth");
+    const opened = loan();
+    setup([]);
+    expect(saveWealthItem({ ...opened, title: "שם חדש", updatedAt: "" }, opened)).toBe("conflict");
+    expect(stored()).toEqual([]);
+  });
+
+  it("a new record never overwrites an existing one with the same id", async () => {
+    const { saveWealthItem } = await import("./wealth");
+    setup([loan({ amount: 700 })]);
+    expect(saveWealthItem(loan({ amount: 5 }), null)).toBe("conflict");
+    expect((stored()[0] as Loan).amount).toBe(700);
+  });
+
+  it("a genuinely new record is created, and clearing a field on purpose still works", async () => {
+    const { saveWealthItem } = await import("./wealth");
+    setup([loan({ monthlyPayment: 3200, paymentDay: 10 })]);
+    expect(saveWealthItem({ id: "l2", kind: "loan", title: "חדשה", amount: 100, updatedAt: "" }, null)).toBe("saved");
+    expect(stored()).toHaveLength(2);
+    const opened = loan({ monthlyPayment: 3200, paymentDay: 10 });
+    const cleared = { ...opened, monthlyPayment: undefined, paymentDay: undefined, updatedAt: "" };
+    expect(saveWealthItem(cleared, opened)).toBe("saved");
+    const after = stored().find((item) => item.id === "l1") as Loan;
+    expect(after.monthlyPayment).toBeUndefined();
+    expect(after.title).toBe("משכנתא");
+  });
+});

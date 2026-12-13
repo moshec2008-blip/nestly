@@ -56,3 +56,6 @@
 | עריכה/מחיקה של קבלה | `ReceiptActions.tsx` (בגיליון הקבלה ב־`MoneyScreen`), `updateReceipt`/`deleteReceipt` ב־`data.ts`, `deleteReceiptPhotos` ב־`receiptPhotos.ts` | מחיקה: רק קבלה / קבלה והוצאה; עריכה מעדכנת הוצאה רגילה בשקלים בהסכמה. בדיקה: `e2e/receipt-manage.js` (preview) |
 | הקלדת סכום | `src/lib/moneyInput.ts` (`parseMoneyInput`) — בשימוש בכל שדות הסכום (`toNumber`, `parseAmount` ב־Wealth/Loans) | פסיק/נקודה עשרוניים, אלפים בקבוצות של 3, דוחה מינוס ודו־משמעי (NaN); `parseMoneyField` (ריק=0), `amountUnclear`/`UNCLEAR_AMOUNT` לחסימת שמירה |
 | שמירת פריט הון | `saveWealthItem(item, opened)` ב־`wealth.ts` | כותב רק שדות ששונו מאז פתיחת הטופס; שינוי מקביל באותו שדה ⇒ `conflict` (הודעה ב־`BalancesScreen`) |
+| סנכרון: דחיית כתיבה | `pushDirty` ב־`syncEngine.ts` | בודק שהערך המקומי והמשפחה לא השתנו מאז השליחה; עריכה חדשה לא נמחקת; כשל בעותק המוצפן (dual) = ממתין. בדיקות `restoreSync.test.ts` |
+| שורות תקציב אירוע | `LinesEditor` ב־`SetAsideCard.tsx` | `drafts` (טקסט גולמי) בטופס; מספר רק כשברור; לא ברור חוסם שמירה |
+

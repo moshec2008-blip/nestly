@@ -281,13 +281,39 @@ describe("restore: verified review findings", () => {
     expect(window.localStorage.getItem(key(storageKeys.finance))).toBeNull();
   });
 
-  it("round 3: space-prefixed keys must match the space the file came from", () => {
-    const file = fileWith(
+  it("round 4: keys of another space than the file's, or of two spaces, are never mixed in", () => {
+    const mixed = fileWith(
       { [`nestly:family-x:${storageKeys.tasks}`]: [{ id: "x" }], [`nestly:family-y:${storageKeys.shopping}`]: [{ id: "y" }] },
       "family-x"
     );
+    expect(previewRestore(mixed).mixedSpaces).toBe(true);
+    expect(restoreBackup(mixed, "merge")).toEqual({ ok: false, reason: "invalid", rolledBack: true });
+    const noScope = fileWith({ [`nestly:family-x:${storageKeys.tasks}`]: [{ id: "x" }], [`nestly:family-y:${storageKeys.shopping}`]: [{ id: "y" }] });
+    expect(previewRestore(noScope).mixedSpaces).toBe(true);
+    expect(window.localStorage.length).toBe(1); // only the active-scope marker
+  });
+
+  it("round 4: a file with no scope but keys of another family is marked as another space", () => {
+    const file = fileWith({ [`nestly:family-x:${storageKeys.tasks}`]: [{ id: "x" }] });
     const preview = previewRestore(file);
-    expect(preview.areas.map((area) => area.key)).toEqual([storageKeys.tasks]);
-    expect(preview.ignored).toBe(1);
+    expect(preview.otherSpace).toBe(true);
+    expect(preview.mixedSpaces).toBe(false);
+  });
+
+  it("round 4: old backups still restore (no scope, global keys; matching scope)", () => {
+    const old = fileWith({ [storageKeys.tasks]: [{ id: "t1" }], [storageKeys.shopping]: [{ id: "s1" }] });
+    expect(previewRestore(old)).toMatchObject({ added: 2, otherSpace: false, mixedSpaces: false, invalid: [] });
+    const same = fileWith({ [`nestly:${SCOPE}:${storageKeys.tasks}`]: [{ id: "t1" }] }, SCOPE);
+    expect(previewRestore(same)).toMatchObject({ added: 1, otherSpace: false, mixedSpaces: false });
+    expect(restoreBackup(old, "merge")).toMatchObject({ ok: true, added: 2 });
+  });
+
+  it("round 4: impossible calendar dates are rejected, ordinary ones pass", () => {
+    const receipt = { id: "r1", merchant: "מכולת", date: "2026-02-31", total: 10, items: [{ name: "חלב", quantity: 1 }] };
+    expect(previewRestore(fileWith({ [storageKeys.receipts]: [receipt] })).invalid).toEqual([storageKeys.receipts]);
+    expect(previewRestore(fileWith({ [storageKeys.receipts]: [{ ...receipt, date: "2028-02-29" }] })).invalid).toEqual([]);
+    expect(previewRestore(fileWith({ [storageKeys.receipts]: [{ ...receipt, date: "2027-02-29" }] })).invalid).toEqual([storageKeys.receipts]);
+    expect(previewRestore(fileWith({ [storageKeys.finance]: [{ ...tx("e1", 5), date: "2026-04-31" }] })).invalid).toEqual([storageKeys.finance]);
+    expect(previewRestore(fileWith({ [storageKeys.finance]: [tx("e1", 5)] })).invalid).toEqual([]);
   });
 });

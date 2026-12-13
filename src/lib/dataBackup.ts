@@ -178,6 +178,8 @@ export type RestorePreview = {
   removed: number;
   /** The file was made in another family space. */
   otherSpace: boolean;
+  /** The file holds data of more than one space — nothing is restored then. */
+  mixedSpaces: boolean;
 };
 
 export type RestoreResult =
@@ -220,6 +222,16 @@ function itemKey(item: unknown): string {
   return id !== null ? `id:${id}` : `json:${canonical(item)}`;
 }
 
+/** A real day on the calendar in YYYY-MM-DD ("2026-02-31" is not one). */
+function isCalendarDate(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
 // Records the money screens count: a broken one must not replace a good list.
 const isPositiveNumber = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0;
 const itemChecks: Record<string, (item: Record<string, unknown>) => boolean> = {
@@ -228,12 +240,13 @@ const itemChecks: Record<string, (item: Record<string, unknown>) => boolean> = {
     typeof item.category === "string" &&
     isPositiveNumber(item.amount) &&
     (item.type === "income" || item.type === "expense") &&
-    typeof item.date === "string",
+    typeof item.date === "string" &&
+    // Dates in the usual form must be real days; any other old form is left as it was.
+    (!/^\d{4}-\d{2}-\d{2}$/.test(item.date) || isCalendarDate(item.date)),
   [storageKeys.receipts]: (item) =>
     typeof item.merchant === "string" &&
     typeof item.date === "string" &&
-    /^\d{4}-\d{2}-\d{2}$/.test(item.date) &&
-    !Number.isNaN(Date.parse(`${item.date}T12:00:00`)) &&
+    isCalendarDate(item.date) &&
     typeof item.total === "number" &&
     Number.isFinite(item.total) &&
     item.total >= 0 &&
@@ -308,13 +321,20 @@ function planRestore(backup: NestlyBackup) {
   let ignored = 0;
   const done = new Set<string>();
 
+  // Where the file came from: its own scope, else the one space its keys carry. Keys from more
+  // than one space (or from a space other than the file's) are never mixed into one restore.
+  const keyScopes = new Set<string>();
+  for (const key of Object.keys(backup.entries)) {
+    const keyScope = getScopedKeyParts(key)?.scope;
+    if (keyScope && restorableBaseKey(key)) keyScopes.add(keyScope);
+  }
+  const origin = backup.scope ?? (keyScopes.size === 1 ? [...keyScopes][0] : undefined);
+  const mixedSpaces = keyScopes.size > 1 || [...keyScopes].some((keyScope) => origin !== undefined && keyScope !== origin);
+
   for (const [key, raw] of Object.entries(backup.entries)) {
     const storageKey = getRestoreKey(key, activeScope);
     const base = restorableBaseKey(key);
-    // A space-prefixed key must belong to the space the file says it came from.
-    const keyScope = getScopedKeyParts(key)?.scope;
-    const foreignKey = Boolean(keyScope && backup.scope && keyScope !== backup.scope);
-    if (!storageKey || !base || foreignKey || done.has(storageKey)) {
+    if (!storageKey || !base || done.has(storageKey)) {
       ignored += 1;
       continue;
     }
@@ -356,12 +376,12 @@ function planRestore(backup: NestlyBackup) {
     planned.push({ storageKey, base, existingRaw, existing, incoming: incoming.value, incomingList: incoming.list, area });
   }
 
-  return { planned, invalid, conflicting, ignored, activeScope };
+  return { planned, invalid, conflicting, ignored, activeScope, origin, mixedSpaces };
 }
 
 /** What a restore would do, without writing anything. */
 export function previewRestore(backup: NestlyBackup): RestorePreview {
-  const { planned, invalid, conflicting, ignored, activeScope } = planRestore(backup);
+  const { planned, invalid, conflicting, ignored, activeScope, origin, mixedSpaces } = planRestore(backup);
   const areas = planned.map((item) => item.area);
   const sum = (field: keyof Omit<RestorePreviewArea, "key">) => areas.reduce((total, area) => total + area[field], 0);
   return {
@@ -374,7 +394,8 @@ export function previewRestore(backup: NestlyBackup): RestorePreview {
     same: sum("same"),
     changed: sum("changed"),
     removed: sum("removed"),
-    otherSpace: Boolean(backup.scope && activeScope && backup.scope !== activeScope),
+    otherSpace: Boolean(origin && activeScope && origin !== activeScope),
+    mixedSpaces,
   };
 }
 
@@ -396,8 +417,8 @@ function nextValue(item: PlannedArea, mode: RestoreMode): string | null {
 // changes or removes a record that is here. replace = the file's areas replace these areas.
 // All or nothing: on a failed write everything written is taken back and checked.
 export function restoreBackup(backup: NestlyBackup, mode: RestoreMode = "merge"): RestoreResult {
-  const { planned, invalid, conflicting } = planRestore(backup);
-  if (invalid.length > 0 || conflicting.length > 0) return { ok: false, reason: "invalid", rolledBack: true };
+  const { planned, invalid, conflicting, mixedSpaces } = planRestore(backup);
+  if (invalid.length > 0 || conflicting.length > 0 || mixedSpaces) return { ok: false, reason: "invalid", rolledBack: true };
 
   const storage = window.localStorage;
   const written: PlannedArea[] = [];

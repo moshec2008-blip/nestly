@@ -92,7 +92,7 @@ export default function BalancesScreen() {
     if (result === "saved") return true;
     setSaveProblem(
       result === "conflict"
-        ? "הרשומה עודכנה בינתיים (למשל נרשם החזר). סגרו ופתחו אותה שוב כדי לראות את הסכום העדכני."
+        ? "הרשומה השתנתה או נמחקה בינתיים (למשל נרשם החזר). סגרו את החלון ופתחו אותה שוב כדי לראות את המצב העדכני."
         : "השמירה לא הצליחה. נסו שוב."
     );
     return false;

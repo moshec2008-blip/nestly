@@ -357,6 +357,8 @@ function GoalForm({
   const [date, setDate] = useState(goal?.date ?? "");
   const [target, setTarget] = useState(goal?.target ? String(goal.target) : "");
   const [lines, setLines] = useState<EventLine[]>(goal?.lines ?? []);
+  // What was typed in each line's amount boxes, as typed ("24," is a step on the way to "24,50").
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [flow, setFlow] = useState(goal?.flow ?? false);
   const totals = linesTotals(lines);
   const hasLines = lines.length > 0;
@@ -377,7 +379,8 @@ function GoalForm({
   const when = previewStatus ? previewStatus.date : hebrew ? goalStatus(preview, today).date : date;
   const left = previewStatus ? Math.max(0, targetValue - toNumber(saved)) : 0;
   const monthly = previewStatus ? Math.ceil(left / previewStatus.months / 10) * 10 : 0;
-  const unclear = (!hasLines && amountUnclear(target)) || amountUnclear(saved);
+  const linesUnclear = lines.some((line) => amountUnclear(drafts[`${line.id}:planned`] ?? "") || amountUnclear(drafts[`${line.id}:paid`] ?? ""));
+  const unclear = (!hasLines && amountUnclear(target)) || amountUnclear(saved) || linesUnclear;
   const ready = name.trim() && (hebrew || date) && !unclear;
 
   function submit(event: FormEvent) {
@@ -416,7 +419,7 @@ function GoalForm({
         </p>
       )}
       {isSimcha && (
-        <LinesEditor lines={lines} onChange={setLines} />
+        <LinesEditor lines={lines} onChange={setLines} drafts={drafts} onDraft={(key, text) => setDrafts((current) => ({ ...current, [key]: text }))} />
       )}
       {isSimcha && hasLines && (
         <div className="s-field">
@@ -468,12 +471,36 @@ function GoalForm({
 }
 
 /** The budget of a simcha: a line for each cost, what it should be and what was paid. */
-function LinesEditor({ lines, onChange }: { lines: EventLine[]; onChange: (lines: EventLine[]) => void }) {
+function LinesEditor({ lines, onChange, drafts, onDraft }: { lines: EventLine[]; onChange: (lines: EventLine[]) => void; drafts: Record<string, string>; onDraft: (key: string, text: string) => void }) {
   const totals = linesTotals(lines);
   const unused = LINE_SUGGESTIONS.filter((name) => !lines.some((line) => line.name === name));
   const update = (id: string, patch: Partial<EventLine>) =>
     onChange(lines.map((line) => (line.id === id ? { ...line, ...patch } : line)));
   const add = (name: string) => onChange([...lines, { id: createUuid(), name, planned: 0, paid: 0 }]);
+  // The box keeps the raw text; the number follows whenever the text is a clear amount,
+  // and a half-typed or unclear text blocks saving (checked by the form).
+  const amountBox = (line: EventLine, field: "planned" | "paid", label: string, placeholder: string) => {
+    const key = `${line.id}:${field}`;
+    const draft = drafts[key];
+    const shown = draft ?? (line[field] ? String(line[field]) : "");
+    return (
+      <input
+        className="s-input"
+        inputMode="decimal"
+        aria-label={`${line.name || "סעיף"}: ${label}`}
+        aria-invalid={amountUnclear(shown) || undefined}
+        value={shown}
+        onChange={(event) => {
+          const text = event.target.value;
+          onDraft(key, text);
+          const value = toNumber(text);
+          if (text.trim() === "") update(line.id, { [field]: 0 });
+          else if (Number.isFinite(value)) update(line.id, { [field]: value });
+        }}
+        placeholder={placeholder}
+      />
+    );
+  };
 
   return (
     <div className="s-form" role="group" aria-labelledby="lines-title">
@@ -493,22 +520,8 @@ function LinesEditor({ lines, onChange }: { lines: EventLine[]; onChange: (lines
             </button>
           </div>
           <div className="s-line-amounts">
-            <input
-              className="s-input"
-              inputMode="numeric"
-              aria-label={`${line.name || "סעיף"}: כמה אמור לעלות`}
-              value={line.planned ? String(line.planned) : ""}
-              onChange={(event) => { const value = toNumber(event.target.value); if (Number.isFinite(value)) update(line.id, { planned: value }); }}
-              placeholder="אמור לעלות ₪"
-            />
-            <input
-              className="s-input"
-              inputMode="numeric"
-              aria-label={`${line.name || "סעיף"}: כמה כבר שולם`}
-              value={line.paid ? String(line.paid) : ""}
-              onChange={(event) => { const value = toNumber(event.target.value); if (Number.isFinite(value)) update(line.id, { paid: value }); }}
-              placeholder="שולם ₪"
-            />
+            {amountBox(line, "planned", "כמה אמור לעלות", "אמור לעלות ₪")}
+            {amountBox(line, "paid", "כמה כבר שולם", "שולם ₪")}
           </div>
         </div>
       ))}

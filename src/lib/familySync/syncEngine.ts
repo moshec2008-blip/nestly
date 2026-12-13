@@ -443,7 +443,10 @@ async function pushDirty() {
 
       setStatus("syncing");
       const parsed = JSON.parse(local);
-      const { error } = await getSupabase()
+      // What this request is about: the family and the exact value sent. Anything that happened
+      // while it was in flight (another edit, another family) is checked against these.
+      const sentFamily: string | null = familyId;
+      let { error }: { error: { code?: string; message: string } | null } = await getSupabase()
         .from("family_state")
         .upsert(
           // Encrypted keys leave this device only as ciphertext.
@@ -453,12 +456,19 @@ async function pushDirty() {
 
       if (!error && mode === "dual" && e2eeReady()) {
         // While moving: keep the encrypted copy current too (checked before the readable one goes).
-        await getSupabase()
+        // If that copy was not saved the key is not "synced": it stays pending and is sent again.
+        const sealed = await getSupabase()
           .from("family_state")
           .upsert(
             { family_id: familyId, key: key + ENC_SUFFIX, value: await encodeValue(key, parsed) },
             { onConflict: "family_id,key" }
           );
+        error = sealed.error;
+      }
+
+      if (familyId !== sentFamily) {
+        // The device moved to another family meanwhile: nothing here belongs to this request.
+        continue;
       }
 
       if (!error) {
@@ -470,6 +480,13 @@ async function pushDirty() {
       // Roll the local copy back so the screen matches what is really saved.
       if (error.code === "42501" || /row-level security/i.test(error.message)) {
         readOnlyKeys.add(key);
+        if (canonicalFromRaw(readLocal(key)) !== local) {
+          // A newer edit was made while the refused write was in flight. It is not erased and
+          // not shown as saved: it stays on this device and the person is told this area is
+          // read-only; the next read of the server settles it.
+          window.dispatchEvent(new CustomEvent("nestly-sync-read-only", { detail: { key } }));
+          continue;
+        }
         const base = shadow[key];
         if (base) {
           writeLocal(key, base);

@@ -187,7 +187,20 @@ export function saveWealthItem(item: WealthItem, opened?: WealthItem | null): We
   const ok = mutate<WealthItem>(storageKeys.wealth, isWealthItem, (current) => {
     const existing = current.find((entry) => entry.id === item.id);
     const now = new Date().toISOString();
-    if (!existing) return [{ ...item, updatedAt: now } as WealthItem, ...current];
+    if (!existing) {
+      // The form was opened on an existing record that is gone now (deleted on another device):
+      // it is not quietly created again. A new record is created only from a form opened on nothing.
+      if (opened && opened.id === item.id) {
+        result = "conflict";
+        return current;
+      }
+      return [{ ...item, updatedAt: now } as WealthItem, ...current];
+    }
+    if (opened === null) {
+      // A form opened on nothing ("new") whose id is already taken must not overwrite what is stored.
+      result = "conflict";
+      return current;
+    }
     if (existing.kind !== item.kind) {
       result = "conflict";
       return current;

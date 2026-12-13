@@ -25,6 +25,16 @@ let fail = 0; const ok = (c, m) => { console.log(c ? 'PASS' : 'FAIL', m); if (!c
  console.log('  sum:', sum);
  ok(/73,000/.test(sum) && /20,000/.test(sum) && /53,000/.test(sum), 'totals: planned 73,000, paid 20,000, left 53,000');
  ok(await p.locator('.s-sheet .s-chip[aria-pressed=true]:has-text("בנפרד")').count() === 1, 'default is separate');
+ // Typing digit by digit: the comma must survive each keystroke ("24," then "24,50"), never become 2450.
+ const chair = p.locator('input[aria-label="כיסא קלה: כמה אמור לעלות"]');
+ await chair.fill(''); await chair.pressSequentially('24,50', { delay: 40 });
+ ok(await chair.inputValue() === '24,50', 'typing 24,50 key by key keeps "24,50"');
+ await chair.fill(''); await chair.pressSequentially('24,', { delay: 40 });
+ ok((await chair.inputValue() === '24,') && await p.locator('.s-sheet button[type=submit]').isDisabled(), 'half-typed "24," stays as typed and blocks saving');
+ await chair.fill(''); await chair.pressSequentially('12a', { delay: 40 });
+ ok(await p.locator('.s-sheet button[type=submit]').isDisabled(), 'unclear amount blocks saving');
+ await chair.fill('5000');
+ ok(!(await p.locator('.s-sheet button[type=submit]').isDisabled()), 'a clear amount saves again');
  await p.click('.s-sheet .s-chip:has-text("בשוטף")');
  await p.click('.s-sheet button[type=submit]'); await p.waitForTimeout(300);
  const tx = await p.evaluate((FIN) => JSON.parse(localStorage.getItem(FIN) || '[]').map(t => t.title + ':' + t.amount).join('|'), FIN);
