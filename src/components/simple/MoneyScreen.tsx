@@ -23,6 +23,7 @@ import MonthSummary from "@/components/simple/MonthSummary";
 import ImportStatement from "@/components/simple/ImportStatement";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
+import { ExpenseDelete } from "@/components/simple/ExpenseDelete";
 import { ReceiptActions } from "@/components/simple/ReceiptActions";
 import { Chips, Empty, Sheet } from "@/components/simple/ui";
 import { Icon, type IconName } from "@/components/simple/icons";
@@ -648,18 +649,7 @@ export default function MoneyScreen() {
             <button type="button" className="s-secondary-button" onClick={() => setSelected(null)}>
               סיום
             </button>
-            <button
-              type="button"
-              className="s-danger"
-              onClick={() => {
-                remove(selected.id);
-                setSelected(null);
-              }}
-            >
-              {selected.installment && !selected.installment.group.startsWith("statement:")
-                ? `מחיקת הקנייה (כל ${selected.installment.count} התשלומים)`
-                : "מחיקה"}
-            </button>
+            <ExpenseDelete key={selected.id} item={selected} transactions={transactions} remove={remove} onDone={() => setSelected(null)} />
           </div>
         )}
       </Sheet>

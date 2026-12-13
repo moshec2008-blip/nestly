@@ -8,6 +8,7 @@ import { formatFriendlyDate, formatMoney, formatMoneyExact, todayIso } from "@/c
 import { Icon } from "@/components/simple/icons";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
+import { ExpenseDelete } from "@/components/simple/ExpenseDelete";
 import TripImport from "@/components/simple/TripImport";
 import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
 import { currencyName, formatForeign, formatRate } from "@/components/simple/currency";
@@ -505,16 +506,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
                 >
                   הוצאה מהטיול (נשארת בכספים)
                 </button>
-                <button
-                  type="button"
-                  className="s-danger"
-                  onClick={() => {
-                    remove(selected.id);
-                    setSelected(null);
-                  }}
-                >
-                  מחיקת ההוצאה
-                </button>
+                <ExpenseDelete key={selected.id} item={selected} transactions={transactions} remove={remove} onDone={() => setSelected(null)} label="מחיקת ההוצאה" />
               </>
             )}
           </div>

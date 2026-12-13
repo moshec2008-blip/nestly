@@ -1,6 +1,6 @@
 "use client";
 
-import { parseMoneyField } from "@/lib/moneyInput";
+import { UNCLEAR_AMOUNT, amountUnclear, parseMoneyField } from "@/lib/moneyInput";
 import { PEEK_RECEIPT, isPeeking } from "@/lib/peekMode";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -397,9 +397,12 @@ export default function ScanReceipt({
         )
       : undefined;
   const linking = Boolean(match) && useExisting;
+  // An expense was chosen but there is no clear positive amount: it cannot be saved as zero.
+  const amountMissing = saveExpense && !linking && !(value > 0);
 
   async function save() {
     if (!result) return;
+    if (amountMissing) return;
     setPhase("saving");
     setPhotoNote("");
     setSyncNote("");
@@ -838,8 +841,15 @@ export default function ScanReceipt({
                     value={amount}
                     onChange={(event) => setAmount(event.target.value)}
                     aria-label="סכום"
+                    aria-invalid={amountMissing || undefined}
+                    aria-describedby={amountMissing ? "scan-amount-error" : undefined}
                   />
                 </label>
+                {amountMissing && (
+                  <p id="scan-amount-error" className="s-hint" role="alert">
+                    {amountUnclear(amount) ? UNCLEAR_AMOUNT : "כתבו סכום גדול מאפס, או בטלו את ״לשמור כהוצאה בכספים״ כדי לשמור רק את הקבלה."}
+                  </p>
+                )}
                 <RateLine choice={fx} amount={value} date={date} />
                 {fx.foreign || askCurrency ? (
                   <CurrencyChips id="scan-currency-label" choice={fx} />
@@ -918,7 +928,7 @@ export default function ScanReceipt({
               type="button"
               className="s-primary"
               onClick={() => void save()}
-              disabled={(!saveExpense && chosenCount === 0) || (saveExpense && !linking && !fx.ready)}
+              disabled={(!saveExpense && chosenCount === 0) || (saveExpense && !linking && !fx.ready) || amountMissing}
             >
               אישור ושמירה
             </button>

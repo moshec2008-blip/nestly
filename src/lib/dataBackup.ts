@@ -1,4 +1,6 @@
 import { storageKeys } from "@/lib/storageKeys";
+import { isMonthlyBudget } from "@/components/simple/budget";
+import { isSetAsideItem } from "@/components/simple/setAside";
 import {
   getActiveStorageUserScope,
   getScopedStorageKeyForScope,
@@ -161,6 +163,8 @@ export type RestorePreviewArea = {
   removed: number;
   /** Repeated records inside the file (kept once). */
   duplicatesInFile: number;
+  /** Photo links of another family that were left out of the restored receipts. */
+  photoLinksDropped: number;
 };
 
 export type RestorePreview = {
@@ -180,6 +184,8 @@ export type RestorePreview = {
   otherSpace: boolean;
   /** The file holds data of more than one space — nothing is restored then. */
   mixedSpaces: boolean;
+  /** Photo links (to another family's storage) left out of the receipts. */
+  photoLinksDropped: number;
   /** The space and the exact stored values this preview was made on (checked again before writing). */
   context: string;
 };
@@ -251,6 +257,9 @@ const itemChecks: Record<string, (item: Record<string, unknown>) => boolean> = {
     typeof item.date === "string" &&
     // Dates in the usual form must be real days; any other old form is left as it was.
     (!/^\d{4}-\d{2}-\d{2}$/.test(item.date) || isCalendarDate(item.date)),
+  // Stored as lists (a budget is a one-item list), checked with the screens' own validators.
+  [storageKeys.financeBudget]: (item) => isMonthlyBudget(item),
+  [storageKeys.financeSetAside]: (item) => isSetAsideItem(item),
   [storageKeys.receipts]: (item) =>
     typeof item.merchant === "string" &&
     typeof item.date === "string" &&
@@ -274,10 +283,31 @@ const LIST_AREAS = new Set<string>([
   storageKeys.loans,
   storageKeys.financeTrips,
   storageKeys.financeFixed,
+  storageKeys.financeBudget,
+  storageKeys.financeSetAside,
 ]);
 
 /** The file's value for one area, checked and without repeated records — or null when it is not valid. */
-function readIncoming(base: string, raw: string, existing: unknown | undefined) {
+/**
+ * A receipt's photo paths point at files of the family that made them (`<familyId>/…`). Restored
+ * into another family they would point at someone else's storage, so only paths of the active
+ * family stay. Photos are not part of the file, so a path that cannot be this family's is dropped.
+ */
+function ownPhotos(item: unknown, activeScope: string | null): { item: unknown; dropped: number } {
+  if (!item || typeof item !== "object" || !Array.isArray((item as { photos?: unknown }).photos)) return { item, dropped: 0 };
+  const record = item as Record<string, unknown> & { photos: unknown[] };
+  const family = activeScope?.startsWith("family-") ? activeScope.slice("family-".length) : null;
+  const kept = record.photos.filter(
+    (path): path is string => typeof path === "string" && (path.startsWith("local:") || Boolean(family && path.startsWith(`${family}/`)))
+  );
+  if (kept.length === record.photos.length) return { item, dropped: 0 };
+  const next: Record<string, unknown> = { ...record };
+  if (kept.length > 0) next.photos = kept;
+  else delete next.photos;
+  return { item: next, dropped: record.photos.length - kept.length };
+}
+
+function readIncoming(base: string, raw: string, existing: unknown | undefined, activeScope: string | null) {
   const parsed = parseJson(raw);
   if (!parsed.ok) return null;
   const value = parsed.value;
@@ -285,14 +315,21 @@ function readIncoming(base: string, raw: string, existing: unknown | undefined) 
   // A list stays a list and a setting stays a setting; known list areas must be lists.
   if (LIST_AREAS.has(base) && !Array.isArray(value)) return null;
   if (existing !== undefined && Array.isArray(existing) !== Array.isArray(value)) return null;
-  if (!Array.isArray(value)) return { value, list: null as unknown[] | null, duplicates: 0, conflicts: 0 };
+  if (!Array.isArray(value)) return { value, list: null as unknown[] | null, duplicates: 0, conflicts: 0, photoLinksDropped: 0 };
 
   const withIds = LIST_AREAS.has(base) || value.some((item) => recordId(item) !== null);
   const check = itemChecks[base];
   const seen = new Map<string, string>();
   const list: unknown[] = [];
   let conflicts = 0;
-  for (const item of value) {
+  let photoLinksDropped = 0;
+  for (const original of value) {
+    let item = original;
+    if (base === storageKeys.receipts) {
+      const cleaned = ownPhotos(original, activeScope);
+      item = cleaned.item;
+      photoLinksDropped += cleaned.dropped;
+    }
     if (withIds) {
       if (recordId(item) === null) return null;
       if (check && !check(item as Record<string, unknown>)) return null;
@@ -308,7 +345,7 @@ function readIncoming(base: string, raw: string, existing: unknown | undefined) 
     seen.set(key, content);
     list.push(item);
   }
-  return { value: list, list, duplicates: value.length - list.length - conflicts, conflicts };
+  return { value: list, list, duplicates: value.length - list.length - conflicts, conflicts, photoLinksDropped };
 }
 
 type PlannedArea = {
@@ -351,14 +388,14 @@ function planRestore(backup: NestlyBackup) {
     const existingRaw = window.localStorage.getItem(storageKey);
     const existingParsed = parseJson(existingRaw);
     const existing = existingParsed.ok ? existingParsed.value : undefined;
-    const incoming = readIncoming(base, raw, existing);
+    const incoming = readIncoming(base, raw, existing, activeScope);
     if (!incoming) {
       invalid.push(base);
       continue;
     }
     if (incoming.conflicts > 0) conflicting.push(base);
 
-    const area: RestorePreviewArea = { key: base, inFile: 1, added: 0, same: 0, changed: 0, removed: 0, duplicatesInFile: incoming.duplicates };
+    const area: RestorePreviewArea = { key: base, inFile: 1, added: 0, same: 0, changed: 0, removed: 0, duplicatesInFile: incoming.duplicates, photoLinksDropped: incoming.photoLinksDropped };
     if (incoming.list) {
       const here = new Map<string, string>();
       (Array.isArray(existing) ? existing : []).forEach((item) => here.set(itemKey(item), canonical(item)));
@@ -404,6 +441,7 @@ export function previewRestore(backup: NestlyBackup): RestorePreview {
     removed: sum("removed"),
     otherSpace: Boolean(origin && activeScope && origin !== activeScope),
     mixedSpaces,
+    photoLinksDropped: sum("photoLinksDropped"),
     context: contextOf(planned, activeScope),
   };
 }

@@ -304,6 +304,11 @@ export default function SimpleShell({
                 🔒 פרטיות והצפנה
               </button>
             )}
+            {!peek && (
+              <Link href="/settings#backup" className="s-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}>
+                💾 גיבוי ושחזור
+              </Link>
+            )}
             <p className="s-menu-group">עזרה והדרכה</p>
             {GUIDE_VIDEO_READY && (
               <button

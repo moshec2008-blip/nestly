@@ -118,34 +118,66 @@ export async function receiptPhotoUrl(path: string): Promise<string> {
   return data.signedUrl;
 }
 
-/** Removes the original photos of a deleted receipt. Best effort: returns false when some could not be removed. */
-export async function deleteReceiptPhotos(paths: string[]): Promise<boolean> {
-  let ok = true;
-  const remote = new Set<string>();
+export type PhotoDeleteResult = {
+  /** Photos confirmed removed. */
+  removed: number;
+  /** Photos that could not be removed or whose removal could not be confirmed. */
+  failed: number;
+  /** Paths that do not belong to this family and receipt: never touched. */
+  skipped: number;
+};
+
+/**
+ * Removes the original photos of a deleted receipt — only those that belong to the active family
+ * and to this receipt. The result says what really happened: removal is counted only when the
+ * server (or the device store) confirmed it, including the encrypted `.enc` copy.
+ */
+export async function deleteReceiptPhotos(
+  paths: string[],
+  owner: { receiptId: string; familyId: string | null | undefined }
+): Promise<PhotoDeleteResult> {
+  const result: PhotoDeleteResult = { removed: 0, failed: 0, skipped: 0 };
 
   for (const path of paths) {
     if (path.startsWith("local:")) {
+      if (!path.startsWith(`local:${owner.receiptId}-`)) {
+        result.skipped += 1;
+        continue;
+      }
       try {
         await withStore("readwrite", (store) => store.delete(path));
+        result.removed += 1;
       } catch {
-        ok = false;
+        result.failed += 1;
       }
-    } else {
-      // While moving to encryption both the readable and the encrypted copy can exist.
-      const base = path.replace(/\.enc$/, "");
-      remote.add(base);
-      remote.add(base + ".enc");
+      continue;
     }
-  }
 
-  if (remote.size > 0) {
+    // <familyId>/<receiptId>-<n>.<ext>[.enc] — the family and the receipt must both match.
+    if (!owner.familyId || !path.startsWith(`${owner.familyId}/${owner.receiptId}-`)) {
+      result.skipped += 1;
+      continue;
+    }
+    // While moving to encryption both the readable and the encrypted copy can exist.
+    const base = path.replace(/\.enc$/, "");
     try {
-      const { error } = await getSupabase().storage.from(BUCKET).remove([...remote]);
-      if (error) ok = false;
+      const { data, error } = await getSupabase().storage.from(BUCKET).remove([base, base + ".enc"]);
+      // A refused removal can come back without an error but without the file in the answer.
+      const confirmed = (data ?? []).some((file) => file.name === base || file.name === base + ".enc");
+      if (error || !confirmed) result.failed += 1;
+      else result.removed += 1;
     } catch {
-      ok = false;
+      result.failed += 1;
     }
   }
 
-  return ok;
+  return result;
+}
+
+/** Plain words for what happened to a receipt's photos, or null when there is nothing to tell. */
+export function photoDeleteMessage(result: PhotoDeleteResult, had: number): string | null {
+  if (had === 0) return null;
+  if (result.failed === 0 && result.skipped === 0) return result.removed > 0 ? "הצילום המקורי נמחק." : null;
+  if (result.failed > 0) return "הצילום המקורי לא נמחק מהשרת (לא אושר). הוא נשאר שמור בנפרד, ואפשר לנסות שוב מאוחר יותר או לפנות לבעל החשבון.";
+  return "הצילום לא שייך למשפחה הפעילה או לקבלה הזו, ולכן לא נמחק.";
 }

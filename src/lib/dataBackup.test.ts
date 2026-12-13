@@ -243,12 +243,13 @@ describe("restore: verified review findings", () => {
 
   it("merge adds only what is missing and is idempotent; a setting that exists stays", () => {
     window.localStorage.setItem(key(storageKeys.tasks), JSON.stringify([{ id: "a", v: "local-edit" }, { id: "b" }]));
-    window.localStorage.setItem(key(storageKeys.financeBudget), JSON.stringify({ amount: 5000 }));
-    const file = fileWith({ [storageKeys.tasks]: [{ id: "a", v: "old" }, { id: "c" }], [storageKeys.financeBudget]: { amount: 100 } });
+    const budget = (amount: number) => [{ id: "monthly", amount, updatedAt: "2026-12-01T00:00:00Z" }];
+    window.localStorage.setItem(key(storageKeys.financeBudget), JSON.stringify(budget(5000)));
+    const file = fileWith({ [storageKeys.tasks]: [{ id: "a", v: "old" }, { id: "c" }], [storageKeys.financeBudget]: budget(100) });
     const first = restoreBackup(file, "merge");
     expect(first).toEqual({ ok: true, written: 1, added: 1 });
     expect(read(storageKeys.tasks)).toEqual([{ id: "a", v: "local-edit" }, { id: "b" }, { id: "c" }]);
-    expect(read(storageKeys.financeBudget)).toEqual({ amount: 5000 });
+    expect(read(storageKeys.financeBudget)).toEqual(budget(5000));
     expect(restoreBackup(file, "merge")).toEqual({ ok: true, written: 0, added: 0 });
   });
 
@@ -334,6 +335,35 @@ describe("restore: verified review findings", () => {
     // Unchanged context: the approved restore goes ahead.
     const fresh = previewRestore(file);
     expect(restoreBackup(file, "merge", fresh.context)).toMatchObject({ ok: true, added: 1 });
+  });
+
+  const receiptWith = (photos: string[]) => ({
+    id: "r1", merchant: "מכולת", date: "2026-12-01", total: 10, items: [{ name: "חלב", quantity: 1 }], photos,
+  });
+
+  it("round 7: photo links of another family are not restored; own and device links stay", () => {
+    setActiveStorageUserScope("family-mine");
+    const file = fileWith({
+      [storageKeys.receipts]: [receiptWith(["family-other/r1-1.jpg", "other/r1-1.jpg"]), { ...receiptWith(["mine/r2-1.jpg", "local:r2-1"]), id: "r2" }],
+    });
+    expect(previewRestore(file).photoLinksDropped).toBe(2);
+    restoreBackup(file, "merge");
+    const stored = JSON.parse(window.localStorage.getItem("nestly:family-mine:" + storageKeys.receipts) as string);
+    expect(stored.find((r: { id: string }) => r.id === "r1").photos).toBeUndefined();
+    expect(stored.find((r: { id: string }) => r.id === "r2").photos).toEqual(["mine/r2-1.jpg", "local:r2-1"]);
+  });
+
+  it("round 7: budget and set-aside are lists — an object is rejected on an empty device, a real list passes", () => {
+    for (const area of [storageKeys.financeBudget, storageKeys.financeSetAside]) {
+      expect(previewRestore(fileWith({ [area]: { amount: 5000 } })).invalid).toEqual([area]);
+    }
+    const budget = [{ id: "monthly", amount: 5000, updatedAt: "2026-12-01T00:00:00Z" }];
+    expect(previewRestore(fileWith({ [storageKeys.financeBudget]: budget })).invalid).toEqual([]);
+    expect(previewRestore(fileWith({ [storageKeys.financeBudget]: [{ id: "monthly", amount: -3, updatedAt: "x" }] })).invalid).toEqual([storageKeys.financeBudget]);
+    const maaser = [{ id: "maaser", kind: "maaser", percent: 10, startMonth: "2026-12" }];
+    expect(previewRestore(fileWith({ [storageKeys.financeSetAside]: maaser })).invalid).toEqual([]);
+    expect(restoreBackup(fileWith({ [storageKeys.financeBudget]: budget }), "merge")).toMatchObject({ ok: true });
+    expect(read(storageKeys.financeBudget)).toEqual(budget);
   });
 });
 

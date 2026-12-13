@@ -127,11 +127,14 @@ type SettingCopy = {
     noDataDescription: string;
     exportedTitle: string;
     exportedDescription: string;
+    familyRestoreOffTitle: string;
+    familyRestoreOff: string;
     invalidTitle: string;
     invalidDescription: string;
     invalidAreas: (count: number) => string;
     conflictAreas: string;
     mixedSpaces: string;
+    photosDropped: string;
     restoreTitle: string;
     summary: (date: string, added: number, same: number, changed: number) => string;
     otherSpace: string;
@@ -158,6 +161,9 @@ type SettingCopy = {
     doneReplace: string;
   };
 };
+
+/** Turn on only after restore in a connected family was verified live (test families). */
+const FAMILY_RESTORE_ENABLED = false;
 
 const copyByLanguage: Record<"he" | "en", SettingCopy> = {
   he: {
@@ -249,12 +255,17 @@ const copyByLanguage: Record<"he" | "en", SettingCopy> = {
     backupMessages: {
       noDataTitle: "אין נתונים לגיבוי",
       noDataDescription: "עדיין לא נשמר מידע במכשיר הזה.",
-      exportedTitle: "קובץ הגיבוי ירד למכשיר",
-      exportedDescription: "מומלץ לשמור אותו במקום בטוח.",
+      exportedTitle: "הגיבוי הוכן",
+      exportedDescription:
+        "בדקו שהקובץ נשמר בתיקיית ההורדות. הוא אינו מוצפן ואינו כולל תמונות קבלה — שמרו אותו במקום בטוח.",
+      familyRestoreOffTitle: "שחזור במשפחה מחוברת עוד לא פעיל",
+      familyRestoreOff:
+        "במשפחה מחוברת אפשר כרגע רק לייצא גיבוי. השחזור יופעל אחרי בדיקה חיה מול המשפחה, כדי שלא יידרס מידע שבני המשפחה עדכנו.",
       invalidTitle: "הקובץ אינו גיבוי תקין של Nestly",
       invalidDescription: "יש לבחור קובץ שנוצר מכפתור ייצוא גיבוי.",
       invalidAreas: (count) =>
         `${count === 1 ? "אזור אחד בקובץ פגום" : `${count} אזורים בקובץ פגומים`}, ולכן לא שוחזר דבר. הנתונים שלכם לא השתנו.`,
+      photosDropped: "הצילומים המקוריים אינם חלק מהגיבוי. קישורי צילום שמצביעים למשפחה אחרת לא ישוחזרו.",
       mixedSpaces: "בקובץ יש נתונים של יותר ממרחב משפחתי אחד, ולכן לא שוחזר דבר. הנתונים שלכם לא השתנו.",
       conflictAreas:
         "בקובץ יש שתי גרסאות שונות של אותה רשומה, ולא ברור איזו נכונה. לא שוחזר דבר והנתונים שלכם לא השתנו.",
@@ -382,12 +393,17 @@ const copyByLanguage: Record<"he" | "en", SettingCopy> = {
     backupMessages: {
       noDataTitle: "No data to back up",
       noDataDescription: "No family data has been saved on this device yet.",
-      exportedTitle: "Backup file downloaded",
-      exportedDescription: "Keep it somewhere safe.",
+      exportedTitle: "Backup prepared",
+      exportedDescription:
+        "Check that the file was saved in your downloads. It is not encrypted and has no receipt photos — keep it somewhere safe.",
+      familyRestoreOffTitle: "Restore in a connected family is not active yet",
+      familyRestoreOff:
+        "In a connected family you can only export a backup for now. Restore will be turned on after a live check with the family, so that nothing the family updated is overwritten.",
       invalidTitle: "This is not a valid Nestly backup",
       invalidDescription: "Choose a file created by the export backup button.",
       invalidAreas: (count) =>
         `${count} area${count === 1 ? " is" : "s are"} damaged in the file, so nothing was restored. Your data did not change.`,
+      photosDropped: "Original photos are not part of the backup. Photo links that point to another family are not restored.",
       mixedSpaces: "The file holds data of more than one family space, so nothing was restored. Your data did not change.",
       conflictAreas:
         "The file holds two different versions of the same record, and it is unclear which is right. Nothing was restored and your data did not change.",
@@ -873,6 +889,9 @@ export default function SettingsManager() {
     window.setTimeout(() => window.location.reload(), 900);
   }
 
+  // Restore into a connected family stays off until it has been checked live with test families.
+  const familyRestoreBlocked = !FAMILY_RESTORE_ENABLED && Boolean(getSyncedFamilyId());
+
   function exportBackup() {
     const backup = createBackup();
 
@@ -914,6 +933,11 @@ export default function SettingsManager() {
 
     const backup = parseBackup(await file.text());
     const m = text.backupMessages;
+
+    if (!FAMILY_RESTORE_ENABLED && getSyncedFamilyId()) {
+      toast({ title: m.familyRestoreOffTitle, description: m.familyRestoreOff, tone: "info" });
+      return;
+    }
 
     if (!backup || countBackupDataEntries(backup) === 0) {
       toast({ title: m.invalidTitle, description: m.invalidDescription, tone: "danger" });
@@ -963,6 +987,7 @@ export default function SettingsManager() {
     const summary =
       m.summary(exportedAtLabel, preview.added, preview.same, preview.changed) +
       (preview.otherSpace ? `\n\n${m.otherSpace}` : "") +
+      (preview.photoLinksDropped > 0 ? `\n\n${m.photosDropped}` : "") +
       (familySynced ? `\n\n${m.familyReplaceNote}` : "");
     const canReplace = !familySynced && (preview.changed > 0 || preview.removed > 0);
     let mode: RestoreMode = "merge";
@@ -1340,7 +1365,7 @@ export default function SettingsManager() {
         description={text.sections.dataDescription}
       >
         <div className="grid gap-2 lg:grid-cols-[1fr_20rem]">
-          <div className="rounded-[20px] border border-[#ebe4d8] bg-[#fffdf8] p-3">
+          <div id="backup" className="scroll-mt-24 rounded-[20px] border border-[#ebe4d8] bg-[#fffdf8] p-3">
             <h3 className="text-sm font-black text-slate-950">
               {text.backup.title}
             </h3>
@@ -1358,10 +1383,17 @@ export default function SettingsManager() {
               <button
                 type="button"
                 onClick={() => restoreInputRef.current?.click()}
+                disabled={familyRestoreBlocked}
+                aria-describedby={familyRestoreBlocked ? "family-restore-note" : undefined}
                 className="min-h-11 rounded-2xl border border-[#d8caba] bg-white px-4 text-sm font-black text-[#111827] shadow-sm transition hover:-translate-y-0.5 hover:bg-[#fffdf8]"
               >
                 {text.backup.restore}
               </button>
+              {familyRestoreBlocked && (
+                <p id="family-restore-note" className="text-xs font-semibold leading-5 text-slate-600 sm:col-span-2">
+                  {text.backupMessages.familyRestoreOff}
+                </p>
+              )}
               <input
                 ref={restoreInputRef}
                 type="file"

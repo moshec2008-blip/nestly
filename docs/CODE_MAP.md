@@ -58,4 +58,6 @@
 | שמירת פריט הון | `saveWealthItem(item, opened)` ב־`wealth.ts` | כותב רק שדות ששונו מאז פתיחת הטופס; שינוי מקביל באותו שדה ⇒ `conflict` (הודעה ב־`BalancesScreen`) |
 | סנכרון: דחיית כתיבה | `pushDirty` ב־`syncEngine.ts` | בודק שהערך המקומי והמשפחה לא השתנו מאז השליחה; עריכה חדשה לא נמחקת; כשל בעותק המוצפן (dual) = ממתין. בדיקות `restoreSync.test.ts` |
 | שורות תקציב אירוע | `LinesEditor` ב־`SetAsideCard.tsx` | `drafts` (טקסט גולמי) בטופס; מספר רק כשברור; לא ברור חוסם שמירה |
+| מחיקת הוצאה עם קבלה | `ExpenseDelete.tsx` (מסך הכספים + טיולים), `unlinkReceiptExpense` ב־`data.ts` | ברירת מחדל: הקבלה נשארת בארכיון בלי קישור; בחירה מפורשת למחוק גם אותה |
+| מחיקת צילומים | `deleteReceiptPhotos`/`photoDeleteMessage` ב־`receiptPhotos.ts`, `removeReceiptWithPhotos` ב־`ReceiptActions.tsx` | בעלות לפי משפחה+קבלה; הצלחה רק באישור השרת |
 

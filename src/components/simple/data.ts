@@ -584,6 +584,21 @@ export function deleteReceipt(id: string): boolean {
   );
 }
 
+/** A deleted expense no longer backs its receipt: the receipt stays in the archive without the link. */
+export function unlinkReceiptExpense(expenseIds: string[]): boolean {
+  if (expenseIds.length === 0) return true;
+  return mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) =>
+    current.some((item) => item.expenseId && expenseIds.includes(item.expenseId))
+      ? current.map((item) => {
+          if (!item.expenseId || !expenseIds.includes(item.expenseId)) return item;
+          const rest = { ...item };
+          delete rest.expenseId;
+          return rest;
+        })
+      : current
+  );
+}
+
 /** Link uploaded photos to a receipt already saved (a late upload, or "try again"). */
 export function attachReceiptPhotos(receiptId: string, photos: string[]): boolean {
   return mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) =>
