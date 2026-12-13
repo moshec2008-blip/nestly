@@ -12,10 +12,27 @@ const server = {
   // Every write the device sent: to which family, which key, what value.
   calls: [] as Array<{ family: unknown; key: string; value: unknown }>,
 };
-const e2ee = vi.hoisted(() => ({ mode: "plain" as "plain" | "dual", ready: false }));
+const e2ee = vi.hoisted(() => ({
+  mode: "plain" as "plain" | "dual",
+  ready: false,
+  kind: "off",
+  // When set, decoding a value waits on this (to switch family while a Realtime event is decoding).
+  decode: undefined as undefined | ((key: string, value: unknown) => Promise<unknown>),
+}));
+// The real suffix of encrypted copies (checked against familyKeys below).
+const ENC = vi.hoisted(() => "@enc");
+// Realtime handlers registered by each startFamilySync, in order.
+const realtime = vi.hoisted(() => ({ handlers: [] as Array<{ table: string; filter: string; handler: (payload: unknown) => void }> }));
 
 vi.mock("@/lib/supabase/client", () => {
-  const channel = { on: () => channel, subscribe: () => channel, unsubscribe: () => undefined };
+  const channel: Record<string, unknown> = {
+    on: (_event: string, options: { table: string; filter: string }, handler: (payload: unknown) => void) => {
+      realtime.handlers.push({ table: options.table, filter: options.filter, handler });
+      return channel;
+    },
+    subscribe: () => channel,
+    unsubscribe: () => undefined,
+  };
   return {
     getSupabase: () => ({
       from: () => ({
@@ -45,12 +62,12 @@ vi.mock("@/lib/supabase/client", () => {
 });
 
 vi.mock("@/lib/e2ee/familyKeys", () => ({
-  ENC_SUFFIX: ":enc",
-  decodeValue: async (_key: string, value: unknown) => value,
+  ENC_SUFFIX: ENC,
+  decodeValue: async (key: string, value: unknown) => (e2ee.decode ? e2ee.decode(key, value) : value),
   encodeValue: async (_key: string, value: unknown) => value,
   e2eeBlocked: () => false,
   e2eeReady: () => e2ee.ready,
-  getE2EEState: () => ({ kind: "off" }),
+  getE2EEState: () => ({ kind: e2ee.kind }),
   keyMode: () => e2ee.mode,
   loadE2EE: async () => undefined,
 }));
@@ -68,6 +85,9 @@ describe("restore readiness and refused writes (mock server, test data only)", (
     server.calls = [];
     e2ee.mode = "plain";
     e2ee.ready = false;
+    e2ee.kind = "off";
+    e2ee.decode = undefined;
+    realtime.handlers = [];
   });
   afterEach(async () => {
     const { stopFamilySync } = await import("./syncEngine");
@@ -142,14 +162,14 @@ describe("restore readiness and refused writes (mock server, test data only)", (
     e2ee.mode = "dual";
     e2ee.ready = true;
     // The readable copy is accepted, the encrypted copy is not (network/server error).
-    server.fail = (key) => key.endsWith(":enc");
+    server.fail = (key) => key.endsWith(ENC);
     window.localStorage.setItem(local(storageKeys.tasks), JSON.stringify([{ id: "t1" }]));
     expect(await flushFamilySync([storageKeys.tasks])).toBe("pending");
     // Once the encrypted copy can be saved, the same value is sent again and it counts as synced.
     server.fail = undefined;
     await new Promise((resolve) => setTimeout(resolve, 20)); // the error time must be before this attempt
     expect(await flushFamilySync([storageKeys.tasks])).toBe("saved");
-    expect(server.rows.some((row) => row.key === storageKeys.tasks + ":enc")).toBe(true);
+    expect(server.rows.some((row) => row.key === storageKeys.tasks + ENC)).toBe(true);
   });
 
   it("switching family between the readable and the encrypted write never writes to the other family", async () => {
@@ -169,7 +189,7 @@ describe("restore readiness and refused writes (mock server, test data only)", (
     await new Promise((resolve) => setTimeout(resolve, 30));
     const leaked = server.calls.filter((call) => call.family !== "fam-a" && JSON.stringify(call.value).includes("from-a"));
     expect(leaked).toEqual([]);
-    expect(server.calls.some((call) => call.key === storageKeys.tasks + ":enc" && call.family === "fam-b")).toBe(false);
+    expect(server.calls.some((call) => call.key === storageKeys.tasks + ENC && call.family === "fam-b")).toBe(false);
     expect(window.localStorage.getItem(`nestly:family-fam-b:${storageKeys.tasks}`)).toBeNull();
   });
 
@@ -188,7 +208,7 @@ describe("restore readiness and refused writes (mock server, test data only)", (
     };
     await flushFamilySync([storageKeys.tasks]);
     // The old pass must not have written the encrypted copy or saved A's shadow on its own.
-    const encFromOldPass = server.calls.filter((call) => call.key === storageKeys.tasks + ":enc");
+    const encFromOldPass = server.calls.filter((call) => call.key === storageKeys.tasks + ENC);
     expect(encFromOldPass.every((call) => call.family === "fam-a")).toBe(true);
     expect(server.calls.every((call) => call.family === "fam-a" || call.family === "fam-b")).toBe(true);
     expect(server.calls.filter((call) => call.family === "fam-b")).toEqual([]);
@@ -199,7 +219,7 @@ describe("restore readiness and refused writes (mock server, test data only)", (
     await startFamilySync(FAMILY);
     e2ee.mode = "dual";
     e2ee.ready = true;
-    server.fail = (key) => key.endsWith(":enc");
+    server.fail = (key) => key.endsWith(ENC);
     window.localStorage.setItem(local(storageKeys.tasks), JSON.stringify([{ id: "t1" }]));
     expect(await flushFamilySync([storageKeys.tasks])).toBe("pending");
     // A fresh read makes the readable copy look agreed — the encrypted copy is still owed.
@@ -215,7 +235,79 @@ describe("restore readiness and refused writes (mock server, test data only)", (
     server.fail = undefined;
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(await flushFamilySync([storageKeys.tasks])).toBe("saved");
-    expect(server.rows.some((row) => row.key === storageKeys.tasks + ":enc")).toBe(true);
+    expect(server.rows.some((row) => row.key === storageKeys.tasks + ENC)).toBe(true);
+  });
+
+  it("the test uses the real suffix of encrypted copies", async () => {
+    const real = await vi.importActual<typeof import("@/lib/e2ee/familyKeys")>("@/lib/e2ee/familyKeys");
+    expect(real.ENC_SUFFIX).toBe(ENC);
+  });
+
+  const stateHandler = (family: string) =>
+    realtime.handlers.filter((entry) => entry.table === "family_state" && entry.filter === `family_id=eq.${family}`)[0].handler;
+  const deferred = () => {
+    let resolve!: (value: unknown) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<unknown>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  };
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+  it("Realtime A→B while decoding (success): A's record never lands in B", async () => {
+    const { startFamilySync } = await import("./syncEngine");
+    await startFamilySync("fam-a");
+    const fromA = stateHandler("fam-a");
+    const pending = deferred();
+    e2ee.decode = () => pending.promise;
+    fromA({ new: { family_id: "fam-a", key: storageKeys.tasks, value: [{ id: "from-a" }] } });
+    e2ee.decode = undefined;
+    await startFamilySync("fam-b");
+    pending.resolve([{ id: "from-a" }]);
+    await tick();
+    expect(window.localStorage.getItem(`nestly:family-fam-b:${storageKeys.tasks}`)).toBeNull();
+  });
+
+  it("Realtime A→B while decoding (failure): B's data is not removed by A's failed event", async () => {
+    const { startFamilySync } = await import("./syncEngine");
+    await startFamilySync("fam-a");
+    const fromA = stateHandler("fam-a");
+    const pending = deferred();
+    e2ee.decode = () => pending.promise;
+    fromA({ new: { family_id: "fam-a", key: storageKeys.tasks, value: "sealed" } });
+    e2ee.decode = undefined;
+    await startFamilySync("fam-b");
+    window.localStorage.setItem(`nestly:family-fam-b:${storageKeys.tasks}`, JSON.stringify([{ id: "b1" }]));
+    e2ee.kind = "pending"; // the state in which a failed decode would forget the local copy
+    pending.reject(new Error("cannot open"));
+    await tick();
+    expect(JSON.parse(window.localStorage.getItem(`nestly:family-fam-b:${storageKeys.tasks}`) as string)).toEqual([{ id: "b1" }]);
+  });
+
+  it("Realtime A→B→A while decoding: the old event is not applied to the new A context", async () => {
+    const { startFamilySync } = await import("./syncEngine");
+    await startFamilySync("fam-a");
+    const oldFromA = stateHandler("fam-a");
+    const pending = deferred();
+    e2ee.decode = () => pending.promise;
+    oldFromA({ new: { family_id: "fam-a", key: storageKeys.tasks, value: [{ id: "old-event" }] } });
+    e2ee.decode = undefined;
+    await startFamilySync("fam-b");
+    await startFamilySync("fam-a");
+    window.localStorage.setItem(`nestly:family-fam-a:${storageKeys.tasks}`, JSON.stringify([{ id: "current" }]));
+    pending.resolve([{ id: "old-event" }]);
+    await tick();
+    expect(JSON.parse(window.localStorage.getItem(`nestly:family-fam-a:${storageKeys.tasks}`) as string)).toEqual([{ id: "current" }]);
+  });
+
+  it("an event of another family on this channel is ignored", async () => {
+    const { startFamilySync } = await import("./syncEngine");
+    await startFamilySync("fam-a");
+    stateHandler("fam-a")({ new: { family_id: "fam-z", key: storageKeys.tasks, value: [{ id: "z" }] } });
+    await tick();
+    expect(window.localStorage.getItem(`nestly:family-fam-a:${storageKeys.tasks}`)).toBeNull();
   });
 });
 

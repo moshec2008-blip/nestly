@@ -316,4 +316,24 @@ describe("restore: verified review findings", () => {
     expect(previewRestore(fileWith({ [storageKeys.finance]: [{ ...tx("e1", 5), date: "2026-04-31" }] })).invalid).toEqual([storageKeys.finance]);
     expect(previewRestore(fileWith({ [storageKeys.finance]: [tx("e1", 5)] })).invalid).toEqual([]);
   });
+
+  it("round 6: an approval made in family A does not write after a switch to family B", () => {
+    const file = fileWith({ [storageKeys.tasks]: [{ id: "t1" }] });
+    const preview = previewRestore(file);
+    setActiveStorageUserScope("family-b");
+    expect(restoreBackup(file, "merge", preview.context)).toEqual({ ok: false, reason: "changed", rolledBack: true });
+    expect(window.localStorage.getItem(`nestly:family-b:${storageKeys.tasks}`)).toBeNull();
+  });
+
+  it("round 6: a write from another tab after the preview needs a new approval", () => {
+    const file = fileWith({ [storageKeys.tasks]: [{ id: "t1" }] });
+    const preview = previewRestore(file);
+    window.localStorage.setItem(key(storageKeys.tasks), JSON.stringify([{ id: "other-tab" }]));
+    expect(restoreBackup(file, "merge", preview.context)).toEqual({ ok: false, reason: "changed", rolledBack: true });
+    expect(read(storageKeys.tasks)).toEqual([{ id: "other-tab" }]);
+    // Unchanged context: the approved restore goes ahead.
+    const fresh = previewRestore(file);
+    expect(restoreBackup(file, "merge", fresh.context)).toMatchObject({ ok: true, added: 1 });
+  });
 });
+

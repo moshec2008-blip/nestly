@@ -180,11 +180,19 @@ export type RestorePreview = {
   otherSpace: boolean;
   /** The file holds data of more than one space — nothing is restored then. */
   mixedSpaces: boolean;
+  /** The space and the exact stored values this preview was made on (checked again before writing). */
+  context: string;
 };
 
 export type RestoreResult =
   | { ok: true; written: number; added: number }
-  | { ok: false; reason: "invalid" | "storage"; rolledBack: boolean };
+  | { ok: false; reason: "invalid" | "storage" | "changed"; rolledBack: boolean };
+
+// The active space and what is stored now in every area the restore would touch. If any of it
+// differs at write time (family switched, another tab or device wrote), the approval is stale.
+function contextOf(planned: Array<{ storageKey: string; existingRaw: string | null }>, activeScope: string | null) {
+  return JSON.stringify([activeScope, planned.map((item) => [item.storageKey, item.existingRaw])]);
+}
 
 // The same canonical form the family sync compares with: key order does not matter.
 function canonical(value: unknown): string {
@@ -396,6 +404,7 @@ export function previewRestore(backup: NestlyBackup): RestorePreview {
     removed: sum("removed"),
     otherSpace: Boolean(origin && activeScope && origin !== activeScope),
     mixedSpaces,
+    context: contextOf(planned, activeScope),
   };
 }
 
@@ -416,9 +425,12 @@ function nextValue(item: PlannedArea, mode: RestoreMode): string | null {
 // merge = adds only records that are not here (by id; without id by content) and never
 // changes or removes a record that is here. replace = the file's areas replace these areas.
 // All or nothing: on a failed write everything written is taken back and checked.
-export function restoreBackup(backup: NestlyBackup, mode: RestoreMode = "merge"): RestoreResult {
-  const { planned, invalid, conflicting, mixedSpaces } = planRestore(backup);
+export function restoreBackup(backup: NestlyBackup, mode: RestoreMode = "merge", approvedContext?: string): RestoreResult {
+  const { planned, invalid, conflicting, mixedSpaces, activeScope } = planRestore(backup);
   if (invalid.length > 0 || conflicting.length > 0 || mixedSpaces) return { ok: false, reason: "invalid", rolledBack: true };
+  if (approvedContext !== undefined && approvedContext !== contextOf(planned, activeScope)) {
+    return { ok: false, reason: "changed", rolledBack: true };
+  }
 
   const storage = window.localStorage;
   const written: PlannedArea[] = [];

@@ -144,7 +144,8 @@ type SettingCopy = {
     replaceDescription: (removed: number, changed: number) => string;
     replaceConfirm: string;
     checkingTitle: string;
-    notReady: Record<"offline" | "locked" | "pending", string>;
+    notReady: Record<"offline" | "locked" | "pending" | "changed", string>;
+    contextChanged: string;
     notReadyTitle: string;
     restoreFailedTitle: string;
     restoreFailedDescription: string;
@@ -277,7 +278,9 @@ const copyByLanguage: Record<"he" | "en", SettingCopy> = {
         offline: "צריך חיבור לאינטרנט כדי לשחזר במשפחה מחוברת — כך משווים לנתונים העדכניים של כל המשפחה. נסו שוב כשיש חיבור.",
         locked: "חלק מהנתונים מוצפנים והמכשיר הזה עוד לא אושר לפתוח אותם. אשרו את המכשיר ואז נסו שוב.",
         pending: "יש במכשיר שינויים שעוד לא נשלחו למשפחה. חכו שיישלחו ונסו שוב.",
+        changed: "המשפחה הפעילה התחלפה בזמן הבדיקה. לא שוחזר דבר — בחרו את הקובץ שוב.",
       },
+      contextChanged: "המשפחה או הנתונים השתנו מאז שאישרתם (למשל בלשונית אחרת). לא שוחזר דבר — בחרו את הקובץ שוב כדי לראות תצוגה מקדימה עדכנית.",
       restoreFailedTitle: "השחזור נכשל",
       restoreFailedDescription: "אין מספיק מקום באחסון הדפדפן. שום דבר לא השתנה — הנתונים הקודמים במקומם.",
       rollbackFailedDescription: "אין מספיק מקום באחסון הדפדפן, וחלק מהנתונים הקודמים לא הוחזרו במכשיר. אל תמחקו נתוני דפדפן; פנו מקום ונסו שוב.",
@@ -408,7 +411,9 @@ const copyByLanguage: Record<"he" | "en", SettingCopy> = {
         offline: "A connection is needed to restore in a connected family, to compare with everyone's current data. Try again when online.",
         locked: "Some data is encrypted and this device is not approved to open it yet. Approve the device and try again.",
         pending: "This device has changes not yet sent to the family. Wait for them to be sent and try again.",
+        changed: "The active family changed while checking. Nothing was restored — choose the file again.",
       },
+      contextChanged: "The family or the data changed since you approved (for example in another tab). Nothing was restored — choose the file again to see an up-to-date preview.",
       restoreFailedTitle: "Restore failed",
       restoreFailedDescription: "There is not enough browser storage. Nothing changed — your previous data is in place.",
       rollbackFailedDescription: "There is not enough browser storage, and some previous data could not be put back on this device. Do not clear browser data; free space and try again.",
@@ -917,7 +922,8 @@ export default function SettingsManager() {
 
     // A synced family: read the server and send waiting edits first, so the file is compared
     // with everyone's current data and an old copy can never come back over a newer one.
-    const familySynced = Boolean(getSyncedFamilyId());
+    const familyAtStart = getSyncedFamilyId();
+    const familySynced = Boolean(familyAtStart);
     if (familySynced) {
       toast({ title: m.checkingTitle, tone: "info" });
       const readiness = await prepareRestore(restoreAreas(backup));
@@ -996,13 +1002,19 @@ export default function SettingsManager() {
       }
     }
 
-    const result = restoreBackup(backup, mode);
+    // The approval is for this family and these exact stored values: re-check right before writing.
+    const result =
+      getSyncedFamilyId() !== familyAtStart
+        ? ({ ok: false, reason: "changed", rolledBack: true } as const)
+        : restoreBackup(backup, mode, preview.context);
 
     if (!result.ok) {
       toast({
         title: result.reason === "invalid" ? m.invalidTitle : m.restoreFailedTitle,
         description:
-          result.reason === "invalid"
+          result.reason === "changed"
+            ? m.contextChanged
+            : result.reason === "invalid"
             ? m.invalidAreas(1)
             : result.rolledBack
               ? m.restoreFailedDescription

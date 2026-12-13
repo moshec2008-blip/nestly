@@ -126,43 +126,57 @@ const deviceSlot = (id: string) => `device:${id}`;
 const wrapInfo = (slot: string) => `${familyId}|${slot}`;
 
 // ---- loading ---------------------------------------------------------------------------------
+// Each load gets a number; a load that a newer one replaced (another family, or a reload) stops
+// after its next await and never sets state, keys or the family of the newer one.
+let loadToken = 0;
+
 export async function loadE2EE(nextFamilyId: string): Promise<E2EEState> {
   const supabase = getSupabase();
-  familyId = nextFamilyId;
+  const token = ++loadToken;
+  const fid = nextFamilyId;
+  const stale = () => token !== loadToken;
+  familyId = fid;
   keys = new Map();
   latest = null;
   set({ kind: "loading" });
   try {
     const { data: session } = await supabase.auth.getSession();
+    if (stale()) return state;
     userId = session.session?.user.id ?? null;
     if (!userId) return set({ kind: "off" }), state;
 
-    const { data: cryptoRow, error } = await supabase.from("family_crypto").select("*").eq("family_id", familyId).maybeSingle();
+    const { data: cryptoRow, error } = await supabase.from("family_crypto").select("*").eq("family_id", fid).maybeSingle();
+    if (stale()) return state;
     if (error) throw error;
     if (!cryptoRow) {
-      const { data: pilot } = await supabase.from("e2ee_pilot").select("family_id").eq("family_id", familyId).maybeSingle();
+      const { data: pilot } = await supabase.from("e2ee_pilot").select("family_id").eq("family_id", fid).maybeSingle();
+      if (stale()) return state;
       set(pilot ? { kind: "available" } : { kind: "off" });
       return state;
     }
     const current = cryptoRow as CryptoRow;
     const local = await loadLocalDevice().catch(() => undefined);
+    if (stale()) return state;
     if (!local) return set({ kind: "no-device", row: current }), state;
 
     const { data: device } = await supabase.from("family_devices").select("id,status").eq("id", local.id).maybeSingle();
+    if (stale()) return state;
     if (!device || device.status === "revoked") {
       await forgetLocalDevice().catch(() => {});
+      if (stale()) return state;
       return set({ kind: "no-device", row: current }), state;
     }
-    const opened = await unlockWithDevice(local, current);
+    const opened = await unlockWithDevice(local, current, stale);
+    if (stale()) return state;
     set(opened ? { kind: "ready", row: current, deviceId: local.id } : { kind: "pending", row: current, deviceId: local.id });
     return state;
   } catch {
-    set({ kind: "error" });
+    if (!stale()) set({ kind: "error" });
     return state;
   }
 }
 
-async function unlockWithDevice(local: LocalDevice, current: CryptoRow) {
+async function unlockWithDevice(local: LocalDevice, current: CryptoRow, stale: () => boolean = () => false) {
   const { data } = await getSupabase()
     .from("family_key_wraps")
     .select("wrapped")
@@ -171,7 +185,9 @@ async function unlockWithDevice(local: LocalDevice, current: CryptoRow) {
     .eq("key_version", current.key_version)
     .maybeSingle();
   if (!data) return false;
+  if (stale()) return false;
   const fk = await unwrapWith(local.privateKey, data.wrapped as Wrapped, wrapInfo(deviceSlot(local.id)), current.key_version);
+  if (stale()) return false; // never adopt a key into a newer family's context
   await adoptKey(fk, current);
   return true;
 }

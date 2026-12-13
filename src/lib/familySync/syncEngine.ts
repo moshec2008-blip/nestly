@@ -608,6 +608,7 @@ export async function flushFamilySync(requested: string[]): Promise<FlushResult>
 
   // Personal settings are never sent to the family, so they never count as waiting.
   const keys = requested.filter((key) => SYNCED_KEYS.includes(key));
+  const flushGeneration = generation;
 
   for (let attempt = 0; attempt < 20 && pushing; attempt += 1) {
     await new Promise((resolve) => window.setTimeout(resolve, 150));
@@ -615,6 +616,11 @@ export async function flushFamilySync(requested: string[]): Promise<FlushResult>
 
   const startedAt = Date.now();
   await pushDirty();
+
+  if (flushGeneration !== generation) {
+    // Another family is active now: what happened to these keys cannot be claimed as saved.
+    return "pending";
+  }
 
   if (keys.some((key) => readOnlyKeys.has(key))) {
     return "read-only";
@@ -625,7 +631,7 @@ export async function flushFamilySync(requested: string[]): Promise<FlushResult>
   return unsent || lastPushError >= startedAt ? "pending" : "saved";
 }
 
-export type RestoreReadiness = "ready" | "local" | "offline" | "locked" | "pending";
+export type RestoreReadiness = "ready" | "local" | "offline" | "locked" | "pending" | "changed";
 
 /**
  * Before a backup is merged into a synced family: read the server now and send this
@@ -640,6 +646,7 @@ export async function prepareRestore(requested: string[]): Promise<RestoreReadin
   }
 
   const keys = requested.filter((key) => SYNCED_KEYS.includes(key));
+  const readyGeneration = generation;
 
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     return "offline";
@@ -655,6 +662,10 @@ export async function prepareRestore(requested: string[]): Promise<RestoreReadin
 
   const startedAt = Date.now();
   await pullAll();
+
+  if (readyGeneration !== generation) {
+    return "changed"; // the active family changed while checking
+  }
 
   if (lastPullAt < startedAt) {
     return "offline";
@@ -704,6 +715,7 @@ export async function startFamilySync(nextFamilyId: string) {
   familyId = nextFamilyId;
   scope = `family-${nextFamilyId}`;
   generation += 1;
+  const startGeneration = generation;
   shadow = loadShadow(nextFamilyId);
   encPending = loadEncPending(nextFamilyId);
   pulled = false;
@@ -714,7 +726,9 @@ export async function startFamilySync(nextFamilyId: string) {
   // shared data instead of momentarily writing empty defaults over it.
   // First learn which keys are end-to-end encrypted, and open them if this device can.
   await loadE2EE(nextFamilyId);
+  if (startGeneration !== generation) return; // replaced by another start/stop meanwhile
   await pullAll();
+  if (startGeneration !== generation) return;
   setActiveStorageUserScope(scope);
   window.dispatchEvent(new CustomEvent(getStorageScopeEventName()));
 
@@ -729,8 +743,12 @@ export async function startFamilySync(nextFamilyId: string) {
         filter: `family_id=eq.${nextFamilyId}`,
       },
       (payload) => {
-        const row = (payload.new ?? {}) as Partial<StateRow>;
+        const row = (payload.new ?? {}) as Partial<StateRow> & { family_id?: string };
 
+        // Only events of the family this channel was opened for, while it is still the active one.
+        if (startGeneration !== generation || (row.family_id && row.family_id !== nextFamilyId)) {
+          return;
+        }
         if (!row.key || !SYNCED_KEYS.includes(row.key)) {
           return;
         }
@@ -738,11 +756,13 @@ export async function startFamilySync(nextFamilyId: string) {
 
         void decodeValue(key, row.value)
           .then((value) => {
+            if (startGeneration !== generation) return; // switched family while decoding
             lockedKeys.delete(key);
             applyRemote(key, value);
             saveShadow();
           })
           .catch(() => {
+            if (startGeneration !== generation) return;
             lockedKeys.add(key);
             forgetLocalCopy(key);
           });
@@ -758,18 +778,22 @@ export async function startFamilySync(nextFamilyId: string) {
       },
       () => {
         // Roles or permissions changed: re-read what this member may see.
-        void pullAll();
+        if (startGeneration === generation) void pullAll();
       }
     )
     .on(
       "postgres_changes",
       { event: "*", schema: "public", table: "family_crypto", filter: `family_id=eq.${nextFamilyId}` },
-      () => void refreshE2EE()
+      () => {
+        if (startGeneration === generation) void refreshE2EE();
+      }
     )
     .on(
       "postgres_changes",
       { event: "*", schema: "public", table: "family_devices", filter: `family_id=eq.${nextFamilyId}` },
-      () => void refreshE2EE()
+      () => {
+        if (startGeneration === generation) void refreshE2EE();
+      }
     )
     .subscribe();
 
@@ -784,7 +808,9 @@ export async function startFamilySync(nextFamilyId: string) {
 /** Keys changed (approved, rotated, moved to encrypted-only): reload them and re-read the data. */
 export async function refreshE2EE() {
   if (!familyId) return;
+  const refreshGeneration = generation;
   await loadE2EE(familyId);
+  if (refreshGeneration !== generation) return; // another family is active now
   lockedKeys.clear();
   await pullAll();
 }
