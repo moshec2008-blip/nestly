@@ -71,6 +71,8 @@ let pushing = false;
 let pulled = false;
 let pulling = false;
 let lastPullAttempt = 0;
+// When the last full read of the server succeeded (0 = never for this family).
+let lastPullAt = 0;
 let status: SyncStatus = "idle";
 const statusListeners = new Set<(value: SyncStatus) => void>();
 const readOnlyKeys = new Set<string>();
@@ -385,6 +387,7 @@ async function pullAll() {
 
   readOnlyKeys.clear();
   pulled = true;
+  lastPullAt = Date.now();
   saveShadow();
   await pushDirty();
 }
@@ -526,6 +529,51 @@ export async function flushFamilySync(keys: string[]): Promise<FlushResult> {
   return unsent || lastPushError >= startedAt ? "pending" : "saved";
 }
 
+export type RestoreReadiness = "ready" | "local" | "offline" | "locked" | "pending";
+
+/**
+ * Before a backup is merged into a synced family: read the server now and send this
+ * device's waiting edits, so the restore is compared with the family's current data
+ * and cannot bring back an older copy over a newer one.
+ * "local": no family sync here. "offline": the server could not be read now.
+ * "locked": encrypted areas this device cannot open yet. "pending": edits could not be sent.
+ */
+export async function prepareRestore(keys: string[]): Promise<RestoreReadiness> {
+  if (!familyId) {
+    return "local";
+  }
+
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return "offline";
+  }
+
+  if (e2eeBlocked() || keys.some((key) => lockedKeys.has(key))) {
+    return "locked";
+  }
+
+  for (let attempt = 0; attempt < 40 && (pulling || pushing); attempt += 1) {
+    await new Promise((resolve) => window.setTimeout(resolve, 150));
+  }
+
+  const startedAt = Date.now();
+  await pullAll();
+
+  if (lastPullAt < startedAt) {
+    return "offline";
+  }
+
+  if (e2eeBlocked() || keys.some((key) => lockedKeys.has(key))) {
+    return "locked";
+  }
+
+  const unsent = keys.some((key) => {
+    const local = canonicalFromRaw(readLocal(key));
+    return local !== null && local !== shadow[key] && !(shadow[key] === undefined && isEmptyDefault(local));
+  });
+
+  return unsent ? "pending" : "ready";
+}
+
 function schedulePush() {
   window.setTimeout(() => {
     void pushDirty();
@@ -562,6 +610,7 @@ export async function startFamilySync(nextFamilyId: string) {
   scope = `family-${nextFamilyId}`;
   shadow = loadShadow(nextFamilyId);
   pulled = false;
+  lastPullAt = 0;
   readOnlyKeys.clear();
 
   // Pull into the family scope before activating it, so screens open on the
@@ -660,6 +709,7 @@ export function stopFamilySync() {
   familyId = null;
   scope = null;
   pulled = false;
+  lastPullAt = 0;
   setStatus("idle");
 }
 

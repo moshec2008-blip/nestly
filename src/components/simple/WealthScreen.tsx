@@ -1,5 +1,6 @@
 "use client";
 
+import { parseMoneyInput } from "@/lib/moneyInput";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { useMyName } from "@/components/simple/data";
@@ -24,8 +25,9 @@ import {
 const MONTH_YEAR = new Intl.DateTimeFormat("he-IL", { month: "long", year: "numeric" });
 
 export function parseAmount(value: string): number {
-  const number = Number(value.replace(/[^\d.]/g, ""));
-  return Number.isFinite(number) ? Math.round(number * 100) / 100 : 0;
+  // Invalid or ambiguous input counts as nothing typed (0), never as another amount.
+  const number = parseMoneyInput(value);
+  return Number.isFinite(number) ? number : 0;
 }
 
 export function updatedText(iso: string) {
@@ -68,7 +70,7 @@ export function AssetForm({ asset, onSave, onRemove }: { asset: Asset | null; on
   function submit(event: FormEvent) {
     event.preventDefault();
     const typeLabel = ASSET_TYPES.find((t) => t.id === assetType)?.label ?? "";
-    onSave({ id: asset?.id ?? newId(), kind: "asset", title: title.trim() || typeLabel, assetType, amount: parseAmount(amount), updatedAt: "" });
+    onSave({ ...asset, id: asset?.id ?? newId(), kind: "asset", title: title.trim() || typeLabel, assetType, amount: parseAmount(amount), updatedAt: "" });
   }
 
   return (
@@ -94,6 +96,7 @@ export function LoanForm({ loan, onSave, onRemove }: { loan: Loan | null; onSave
     event.preventDefault();
     const payment = parseAmount(monthly);
     onSave({
+      ...loan,
       id: loan?.id ?? newId(),
       kind: "loan",
       title: title.trim() || "הלוואה",
@@ -141,6 +144,7 @@ export function DebtForm({ debt, onSave, onRemove, defaultDirection }: { debt: D
     event.preventDefault();
     onSave(
       {
+        ...debt,
         id: debt?.id ?? newId(),
         kind: "debt",
         direction,

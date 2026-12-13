@@ -1,5 +1,6 @@
 "use client";
 
+import { parseMoneyInput } from "@/lib/moneyInput";
 import Link from "next/link";
 import { useState } from "react";
 import { addDays, formatFriendlyDate, todayIso } from "@/components/simple/format";
@@ -59,8 +60,9 @@ type View =
   | null;
 
 function parseAmount(value: string): number {
-  const number = Number(value.replace(/,/g, "").replace(/[^\d.]/g, ""));
-  return Number.isFinite(number) ? Math.round(number * 100) / 100 : 0;
+  // Invalid or ambiguous input counts as nothing typed (0), never as another amount.
+  const number = parseMoneyInput(value);
+  return Number.isFinite(number) ? number : 0;
 }
 
 function choiceOf(entry: LoanEntry): Choice {

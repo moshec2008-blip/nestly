@@ -1,5 +1,6 @@
 "use client";
 
+import { parseMoneyInput } from "@/lib/moneyInput";
 import { useState, type FormEvent } from "react";
 import { useMoney } from "@/components/simple/data";
 import { budgetStatus, daysLeftInMonth, monthExpenses, previousMonth, useBudget } from "@/components/simple/budget";
@@ -37,7 +38,7 @@ export default function BudgetCard({ month, isCurrentMonth }: { month: string; i
 
   function save(event: FormEvent) {
     event.preventDefault();
-    const value = Number(draft.replace(/[^\d.]/g, ""));
+    const value = parseMoneyInput(draft);
     if (value > 0) setBudget(value);
     setEditing(false);
   }
@@ -67,7 +68,7 @@ export default function BudgetCard({ month, isCurrentMonth }: { month: string; i
           התקציב חל על כל חודש, עד שתשנו אותו. כל ההוצאות שנרשמות נספרות בו — גם קבלות, תדפיסים והחזרי הלוואות.
           כולם במשפחה רואים אותו.
         </p>
-        <button type="submit" className="s-primary" disabled={!(Number(draft.replace(/[^\d.]/g, "")) > 0)}>
+        <button type="submit" className="s-primary" disabled={!(parseMoneyInput(draft) > 0)}>
           שמירה
         </button>
         {budget !== null && (

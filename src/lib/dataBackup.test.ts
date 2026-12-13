@@ -61,9 +61,9 @@ describe("backup and restore", () => {
     clearActiveScopedStorageData();
     expect(readStorageArray(storageKeys.vehicleProfiles, [])).toEqual([]);
 
-    const restoredCount = restoreBackup(backup);
+    const result = restoreBackup(backup);
 
-    expect(restoredCount).toBeGreaterThanOrEqual(2);
+    expect(result.ok && result.written).toBeGreaterThanOrEqual(2);
     expect(readStorageArray(storageKeys.vehicleProfiles, [])).toEqual([
       { id: "car-1" },
     ]);
@@ -114,81 +114,147 @@ describe("backup and restore", () => {
     ).toBeNull();
   });
 
-  it("leaves no partial restore when a write fails midway", () => {
-    window.localStorage.setItem("nestly-a", "old-a");
-    const backup = {
-      app: "nestly" as const,
-      version: 1 as const,
-      exportedAt: "",
-      entries: { "nestly-a": "new-a", "nestly-b": "new-b", "nestly-c": "new-c" },
-    };
-    const original = Storage.prototype.setItem;
-    let calls = 0;
-    const spy = vi
-      .spyOn(Storage.prototype, "setItem")
-      .mockImplementation(function (this: Storage, k: string, v: string) {
-        calls += 1;
-        if (calls === 3) throw new Error("quota");
-        return original.call(this, k, v);
-      });
-
-    expect(restoreBackup(backup)).toBeNull();
-    spy.mockRestore();
-    expect(window.localStorage.getItem("nestly-a")).toBe("old-a");
-    expect(window.localStorage.getItem("nestly-b")).toBeNull();
-    expect(window.localStorage.getItem("nestly-c")).toBeNull();
-  });
 });
 
-describe("restore preview and merge mode", () => {
-  const backupWith = (entries: Record<string, string>) => ({
-    app: "nestly" as const,
-    version: 1 as const,
-    exportedAt: "2026-12-01T00:00:00.000Z",
-    entries,
+const SCOPE = "family-a";
+const key = (base: string) => `nestly:${SCOPE}:${base}`;
+const fileWith = (entries: Record<string, unknown>, scope?: string) => ({
+  app: "nestly" as const,
+  version: 1 as const,
+  exportedAt: "2026-12-01T00:00:00.000Z",
+  scope,
+  entries: Object.fromEntries(Object.entries(entries).map(([k, v]) => [k, JSON.stringify(v)])),
+});
+const read = (base: string) => JSON.parse(window.localStorage.getItem(key(base)) ?? "null");
+const tx = (id: string, amount: number, title = "סופר") => ({ id, title, category: "סופר", amount, type: "expense", date: "2026-12-01", status: "done" });
+
+describe("restore: verified review findings", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    setActiveStorageUserScope(SCOPE);
   });
 
-  it("merge adds only missing records, keeps existing ones, and is idempotent", () => {
-    window.localStorage.setItem(
-      "nestly-x",
-      JSON.stringify([{ id: "a", v: "local-edit" }, { id: "b" }])
-    );
-    const backup = backupWith({
-      "nestly-x": JSON.stringify([{ id: "a", v: "old" }, { id: "c" }, { id: "d" }]),
+  it("a. duplicate ids in the file are kept once, also when the area is empty here", () => {
+    const file = fileWith({ [storageKeys.tasks]: [{ id: "t1", title: "x" }, { id: "t1", title: "x" }, { id: "t2", title: "y" }] });
+    expect(previewRestore(file).areas[0].duplicatesInFile).toBe(1);
+    restoreBackup(file, "merge");
+    expect(read(storageKeys.tasks).map((t: { id: string }) => t.id)).toEqual(["t1", "t2"]);
+  });
+
+  it("b. records without id compare by content, whatever the key order", () => {
+    window.localStorage.setItem(key(storageKeys.shopping), JSON.stringify([{ a: 1, b: 2 }]));
+    const file = fileWith({ [storageKeys.shopping]: [{ b: 2, a: 1 }] });
+    expect(previewRestore(file).added).toBe(0);
+    expect(previewRestore(file).same).toBe(1);
+  });
+
+  it("c. a record that differs (120 here, 5 in the file) is shown as changed and never overwritten by merge", () => {
+    window.localStorage.setItem(key(storageKeys.finance), JSON.stringify([tx("e1", 120)]));
+    const file = fileWith({ [storageKeys.finance]: [tx("e1", 5), tx("e2", 30)] });
+    const preview = previewRestore(file);
+    expect(preview).toMatchObject({ added: 1, changed: 1, removed: 0, same: 0 });
+    restoreBackup(file, "merge");
+    expect(read(storageKeys.finance).map((t: { amount: number }) => t.amount)).toEqual([120, 30]);
+  });
+
+  it("c. replace counts what it removes and what it overwrites", () => {
+    window.localStorage.setItem(key(storageKeys.finance), JSON.stringify([tx("e1", 120), tx("e3", 7)]));
+    const preview = previewRestore(fileWith({ [storageKeys.finance]: [tx("e1", 5)] }));
+    expect(preview).toMatchObject({ changed: 1, removed: 1 });
+  });
+
+  it("d. a damaged area rejects the whole file and changes nothing", () => {
+    const good = [tx("e1", 120)];
+    window.localStorage.setItem(key(storageKeys.finance), JSON.stringify(good));
+    window.localStorage.setItem(key(storageKeys.tasks), JSON.stringify([{ id: "t1" }]));
+    for (const bad of [
+      { [storageKeys.finance]: [{ id: "e9", amount: "lots" }], [storageKeys.tasks]: [{ id: "t2" }] },
+      { [storageKeys.finance]: { not: "a list" } },
+      { [storageKeys.tasks]: [{ id: "t2" }, "loose text"] },
+    ]) {
+      const file = fileWith(bad);
+      expect(previewRestore(file).invalid.length).toBeGreaterThan(0);
+      expect(restoreBackup(file, "replace")).toEqual({ ok: false, reason: "invalid", rolledBack: true });
+    }
+    const raw = fileWith({});
+    raw.entries[storageKeys.finance] = "{not json";
+    expect(restoreBackup(raw, "merge").ok).toBe(false);
+    expect(read(storageKeys.finance)).toEqual(good);
+    expect(read(storageKeys.tasks)).toEqual([{ id: "t1" }]);
+  });
+
+  it("e. only family data areas are restored — never system, sync or permission keys", () => {
+    const file = fileWith({
+      "nestly-active-user-scope": "someone-else",
+      "nestly-sync-shadow:abc": { x: 1 },
+      [storageKeys.permissions]: [{ id: "p", role: "owner" }],
+      [`nestly:other:${storageKeys.tasks}`]: [{ id: "t1" }],
     });
-
-    expect(previewRestore(backup).totalAddedInMerge).toBe(2);
-    expect(previewRestore(backup).totalLostInReplace).toBe(1);
-
-    restoreBackup(backup, "merge");
-    const after = JSON.parse(window.localStorage.getItem("nestly-x") as string);
-    expect(after.map((i: { id: string }) => i.id)).toEqual(["a", "b", "c", "d"]);
-    expect(after[0].v).toBe("local-edit");
-
-    // שחזור שני של אותו קובץ לא מכפיל כלום ולא כותב
-    expect(previewRestore(backup).totalAddedInMerge).toBe(0);
-    expect(restoreBackup(backup, "merge")).toBe(0);
-    expect(JSON.parse(window.localStorage.getItem("nestly-x") as string)).toHaveLength(4);
+    const preview = previewRestore(file);
+    expect(preview.ignored).toBe(3);
+    restoreBackup(file, "merge");
+    expect(window.localStorage.getItem("nestly-active-user-scope")).toBe(SCOPE);
+    expect(window.localStorage.getItem("nestly-sync-shadow:abc")).toBeNull();
+    expect(window.localStorage.getItem(key("beit-cohen-shor-permissions"))).toBeNull();
+    expect(read(storageKeys.tasks)).toEqual([{ id: "t1" }]);
   });
 
-  it("merge dedupes id-less items by content and keeps non-list settings", () => {
-    window.localStorage.setItem("nestly-list", JSON.stringify(["x", "y"]));
-    window.localStorage.setItem("nestly-setting", JSON.stringify({ on: true }));
-    const backup = backupWith({
-      "nestly-list": JSON.stringify(["y", "z"]),
-      "nestly-setting": JSON.stringify({ on: false }),
-      "nestly-new": JSON.stringify([{ id: "n1" }]),
+  it("e. a file from another family space is marked as such", () => {
+    expect(previewRestore(fileWith({ [storageKeys.tasks]: [] }, "family-b")).otherSpace).toBe(true);
+    expect(previewRestore(fileWith({ [storageKeys.tasks]: [] }, SCOPE)).otherSpace).toBe(false);
+  });
+
+  it("f. a write that fails midway frees space first and verifiably puts everything back", () => {
+    window.localStorage.setItem(key(storageKeys.tasks), JSON.stringify([{ id: "old" }]));
+    const file = fileWith({
+      [storageKeys.tasks]: [{ id: "new" }],
+      [storageKeys.shopping]: [{ id: "s" }],
+      [storageKeys.receipts]: [{ id: "r", total: 1, items: [] }],
     });
-
-    restoreBackup(backup, "merge");
-    expect(JSON.parse(window.localStorage.getItem("nestly-list") as string)).toEqual(["x", "y", "z"]);
-    expect(window.localStorage.getItem("nestly-setting")).toBe(JSON.stringify({ on: true }));
-    expect(JSON.parse(window.localStorage.getItem("nestly-new") as string)).toEqual([{ id: "n1" }]);
+    const original = Storage.prototype.setItem;
+    let calls = 0;
+    // The third write fails, and so would any write that needs more space than was there.
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, k: string, v: string) {
+      calls += 1;
+      if (calls === 3) throw new Error("quota");
+      return original.call(this, k, v);
+    });
+    const result = restoreBackup(file, "replace");
+    spy.mockRestore();
+    expect(result).toEqual({ ok: false, reason: "storage", rolledBack: true });
+    expect(read(storageKeys.tasks)).toEqual([{ id: "old" }]);
+    expect(window.localStorage.getItem(key(storageKeys.shopping))).toBeNull();
   });
 
-  it("replace still replaces whole keys", () => {
-    window.localStorage.setItem("nestly-x", JSON.stringify([{ id: "a" }, { id: "b" }]));
-    restoreBackup(backupWith({ "nestly-x": JSON.stringify([{ id: "c" }]) }), "replace");
-    expect(JSON.parse(window.localStorage.getItem("nestly-x") as string)).toEqual([{ id: "c" }]);
+  it("f. reports honestly when the old values could not be put back", () => {
+    window.localStorage.setItem(key(storageKeys.tasks), JSON.stringify([{ id: "old" }]));
+    const file = fileWith({ [storageKeys.tasks]: [{ id: "new" }], [storageKeys.shopping]: [{ id: "s" }] });
+    const original = Storage.prototype.setItem;
+    let calls = 0;
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, k: string, v: string) {
+      calls += 1;
+      if (calls >= 2) throw new Error("quota"); // the second write and every restore write fail
+      return original.call(this, k, v);
+    });
+    const result = restoreBackup(file, "replace");
+    spy.mockRestore();
+    expect(result).toEqual({ ok: false, reason: "storage", rolledBack: false });
+  });
+
+  it("merge adds only what is missing and is idempotent; a setting that exists stays", () => {
+    window.localStorage.setItem(key(storageKeys.tasks), JSON.stringify([{ id: "a", v: "local-edit" }, { id: "b" }]));
+    window.localStorage.setItem(key(storageKeys.financeBudget), JSON.stringify({ amount: 5000 }));
+    const file = fileWith({ [storageKeys.tasks]: [{ id: "a", v: "old" }, { id: "c" }], [storageKeys.financeBudget]: { amount: 100 } });
+    const first = restoreBackup(file, "merge");
+    expect(first).toEqual({ ok: true, written: 1, added: 1 });
+    expect(read(storageKeys.tasks)).toEqual([{ id: "a", v: "local-edit" }, { id: "b" }, { id: "c" }]);
+    expect(read(storageKeys.financeBudget)).toEqual({ amount: 5000 });
+    expect(restoreBackup(file, "merge")).toEqual({ ok: true, written: 0, added: 0 });
+  });
+
+  it("replace takes the file's areas as they are", () => {
+    window.localStorage.setItem(key(storageKeys.tasks), JSON.stringify([{ id: "a" }, { id: "b" }]));
+    restoreBackup(fileWith({ [storageKeys.tasks]: [{ id: "c" }] }), "replace");
+    expect(read(storageKeys.tasks)).toEqual([{ id: "c" }]);
   });
 });

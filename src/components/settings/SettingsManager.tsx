@@ -21,9 +21,11 @@ import {
   getBackupFileName,
   parseBackup,
   previewRestore,
+  restoreAreas,
   restoreBackup,
   type RestoreMode,
 } from "@/lib/dataBackup";
+import { flushFamilySync, getSyncedFamilyId, prepareRestore } from "@/lib/familySync/syncEngine";
 import {
   getActiveFamilySpace,
   getFamilySpaceEventName,
@@ -127,24 +129,30 @@ type SettingCopy = {
     exportedDescription: string;
     invalidTitle: string;
     invalidDescription: string;
+    invalidAreas: (count: number) => string;
     restoreTitle: string;
-    restoreMergeDescription: (
-      date: string,
-      inFile: number,
-      added: number
-    ) => string;
-    restoreMergeConfirm: string;
-    restoreMoreOptions: string;
+    summary: (date: string, added: number, same: number, changed: number) => string;
+    otherSpace: string;
+    mergeConfirm: (added: number) => string;
+    moreOptions: string;
+    familyReplaceNote: string;
     nothingNewTitle: string;
     nothingNewDescription: string;
     replaceTitle: string;
-    replaceDescription: (lost: number) => string;
+    replaceDescription: (removed: number, changed: number) => string;
     replaceConfirm: string;
-    restoreDoneMergeDescription: (added: number) => string;
+    checkingTitle: string;
+    notReady: Record<"offline" | "locked" | "pending", string>;
+    notReadyTitle: string;
     restoreFailedTitle: string;
     restoreFailedDescription: string;
-    restoreDoneTitle: string;
-    restoreDoneDescription: string;
+    rollbackFailedDescription: string;
+    doneTitle: string;
+    doneSaved: (added: number) => string;
+    donePending: (added: number) => string;
+    doneReadOnly: string;
+    doneLocal: (added: number) => string;
+    doneReplace: string;
   };
 };
 
@@ -242,25 +250,38 @@ const copyByLanguage: Record<"he" | "en", SettingCopy> = {
       exportedDescription: "מומלץ לשמור אותו במקום בטוח.",
       invalidTitle: "הקובץ אינו גיבוי תקין של Nestly",
       invalidDescription: "יש לבחור קובץ שנוצר מכפתור ייצוא גיבוי.",
+      invalidAreas: (count) =>
+        `${count === 1 ? "אזור אחד בקובץ פגום" : `${count} אזורים בקובץ פגומים`}, ולכן לא שוחזר דבר. הנתונים שלכם לא השתנו.`,
       restoreTitle: "שחזור מגיבוי",
-      restoreMergeDescription: (date, inFile, added) =>
-        `הגיבוי${date ? ` מ-${date}` : ""} כולל ${inFile} רשומות. ${added} מהן חסרות אצלכם ויתווספו. מה שכבר קיים לא ישתנה ולא יוכפל.`,
-      restoreMergeConfirm: "הוספת מה שחסר",
-      restoreMoreOptions: "אפשרויות נוספות",
+      summary: (date, added, same, changed) =>
+        `בגיבוי${date ? ` מ-${date}` : ""}: ${added} רשומות חדשות יתווספו. ${same} כבר קיימות.` +
+        (changed ? ` ${changed} קיימות אצלכם בגרסה אחרת — הן יישארו כמו שהן עכשיו.` : ""),
+      otherSpace: "שימו לב: הגיבוי נוצר במרחב משפחתי אחר. מה שיתווסף יהיה גלוי לבני המשפחה הנוכחית.",
+      mergeConfirm: (added) => `הוספת ${added} הרשומות`,
+      moreOptions: "אפשרויות נוספות",
+      familyReplaceNote: "במשפחה מחוברת אפשר רק להוסיף מה שחסר. החלפה מלאה עלולה למחוק מידע שבני משפחה אחרים עדכנו.",
       nothingNewTitle: "אין בקובץ שום דבר חדש",
-      nothingNewDescription: "כל הרשומות שבקובץ כבר קיימות במכשיר.",
+      nothingNewDescription: "כל הרשומות שבקובץ כבר קיימות. לא שונה דבר.",
       replaceTitle: "להחליף את הנתונים בקובץ?",
-      replaceDescription: (lost) =>
-        lost > 0
-          ? `הנתונים שבמכשיר יוחלפו במה שבקובץ. ${lost} רשומות שקיימות עכשיו ואינן בקובץ יימחקו.`
-          : "הנתונים שבמכשיר יוחלפו במה שבקובץ. לא יימחקו רשומות שאינן בקובץ.",
+      replaceDescription: (removed, changed) =>
+        `הנתונים שבמכשיר יוחלפו במה שבקובץ. ${removed} רשומות שאינן בקובץ יימחקו, ו־${changed} רשומות יחזרו לגרסה שבקובץ.`,
       replaceConfirm: "להחליף הכל",
+      checkingTitle: "בודקים שהכל מעודכן מול המשפחה…",
+      notReadyTitle: "אי אפשר לשחזר כרגע",
+      notReady: {
+        offline: "צריך חיבור לאינטרנט כדי לשחזר במשפחה מחוברת — כך משווים לנתונים העדכניים של כל המשפחה. נסו שוב כשיש חיבור.",
+        locked: "חלק מהנתונים מוצפנים והמכשיר הזה עוד לא אושר לפתוח אותם. אשרו את המכשיר ואז נסו שוב.",
+        pending: "יש במכשיר שינויים שעוד לא נשלחו למשפחה. חכו שיישלחו ונסו שוב.",
+      },
       restoreFailedTitle: "השחזור נכשל",
-      restoreFailedDescription: "אין מספיק מקום באחסון הדפדפן. פנו מקום ונסו שוב.",
-      restoreDoneTitle: "השחזור הושלם",
-      restoreDoneDescription: "האפליקציה תיטען מחדש עם הנתונים המשוחזרים.",
-      restoreDoneMergeDescription: (added) =>
-        `נוספו ${added} רשומות. האפליקציה תיטען מחדש.`,
+      restoreFailedDescription: "אין מספיק מקום באחסון הדפדפן. שום דבר לא השתנה — הנתונים הקודמים במקומם.",
+      rollbackFailedDescription: "אין מספיק מקום באחסון הדפדפן, וחלק מהנתונים הקודמים לא הוחזרו במכשיר. אל תמחקו נתוני דפדפן; פנו מקום ונסו שוב.",
+      doneTitle: "השחזור הושלם",
+      doneSaved: (added) => `נוספו ${added} רשומות ונשלחו למשפחה. האפליקציה תיטען מחדש.`,
+      donePending: (added) => `נוספו ${added} רשומות במכשיר. הן יישלחו למשפחה כשיהיה חיבור.`,
+      doneReadOnly: "אין לכם הרשאת עריכה לחלק מהנתונים, ולכן הם לא נשמרו אצל המשפחה והוחזרו למצבם הקודם.",
+      doneLocal: (added) => `נוספו ${added} רשומות במכשיר הזה. האפליקציה תיטען מחדש.`,
+      doneReplace: "הנתונים במכשיר הוחלפו במה שבקובץ. האפליקציה תיטען מחדש.",
     },
   },
   en: {
@@ -357,26 +378,38 @@ const copyByLanguage: Record<"he" | "en", SettingCopy> = {
       exportedDescription: "Keep it somewhere safe.",
       invalidTitle: "This is not a valid Nestly backup",
       invalidDescription: "Choose a file created by the export backup button.",
+      invalidAreas: (count) =>
+        `${count} area${count === 1 ? " is" : "s are"} damaged in the file, so nothing was restored. Your data did not change.`,
       restoreTitle: "Restore backup",
-      restoreMergeDescription: (date, inFile, added) =>
-        `This backup${date ? ` from ${date}` : ""} has ${inFile} records. ${added} are missing here and will be added. Existing records stay as they are and are not duplicated.`,
-      restoreMergeConfirm: "Add what is missing",
-      restoreMoreOptions: "More options",
+      summary: (date, added, same, changed) =>
+        `In this backup${date ? ` from ${date}` : ""}: ${added} new records will be added. ${same} already exist.` +
+        (changed ? ` ${changed} exist here in another version and stay as they are now.` : ""),
+      otherSpace: "Note: this backup was made in another family space. What is added will be visible to this family.",
+      mergeConfirm: (added) => `Add ${added} records`,
+      moreOptions: "More options",
+      familyReplaceNote: "In a connected family you can only add what is missing. Replacing everything could erase what other family members updated.",
       nothingNewTitle: "Nothing new in this file",
-      nothingNewDescription: "Every record in the file is already on this device.",
+      nothingNewDescription: "Every record in the file already exists. Nothing changed.",
       replaceTitle: "Replace the data with the file?",
-      replaceDescription: (lost) =>
-        lost > 0
-          ? `Data on this device will be replaced by the file. ${lost} records that exist now and are not in the file will be removed.`
-          : "Data on this device will be replaced by the file. No records will be removed.",
+      replaceDescription: (removed, changed) =>
+        `Data on this device will be replaced by the file. ${removed} records not in the file will be removed and ${changed} will go back to the file's version.`,
       replaceConfirm: "Replace everything",
+      checkingTitle: "Checking everything is up to date with the family…",
+      notReadyTitle: "Restore is not possible right now",
+      notReady: {
+        offline: "A connection is needed to restore in a connected family, to compare with everyone's current data. Try again when online.",
+        locked: "Some data is encrypted and this device is not approved to open it yet. Approve the device and try again.",
+        pending: "This device has changes not yet sent to the family. Wait for them to be sent and try again.",
+      },
       restoreFailedTitle: "Restore failed",
-      restoreFailedDescription:
-        "There is not enough browser storage available. Free space and try again.",
-      restoreDoneTitle: "Restore complete",
-      restoreDoneDescription: "The app will reload with the restored data.",
-      restoreDoneMergeDescription: (added) =>
-        `${added} records were added. The app will reload.`,
+      restoreFailedDescription: "There is not enough browser storage. Nothing changed — your previous data is in place.",
+      rollbackFailedDescription: "There is not enough browser storage, and some previous data could not be put back on this device. Do not clear browser data; free space and try again.",
+      doneTitle: "Restore complete",
+      doneSaved: (added) => `${added} records were added and sent to the family. The app will reload.`,
+      donePending: (added) => `${added} records were added on this device. They will be sent to the family when online.`,
+      doneReadOnly: "You may not edit some of this data, so it was not saved for the family and was put back as it was.",
+      doneLocal: (added) => `${added} records were added on this device. The app will reload.`,
+      doneReplace: "The data on this device was replaced by the file. The app will reload.",
     },
   },
 };
@@ -867,13 +900,34 @@ export default function SettingsManager() {
     }
 
     const backup = parseBackup(await file.text());
+    const m = text.backupMessages;
 
     if (!backup || countBackupDataEntries(backup) === 0) {
-      toast({
-        title: text.backupMessages.invalidTitle,
-        description: text.backupMessages.invalidDescription,
-        tone: "danger",
-      });
+      toast({ title: m.invalidTitle, description: m.invalidDescription, tone: "danger" });
+      return;
+    }
+
+    // A synced family: read the server and send waiting edits first, so the file is compared
+    // with everyone's current data and an old copy can never come back over a newer one.
+    const familySynced = Boolean(getSyncedFamilyId());
+    if (familySynced) {
+      toast({ title: m.checkingTitle, tone: "info" });
+      const readiness = await prepareRestore(restoreAreas(backup));
+      if (readiness !== "ready" && readiness !== "local") {
+        toast({ title: m.notReadyTitle, description: m.notReady[readiness], tone: "danger" });
+        return;
+      }
+    }
+
+    const preview = previewRestore(backup);
+
+    if (preview.invalid.length > 0) {
+      toast({ title: m.invalidTitle, description: m.invalidAreas(preview.invalid.length), tone: "danger" });
+      return;
+    }
+
+    if (preview.areas.length === 0) {
+      toast({ title: m.invalidTitle, description: m.invalidDescription, tone: "danger" });
       return;
     }
 
@@ -882,69 +936,83 @@ export default function SettingsManager() {
           language === "en" ? "en-US" : "he-IL"
         )
       : "";
-    const preview = previewRestore(backup);
+    const summary =
+      m.summary(exportedAtLabel, preview.added, preview.same, preview.changed) +
+      (preview.otherSpace ? `\n\n${m.otherSpace}` : "") +
+      (familySynced ? `\n\n${m.familyReplaceNote}` : "");
+    const canReplace = !familySynced && (preview.changed > 0 || preview.removed > 0);
     let mode: RestoreMode = "merge";
 
-    if (preview.totalAddedInMerge === 0) {
-      toast({
-        title: text.backupMessages.nothingNewTitle,
-        description: text.backupMessages.nothingNewDescription,
-        tone: "info",
+    if (preview.added === 0) {
+      if (!canReplace) {
+        toast({ title: m.nothingNewTitle, description: m.nothingNewDescription, tone: "info" });
+        return;
+      }
+      mode = "replace";
+    } else {
+      const merge = await confirm({
+        title: m.restoreTitle,
+        description: summary,
+        confirmLabel: m.mergeConfirm(preview.added),
+        cancelLabel: canReplace ? m.moreOptions : text.reset.cancel,
+        tone: preview.otherSpace ? "danger" : "default",
       });
+      if (!merge && !canReplace) {
+        return;
+      }
+      if (!merge) {
+        mode = "replace";
+      }
     }
 
-    const mergeApproved =
-      preview.totalAddedInMerge > 0 &&
-      (await confirm({
-        title: text.backupMessages.restoreTitle,
-        description: text.backupMessages.restoreMergeDescription(
-          exportedAtLabel,
-          preview.totalInFile,
-          preview.totalAddedInMerge
-        ),
-        confirmLabel: text.backupMessages.restoreMergeConfirm,
-        cancelLabel: text.backupMessages.restoreMoreOptions,
-      }));
-
-    if (!mergeApproved) {
-      mode = "replace";
-      const replaceApproved = await confirm({
-        title: text.backupMessages.replaceTitle,
-        description: text.backupMessages.replaceDescription(
-          preview.totalLostInReplace
-        ),
-        confirmLabel: text.backupMessages.replaceConfirm,
+    if (mode === "replace") {
+      const replace = await confirm({
+        title: m.replaceTitle,
+        description: m.replaceDescription(preview.removed, preview.changed),
+        confirmLabel: m.replaceConfirm,
         cancelLabel: text.reset.cancel,
         tone: "danger",
       });
-
-      if (!replaceApproved) {
+      if (!replace) {
         return;
       }
     }
 
-    const restoredCount = restoreBackup(backup, mode);
+    const result = restoreBackup(backup, mode);
 
-    if (restoredCount === null) {
+    if (!result.ok) {
       toast({
-        title: text.backupMessages.restoreFailedTitle,
-        description: text.backupMessages.restoreFailedDescription,
+        title: result.reason === "invalid" ? m.invalidTitle : m.restoreFailedTitle,
+        description:
+          result.reason === "invalid"
+            ? m.invalidAreas(1)
+            : result.rolledBack
+              ? m.restoreFailedDescription
+              : m.rollbackFailedDescription,
         tone: "danger",
       });
       return;
     }
 
+    // Say what really happened: sent to the family, waiting on this device, or refused.
+    const sent = familySynced ? await flushFamilySync(restoreAreas(backup)) : "local";
+    const description =
+      mode === "replace"
+        ? m.doneReplace
+        : sent === "saved"
+          ? m.doneSaved(result.added)
+          : sent === "pending"
+            ? m.donePending(result.added)
+            : sent === "read-only"
+              ? m.doneReadOnly
+              : m.doneLocal(result.added);
+
     toast({
-      title: text.backupMessages.restoreDoneTitle,
-      description:
-        mode === "merge"
-          ? text.backupMessages.restoreDoneMergeDescription(
-              preview.totalAddedInMerge
-            )
-          : text.backupMessages.restoreDoneDescription,
-      tone: "success",
+      title: m.doneTitle,
+      description,
+      tone: sent === "read-only" ? "danger" : "success",
     });
-    window.setTimeout(() => window.location.reload(), 1200);
+    window.setTimeout(() => window.location.reload(), sent === "read-only" ? 4000 : 1800);
   }
 
   const aiStatusLabel =

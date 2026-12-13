@@ -24,7 +24,7 @@ const clean = (t) => t.replace(/\s+/g, ' ').trim();
   // 1. edit with expense following
   await openRecFromExpense('שופרסל');
   await p.click('.s-sheet button:has-text("עריכת הקבלה")');
-  await p.fill('input[aria-label="סה״כ בקבלה"]', '120.5');
+  await p.fill('input[aria-label="סה״כ בקבלה"]', '120,50'); // decimal comma must stay 120.5, never 12050
   await p.fill('input[aria-label="שם העסק"]', 'שופרסל דיל');
   await p.click('.s-sheet button:has-text("שמירת השינויים")'); await p.waitForTimeout(300);
   const e1 = (await fin()).find(t => t.id === 'e1'), r1 = (await rec()).find(t => t.id === 'r1');

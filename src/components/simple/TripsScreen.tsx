@@ -1,5 +1,6 @@
 "use client";
 
+import { parseMoneyInput } from "@/lib/moneyInput";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { FinanceTransaction } from "@/data/finance";
 import { useMoney } from "@/components/simple/data";
@@ -24,7 +25,7 @@ import {
 import { Chips, Empty, Sheet } from "@/components/simple/ui";
 import { useModuleAccess } from "@/components/simple/wealth";
 
-const toNumber = (text: string) => Number(text.replace(/[^\d.]/g, ""));
+const toNumber = parseMoneyInput;
 
 function tripDates(trip: Trip) {
   if (trip.startDate && trip.endDate) return `${formatFriendlyDate(trip.startDate)} – ${formatFriendlyDate(trip.endDate)}`;

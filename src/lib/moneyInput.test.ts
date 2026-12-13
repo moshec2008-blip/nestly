@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { parseMoneyInput } from "@/lib/moneyInput";
+
+describe("parseMoneyInput", () => {
+  it.each([
+    ["24,50", 24.5],
+    ["24.50", 24.5],
+    ["24,5", 24.5],
+    ["120", 120],
+    ["₪ 35", 35],
+    ["1,200", 1200],
+    ["1,200.50", 1200.5],
+    ["1.200,50", 1200.5],
+    ["12,345,678", 12345678],
+    ["24,505", 24505],
+    ["0.1", 0.1],
+    [" 99.90 ", 99.9],
+  ])("%s → %s", (text, expected) => {
+    expect(parseMoneyInput(text)).toBe(expected);
+  });
+
+  it.each(["", "-24", "−5", "1.200", "1,2,3", "5,", "abc", "12a", "1,20,000", "1.200.50", ",5"])(
+    "rejects %s",
+    (text) => {
+      expect(parseMoneyInput(text)).toBeNaN();
+    }
+  );
+
+  it("regression: 24,50 is never 2450", () => {
+    expect(parseMoneyInput("24,50")).not.toBe(2450);
+  });
+});

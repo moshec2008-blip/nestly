@@ -268,7 +268,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
               {pendingConfirm.title}
             </h2>
             {pendingConfirm.description && (
-              <p className="mt-2 text-sm leading-6 text-slate-600">
+              <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-600">
                 {pendingConfirm.description}
               </p>
             )}

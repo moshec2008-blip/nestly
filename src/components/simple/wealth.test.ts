@@ -45,3 +45,36 @@ describe("the full picture", () => {
     expect(isStale("2026-11-20T10:00:00Z", "2026-12-02")).toBe(false);
   });
 });
+
+describe("editing keeps history (regression)", () => {
+  // Family data lives under the active scope; without one nothing is written.
+  const KEY = "nestly:test-family:nestly-wealth";
+  const stored = () => JSON.parse(window.localStorage.getItem(KEY) ?? "[]") as WealthItem[];
+
+  it("editing a loan keeps its repayments", async () => {
+    const { saveWealthItem } = await import("./wealth");
+    window.localStorage.clear();
+    window.localStorage.setItem("nestly-active-user-scope", "test-family");
+    const paid = { id: "p1", amount: 500, date: "2026-11-15" };
+    window.localStorage.setItem(KEY, JSON.stringify([loan({ amount: 9500, payments: [paid] })]));
+    // What LoanForm sends on save: the fields it shows (no payments).
+    saveWealthItem({ id: "l1", kind: "loan", title: "משכנתא חדשה", amount: 9500, monthlyPayment: 3200, paymentDay: 10, autoExpense: true, updatedAt: "" });
+    const after = stored()[0] as Loan;
+    expect(after.title).toBe("משכנתא חדשה");
+    expect(after.amount).toBe(9500);
+    expect(after.payments).toEqual([paid]);
+  });
+
+  it("editing a private debt keeps payments and the duplicate decision", async () => {
+    const { saveWealthItem } = await import("./wealth");
+    window.localStorage.clear();
+    window.localStorage.setItem("nestly-active-user-scope", "test-family");
+    const pay = { id: "x", amount: 200, date: "2026-11-01" };
+    window.localStorage.setItem(KEY, JSON.stringify([debt({ payments: [pay], dup: "same" })]));
+    saveWealthItem({ id: "d1", kind: "debt", direction: "owed-to-us", person: "דוד", amount: 1200, since: "2026-10-01", payments: [pay], updatedAt: "" } as Debt);
+    const after = stored()[0] as Debt;
+    expect(after.amount).toBe(1200);
+    expect(after.dup).toBe("same");
+    expect(after.payments).toEqual([pay]);
+  });
+});

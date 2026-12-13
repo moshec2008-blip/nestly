@@ -172,17 +172,24 @@ export function dueRepayments(
 
 const NO_WEALTH: WealthItem[] = [];
 
+/**
+ * Saves a new or edited item. An edit keeps every field the form does not own (repayment
+ * history `payments`, the duplicate decision `dup`, …) — a form only replaces what it shows.
+ */
+export function saveWealthItem(item: WealthItem): boolean {
+  return mutate<WealthItem>(storageKeys.wealth, isWealthItem, (current) => {
+    const existing = current.find((entry) => entry.id === item.id);
+    if (!existing) return [{ ...item, updatedAt: new Date().toISOString() } as WealthItem, ...current];
+    const kept = existing.kind === item.kind ? existing : {};
+    const merged = { ...kept, ...item, updatedAt: new Date().toISOString() } as WealthItem;
+    return current.map((entry) => (entry.id === item.id ? merged : entry));
+  });
+}
+
 export function useWealth() {
   const [items] = usePersistentArrayState<WealthItem>(storageKeys.wealth, NO_WEALTH, isWealthItem);
 
-  const save = useCallback((item: WealthItem) => {
-    mutate<WealthItem>(storageKeys.wealth, isWealthItem, (current) => {
-      const stamped = { ...item, updatedAt: new Date().toISOString() } as WealthItem;
-      return current.some((existing) => existing.id === item.id)
-        ? current.map((existing) => (existing.id === item.id ? stamped : existing))
-        : [stamped, ...current];
-    });
-  }, []);
+  const save = useCallback((item: WealthItem) => saveWealthItem(item), []);
 
   const remove = useCallback((id: string) => {
     mutate<WealthItem>(storageKeys.wealth, isWealthItem, (current) => current.filter((item) => item.id !== id));

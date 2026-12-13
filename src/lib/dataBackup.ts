@@ -1,3 +1,4 @@
+import { storageKeys } from "@/lib/storageKeys";
 import {
   getActiveStorageUserScope,
   getScopedStorageKeyForScope,
@@ -49,28 +50,24 @@ function shouldExportKey(key: string, activeScope: string | null) {
   return key.startsWith(`nestly:${activeScope}:`);
 }
 
+// Only family data areas can come back from a file. System and sync keys (scope, sync
+// shadow, encryption state) and the permissions table never do.
+const NOT_RESTORABLE = new Set(["beit-cohen-shor-permissions"]);
+
+function restorableBaseKey(key: string): string | null {
+  const base = getScopedKeyParts(key)?.baseKey ?? key;
+  return isUserScopedStorageKey(base) && !NOT_RESTORABLE.has(base) ? base : null;
+}
+
 function getRestoreKey(key: string, activeScope: string | null) {
-  if (!activeScope) {
-    return key;
-  }
-
-  const scopedParts = getScopedKeyParts(key);
-
-  if (!scopedParts) {
-    // גיבויים ישנים שמרו מפתחות תלויי-מרחב בצורה גלובלית (לפני תיקון הבידוד) —
-    // ממפים אותם אל המרחב הפעיל כדי שהנתונים יופיעו מיד אחרי השחזור.
-    if (isUserScopedStorageKey(key)) {
-      return getScopedStorageKeyForScope(activeScope, key) ?? key;
-    }
-
-    return key;
-  }
-
-  if (!isUserScopedStorageKey(scopedParts.baseKey)) {
+  const base = restorableBaseKey(key);
+  if (!base || !activeScope) {
     return null;
   }
 
-  return getScopedStorageKeyForScope(activeScope, scopedParts.baseKey) ?? key;
+  // Older backups kept scoped keys globally; a backup from another space is mapped
+  // into the active one (the UI warns about that before anything is written).
+  return getScopedStorageKeyForScope(activeScope, base);
 }
 
 export function createBackup(): NestlyBackup {
@@ -151,169 +148,252 @@ export function parseBackup(rawContent: string): NestlyBackup | null {
 export type RestoreMode = "replace" | "merge";
 
 export type RestorePreviewArea = {
-  // שם המפתח הלוגי (בלי מרחב), לשימוש בתצוגה
+  /** Logical storage key (without the space prefix). */
   key: string;
   inFile: number;
-  existing: number;
-  // כמה רשומות ייכנסו בכל מצב
-  addedInMerge: number;
-  // רשומות שקיימות במכשיר וייעלמו בשחזור מלא
-  lostInReplace: number;
+  /** In the file and not here: added in both modes. */
+  added: number;
+  /** Exactly as here. */
+  same: number;
+  /** Same record, different content: merge keeps what is here, replace takes the file's. */
+  changed: number;
+  /** Here and not in the file: replace removes them. */
+  removed: number;
+  /** Repeated records inside the file (kept once). */
+  duplicatesInFile: number;
 };
 
 export type RestorePreview = {
   areas: RestorePreviewArea[];
+  /** Areas whose content in the file is not valid data — nothing is restored then. */
+  invalid: string[];
+  /** Keys in the file that are not family data and are ignored. */
+  ignored: number;
   totalInFile: number;
-  totalAddedInMerge: number;
-  totalLostInReplace: number;
+  added: number;
+  same: number;
+  changed: number;
+  removed: number;
+  /** The file was made in another family space. */
+  otherSpace: boolean;
 };
 
-function parseList(raw: string | null): unknown[] | null {
-  if (raw === null) return null;
+export type RestoreResult =
+  | { ok: true; written: number; added: number }
+  | { ok: false; reason: "invalid" | "storage"; rolledBack: boolean };
 
+// The same canonical form the family sync compares with: key order does not matter.
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record)
+      .sort()
+      .filter((key) => record[key] !== undefined)
+      .map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value ?? null);
+}
+
+function parseJson(raw: string | null): { ok: true; value: unknown } | { ok: false } {
+  if (raw === null) return { ok: false };
   try {
-    const value: unknown = JSON.parse(raw);
-    return Array.isArray(value) ? value : null;
+    return { ok: true, value: JSON.parse(raw) };
   } catch {
-    return null;
+    return { ok: false };
   }
 }
 
-function itemId(item: unknown): string {
-  if (item && typeof item === "object" && "id" in item) {
+function recordId(item: unknown): string | null {
+  if (item && typeof item === "object" && !Array.isArray(item) && "id" in item) {
     const id = (item as { id: unknown }).id;
-    if (typeof id === "string" || typeof id === "number") return `id:${id}`;
+    if ((typeof id === "string" && id.length > 0) || typeof id === "number") return String(id);
   }
-
-  // בלי מזהה: משווים לפי התוכן המלא, כדי לא להכפיל רשומה זהה
-  return `json:${JSON.stringify(item)}`;
+  return null;
 }
 
-// מיזוג: רשימות — מוסיפים רק רשומות שמזהה שלהן עדיין לא קיים. ערך שאינו
-// רשימה (הגדרה בודדת) — נשאר כמו שהוא; ורק אם המפתח חסר לגמרי הוא נכנס.
-function mergeValue(existing: string | null, incoming: string) {
-  if (existing === null) {
-    return { value: incoming, added: parseList(incoming)?.length ?? 1 };
-  }
-
-  const existingList = parseList(existing);
-  const incomingList = parseList(incoming);
-
-  if (!existingList || !incomingList) {
-    return { value: existing, added: 0 };
-  }
-
-  const known = new Set(existingList.map(itemId));
-  const extra = incomingList.filter((item) => {
-    const id = itemId(item);
-    if (known.has(id)) return false;
-    known.add(id);
-    return true;
-  });
-
-  return {
-    value: extra.length ? JSON.stringify([...existingList, ...extra]) : existing,
-    added: extra.length,
-  };
+function itemKey(item: unknown): string {
+  const id = recordId(item);
+  return id !== null ? `id:${id}` : `json:${canonical(item)}`;
 }
 
-function buildRestorePlan(backup: NestlyBackup, activeScope: string | null) {
-  const plan = new Map<string, string>();
+// Records the money screens count: a broken one must not replace a good list.
+const isPositiveNumber = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0;
+const itemChecks: Record<string, (item: Record<string, unknown>) => boolean> = {
+  [storageKeys.finance]: (item) =>
+    typeof item.title === "string" &&
+    typeof item.category === "string" &&
+    isPositiveNumber(item.amount) &&
+    (item.type === "income" || item.type === "expense") &&
+    typeof item.date === "string",
+  [storageKeys.receipts]: (item) =>
+    typeof item.total === "number" && Number.isFinite(item.total) && Array.isArray(item.items),
+};
 
-  for (const [key, value] of Object.entries(backup.entries)) {
-    const restoreKey = getRestoreKey(key, activeScope);
+/** The file's value for one area, checked and without repeated records — or null when it is not valid. */
+function readIncoming(base: string, raw: string, existing: unknown | undefined) {
+  const parsed = parseJson(raw);
+  if (!parsed.ok) return null;
+  const value = parsed.value;
 
-    if (restoreKey) {
-      plan.set(restoreKey, value);
+  // A list stays a list and a setting stays a setting.
+  if (existing !== undefined && Array.isArray(existing) !== Array.isArray(value)) return null;
+  if (!Array.isArray(value)) return { value, list: null as unknown[] | null, duplicates: 0 };
+
+  const withIds = value.some((item) => recordId(item) !== null);
+  const check = itemChecks[base];
+  const seen = new Set<string>();
+  const list: unknown[] = [];
+  for (const item of value) {
+    if (withIds || check) {
+      if (recordId(item) === null) return null;
+      if (check && !check(item as Record<string, unknown>)) return null;
     }
+    const key = itemKey(item);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push(item);
+  }
+  return { value: list, list, duplicates: value.length - list.length };
+}
+
+type PlannedArea = {
+  storageKey: string;
+  base: string;
+  existingRaw: string | null;
+  existing: unknown | undefined;
+  incoming: unknown;
+  incomingList: unknown[] | null;
+  area: RestorePreviewArea;
+};
+
+function planRestore(backup: NestlyBackup) {
+  const activeScope = getActiveStorageUserScope();
+  const planned: PlannedArea[] = [];
+  const invalid: string[] = [];
+  let ignored = 0;
+  const done = new Set<string>();
+
+  for (const [key, raw] of Object.entries(backup.entries)) {
+    const storageKey = getRestoreKey(key, activeScope);
+    const base = restorableBaseKey(key);
+    if (!storageKey || !base || done.has(storageKey)) {
+      ignored += 1;
+      continue;
+    }
+    done.add(storageKey);
+
+    const existingRaw = window.localStorage.getItem(storageKey);
+    const existingParsed = parseJson(existingRaw);
+    const existing = existingParsed.ok ? existingParsed.value : undefined;
+    const incoming = readIncoming(base, raw, existing);
+    if (!incoming) {
+      invalid.push(base);
+      continue;
+    }
+
+    const area: RestorePreviewArea = { key: base, inFile: 1, added: 0, same: 0, changed: 0, removed: 0, duplicatesInFile: incoming.duplicates };
+    if (incoming.list) {
+      const here = new Map<string, string>();
+      (Array.isArray(existing) ? existing : []).forEach((item) => here.set(itemKey(item), canonical(item)));
+      const inFile = new Set<string>();
+      area.inFile = incoming.list.length;
+      for (const item of incoming.list) {
+        const key = itemKey(item);
+        inFile.add(key);
+        const current = here.get(key);
+        if (current === undefined) area.added += 1;
+        else if (current === canonical(item)) area.same += 1;
+        else area.changed += 1;
+      }
+      area.removed = [...here.keys()].filter((key) => !inFile.has(key)).length;
+    } else if (existing === undefined) {
+      area.added = 1;
+    } else if (canonical(existing) === canonical(incoming.value)) {
+      area.same = 1;
+    } else {
+      area.changed = 1;
+    }
+
+    planned.push({ storageKey, base, existingRaw, existing, incoming: incoming.value, incomingList: incoming.list, area });
   }
 
-  return plan;
+  return { planned, invalid, ignored, activeScope };
 }
 
-function logicalKey(restoreKey: string) {
-  return getScopedKeyParts(restoreKey)?.baseKey ?? restoreKey;
-}
-
-// תצוגה מקדימה בלי לכתוב כלום: כמה יש בקובץ, כמה כבר קיים,
-// כמה ייכנס במיזוג וכמה יימחק בשחזור מלא.
+/** What a restore would do, without writing anything. */
 export function previewRestore(backup: NestlyBackup): RestorePreview {
-  const plan = buildRestorePlan(backup, getActiveStorageUserScope());
-  const areas: RestorePreviewArea[] = [];
-
-  for (const [restoreKey, incoming] of plan) {
-    const existing = window.localStorage.getItem(restoreKey);
-    const incomingList = parseList(incoming);
-    const existingList = parseList(existing);
-    const inFile = incomingList ? incomingList.length : 1;
-    const existingCount = existingList ? existingList.length : existing === null ? 0 : 1;
-    const addedInMerge = mergeValue(existing, incoming).added;
-    const incomingIds = new Set((incomingList ?? []).map(itemId));
-    const lostInReplace = existingList
-      ? existingList.filter((item) => !incomingIds.has(itemId(item))).length
-      : 0;
-
-    areas.push({
-      key: logicalKey(restoreKey),
-      inFile,
-      existing: existingCount,
-      addedInMerge,
-      lostInReplace,
-    });
-  }
-
+  const { planned, invalid, ignored, activeScope } = planRestore(backup);
+  const areas = planned.map((item) => item.area);
+  const sum = (field: keyof Omit<RestorePreviewArea, "key">) => areas.reduce((total, area) => total + area[field], 0);
   return {
     areas,
-    totalInFile: areas.reduce((sum, area) => sum + area.inFile, 0),
-    totalAddedInMerge: areas.reduce((sum, area) => sum + area.addedInMerge, 0),
-    totalLostInReplace: areas.reduce((sum, area) => sum + area.lostInReplace, 0),
+    invalid,
+    ignored,
+    totalInFile: sum("inFile"),
+    added: sum("added"),
+    same: sum("same"),
+    changed: sum("changed"),
+    removed: sum("removed"),
+    otherSpace: Boolean(backup.scope && activeScope && backup.scope !== activeScope),
   };
 }
 
-// משחזר את הרשומות מהגיבוי אל המרחב הפעיל.
-// replace = כמו קודם (מחליף מפתחות שלמים); merge = מוסיף רק מה שחסר ולא נוגע בקיים.
-// אם הגיבוי נוצר תחת scope אחר, המפתחות מותאמים למרחב הפעיל כדי לא לדרוס משפחה אחרת.
-export function restoreBackup(
-  backup: NestlyBackup,
-  mode: RestoreMode = "replace"
-): number | null {
-  const plan = buildRestorePlan(backup, getActiveStorageUserScope());
+/** The areas a restore would write (logical keys), for checking sync before and sending after. */
+export function restoreAreas(backup: NestlyBackup): string[] {
+  return planRestore(backup).planned.map((item) => item.base);
+}
 
-  // הכל או כלום: שומרים את הערכים הקודמים, וכשכתיבה נכשלת באמצע
-  // מחזירים את מה שכבר נכתב, כדי שלא יישאר שחזור חלקי.
-  const previous = new Map<string, string | null>();
+function nextValue(item: PlannedArea, mode: RestoreMode): string | null {
+  if (mode === "replace") return JSON.stringify(item.incoming);
+  if (item.existing === undefined) return JSON.stringify(item.incoming);
+  if (!item.incomingList || !Array.isArray(item.existing)) return null; // a setting that exists stays
+  const known = new Set(item.existing.map(itemKey));
+  const extra = item.incomingList.filter((entry) => !known.has(itemKey(entry)));
+  return extra.length ? JSON.stringify([...item.existing, ...extra]) : null;
+}
+
+// merge = adds only records that are not here (by id; without id by content) and never
+// changes or removes a record that is here. replace = the file's areas replace these areas.
+// All or nothing: on a failed write everything written is taken back and checked.
+export function restoreBackup(backup: NestlyBackup, mode: RestoreMode = "merge"): RestoreResult {
+  const { planned, invalid } = planRestore(backup);
+  if (invalid.length > 0) return { ok: false, reason: "invalid", rolledBack: true };
+
   const storage = window.localStorage;
-  let written = 0;
+  const written: PlannedArea[] = [];
+  let added = 0;
 
   try {
-    for (const [restoreKey, incoming] of plan) {
-      const existing = storage.getItem(restoreKey);
-      const next =
-        mode === "merge" ? mergeValue(existing, incoming).value : incoming;
-
-      if (next === existing) continue;
-
-      previous.set(restoreKey, existing);
-      storage.setItem(restoreKey, next);
-      written += 1;
+    for (const item of planned) {
+      const next = nextValue(item, mode);
+      if (next === null || next === item.existingRaw) continue;
+      written.push(item);
+      storage.setItem(item.storageKey, next);
+      added += item.area.added;
     }
   } catch {
-    for (const [restoreKey, oldValue] of previous) {
+    // Free the space first (remove what was written), then put back the old values.
+    for (const item of written) {
       try {
-        if (oldValue === null) {
-          storage.removeItem(restoreKey);
-        } else {
-          storage.setItem(restoreKey, oldValue);
-        }
+        storage.removeItem(item.storageKey);
       } catch {
-        // ממשיכים לשחזר את שאר המפתחות
+        // checked below
       }
     }
-
-    return null;
+    for (const item of written) {
+      try {
+        if (item.existingRaw !== null) storage.setItem(item.storageKey, item.existingRaw);
+      } catch {
+        // checked below
+      }
+    }
+    const rolledBack = written.every((item) => storage.getItem(item.storageKey) === item.existingRaw);
+    return { ok: false, reason: "storage", rolledBack };
   }
 
-  return written;
+  return { ok: true, written: written.length, added };
 }
 
 export function countBackupDataEntries(backup: NestlyBackup) {
