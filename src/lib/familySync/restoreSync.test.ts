@@ -3,11 +3,14 @@ import { storageKeys } from "@/lib/storageKeys";
 
 // A fake server: what it holds, and which keys it refuses (row-level security).
 const server = {
-  rows: [] as Array<{ key: string; value: unknown }>,
+  // Rows without a family are visible to the test family only (set up directly by a test).
+  rows: [] as Array<{ family?: unknown; key: string; value: unknown }>,
   refuse: new Set<string>(),
   // Runs while a write is "in flight" (before the answer comes back), like a person typing meanwhile.
   duringWrite: undefined as undefined | ((key: string) => void),
   fail: undefined as undefined | ((key: string) => boolean),
+  // Every write the device sent: to which family, which key, what value.
+  calls: [] as Array<{ family: unknown; key: string; value: unknown }>,
 };
 const e2ee = vi.hoisted(() => ({ mode: "plain" as "plain" | "dual", ready: false }));
 
@@ -16,12 +19,22 @@ vi.mock("@/lib/supabase/client", () => {
   return {
     getSupabase: () => ({
       from: () => ({
-        select: () => ({ eq: async () => ({ data: server.rows, error: null }) }),
-        upsert: async (row: { key: string; value: unknown }) => {
+        select: () => ({
+          eq: async (_column: string, family: unknown) => ({
+            data: server.rows.filter((row) => (row.family ?? "fam-test") === family),
+            error: null,
+          }),
+        }),
+        upsert: async (row: { family_id?: unknown; key: string; value: unknown }) => {
+          server.calls.push({ family: row.family_id, key: row.key, value: row.value });
           server.duringWrite?.(row.key);
           if (server.fail?.(row.key)) return { error: { code: "08006", message: "network" } };
           if (server.refuse.has(row.key)) return { error: { code: "42501", message: "row-level security" } };
-          server.rows = [...server.rows.filter((r) => r.key !== row.key), { key: row.key, value: row.value }];
+          const family = row.family_id ?? "fam-test";
+          server.rows = [
+            ...server.rows.filter((r) => !(r.key === row.key && (r.family ?? "fam-test") === family)),
+            { family, key: row.key, value: row.value },
+          ];
           return { error: null };
         },
       }),
@@ -52,6 +65,7 @@ describe("restore readiness and refused writes (mock server, test data only)", (
     server.refuse.clear();
     server.duringWrite = undefined;
     server.fail = undefined;
+    server.calls = [];
     e2ee.mode = "plain";
     e2ee.ready = false;
   });
@@ -134,6 +148,72 @@ describe("restore readiness and refused writes (mock server, test data only)", (
     // Once the encrypted copy can be saved, the same value is sent again and it counts as synced.
     server.fail = undefined;
     await new Promise((resolve) => setTimeout(resolve, 20)); // the error time must be before this attempt
+    expect(await flushFamilySync([storageKeys.tasks])).toBe("saved");
+    expect(server.rows.some((row) => row.key === storageKeys.tasks + ":enc")).toBe(true);
+  });
+
+  it("switching family between the readable and the encrypted write never writes to the other family", async () => {
+    const { startFamilySync, flushFamilySync } = await import("./syncEngine");
+    await startFamilySync("fam-a");
+    e2ee.mode = "dual";
+    e2ee.ready = true;
+    const aKey = `nestly:family-fam-a:${storageKeys.tasks}`;
+    window.localStorage.setItem(aKey, JSON.stringify([{ id: "from-a" }]));
+    server.duringWrite = (key) => {
+      if (key === storageKeys.tasks) {
+        server.duringWrite = undefined;
+        void startFamilySync("fam-b"); // the person switches family while A's write is in flight
+      }
+    };
+    await flushFamilySync([storageKeys.tasks]);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const leaked = server.calls.filter((call) => call.family !== "fam-a" && JSON.stringify(call.value).includes("from-a"));
+    expect(leaked).toEqual([]);
+    expect(server.calls.some((call) => call.key === storageKeys.tasks + ":enc" && call.family === "fam-b")).toBe(false);
+    expect(window.localStorage.getItem(`nestly:family-fam-b:${storageKeys.tasks}`)).toBeNull();
+  });
+
+  it("A → B → A while an old write is in flight: the old request stops and A's state is not touched by it", async () => {
+    const { startFamilySync, flushFamilySync } = await import("./syncEngine");
+    await startFamilySync("fam-a");
+    e2ee.mode = "dual";
+    e2ee.ready = true;
+    window.localStorage.setItem(`nestly:family-fam-a:${storageKeys.tasks}`, JSON.stringify([{ id: "a1" }]));
+    server.duringWrite = (key) => {
+      if (key === storageKeys.tasks) {
+        server.duringWrite = undefined;
+        void startFamilySync("fam-b");
+        void startFamilySync("fam-a");
+      }
+    };
+    await flushFamilySync([storageKeys.tasks]);
+    // The old pass must not have written the encrypted copy or saved A's shadow on its own.
+    const encFromOldPass = server.calls.filter((call) => call.key === storageKeys.tasks + ":enc");
+    expect(encFromOldPass.every((call) => call.family === "fam-a")).toBe(true);
+    expect(server.calls.every((call) => call.family === "fam-a" || call.family === "fam-b")).toBe(true);
+    expect(server.calls.filter((call) => call.family === "fam-b")).toEqual([]);
+  });
+
+  it("a missing encrypted copy is not forgotten after a read from the server or a restart", async () => {
+    const { startFamilySync, stopFamilySync, flushFamilySync, prepareRestore } = await import("./syncEngine");
+    await startFamilySync(FAMILY);
+    e2ee.mode = "dual";
+    e2ee.ready = true;
+    server.fail = (key) => key.endsWith(":enc");
+    window.localStorage.setItem(local(storageKeys.tasks), JSON.stringify([{ id: "t1" }]));
+    expect(await flushFamilySync([storageKeys.tasks])).toBe("pending");
+    // A fresh read makes the readable copy look agreed — the encrypted copy is still owed.
+    expect(await prepareRestore([storageKeys.tasks])).toBe("pending");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await flushFamilySync([storageKeys.tasks])).toBe("pending");
+    // Restart (the app reloads): still owed.
+    stopFamilySync();
+    await startFamilySync(FAMILY);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await flushFamilySync([storageKeys.tasks])).toBe("pending");
+    // Once the server accepts it, both copies are there and it counts as saved.
+    server.fail = undefined;
+    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(await flushFamilySync([storageKeys.tasks])).toBe("saved");
     expect(server.rows.some((row) => row.key === storageKeys.tasks + ":enc")).toBe(true);
   });

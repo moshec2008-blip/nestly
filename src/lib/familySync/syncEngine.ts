@@ -73,6 +73,12 @@ let pulling = false;
 let lastPullAttempt = 0;
 // When the last full read of the server succeeded (0 = never for this family).
 let lastPullAt = 0;
+// Bumped whenever the device starts or stops syncing a family. A request that began under one
+// generation never touches storage, shadow or the server on behalf of a later one (A → B → A too).
+let generation = 0;
+// Keys whose encrypted copy (while moving to encryption) was not saved: still owed to the server,
+// even if a later read makes the readable copy look settled. Kept with the shadow (survives reload).
+let encPending = new Set<string>();
 let status: SyncStatus = "idle";
 const statusListeners = new Set<(value: SyncStatus) => void>();
 const readOnlyKeys = new Set<string>();
@@ -224,6 +230,27 @@ function loadShadow(id: string): Shadow {
   }
 }
 
+function encPendingStorageKey(id: string) {
+  return `nestly-sync-enc-pending:${id}`;
+}
+
+function loadEncPending(id: string): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(encPendingStorageKey(id));
+    const list = raw ? (JSON.parse(raw) as unknown) : [];
+    return new Set(Array.isArray(list) ? list.filter((key): key is string => typeof key === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** Still owes the server something for this key: an unsent edit, or a missing encrypted copy. */
+function owesServer(key: string) {
+  const local = canonicalFromRaw(readLocal(key));
+  if (encPending.has(key) && keyMode(key) === "dual") return true;
+  return local !== null && local !== shadow[key] && !(shadow[key] === undefined && isEmptyDefault(local));
+}
+
 function saveShadow() {
   if (!familyId) {
     return;
@@ -231,6 +258,11 @@ function saveShadow() {
 
   try {
     window.localStorage.setItem(shadowStorageKey(familyId), JSON.stringify(shadow));
+    if (encPending.size > 0) {
+      window.localStorage.setItem(encPendingStorageKey(familyId), JSON.stringify([...encPending]));
+    } else {
+      window.localStorage.removeItem(encPendingStorageKey(familyId));
+    }
   } catch {
     // Storage full: sync still works for this session.
   }
@@ -324,6 +356,7 @@ async function pullAll() {
   }
 
   pulling = true;
+  const pullGeneration = generation;
   setStatus("syncing");
   if (getE2EEState().kind === "error") await loadE2EE(familyId);
   let data: StateRow[] | null = null;
@@ -341,6 +374,11 @@ async function pullAll() {
     pulling = false;
   }
 
+  if (pullGeneration !== generation) {
+    // Another family (or none) is active now: these rows are not for this device's current space.
+    return;
+  }
+
   if (error || !data) {
     setStatus(navigator.onLine ? "error" : "offline");
     return;
@@ -356,7 +394,9 @@ async function pullAll() {
     let value: unknown;
     try {
       value = await decodeValue(row.key, row.value);
+      if (pullGeneration !== generation) return;
     } catch {
+      if (pullGeneration !== generation) return;
       lockedKeys.add(row.key);
       forgetLocalCopy(row.key);
       continue;
@@ -418,6 +458,9 @@ async function pushDirty() {
 
   pushing = true;
   let hadError = false;
+  // The family and sync context this whole pass belongs to.
+  const passGeneration = generation;
+  const passFamily = familyId;
 
   try {
     for (const key of SYNCED_KEYS) {
@@ -429,9 +472,15 @@ async function pushDirty() {
         continue;
       }
 
-      const local = canonicalFromRaw(readLocal(key));
+      if (passGeneration !== generation) {
+        break;
+      }
 
-      if (local === null || local === shadow[key]) {
+      const local = canonicalFromRaw(readLocal(key));
+      // A readable copy already agreed with the server but its encrypted copy still owed.
+      const owesSealed = mode === "dual" && encPending.has(key) && local !== null && local === shadow[key];
+
+      if (local === null || (local === shadow[key] && !owesSealed)) {
         continue;
       }
 
@@ -445,34 +494,49 @@ async function pushDirty() {
       const parsed = JSON.parse(local);
       // What this request is about: the family and the exact value sent. Anything that happened
       // while it was in flight (another edit, another family) is checked against these.
-      const sentFamily: string | null = familyId;
-      let { error }: { error: { code?: string; message: string } | null } = await getSupabase()
-        .from("family_state")
-        .upsert(
-          // Encrypted keys leave this device only as ciphertext.
-          { family_id: familyId, key, value: mode === "encrypted" ? await encodeValue(key, parsed) : parsed },
-          { onConflict: "family_id,key" }
-        );
+      let { error }: { error: { code?: string; message: string } | null } = owesSealed
+        ? { error: null }
+        : await getSupabase()
+            .from("family_state")
+            .upsert(
+              // Encrypted keys leave this device only as ciphertext.
+              { family_id: passFamily, key, value: mode === "encrypted" ? await encodeValue(key, parsed) : parsed },
+              { onConflict: "family_id,key" }
+            );
+
+      if (passGeneration !== generation) {
+        // The device moved to another family meanwhile (even if it came back): stop here, so no
+        // second write, key, shadow or status of another context is touched by this request.
+        break;
+      }
 
       if (!error && mode === "dual" && e2eeReady()) {
         // While moving: keep the encrypted copy current too (checked before the readable one goes).
         // If that copy was not saved the key is not "synced": it stays pending and is sent again.
+        const sealedValue = await encodeValue(key, parsed);
+        if (passGeneration !== generation) break;
         const sealed = await getSupabase()
           .from("family_state")
-          .upsert(
-            { family_id: familyId, key: key + ENC_SUFFIX, value: await encodeValue(key, parsed) },
-            { onConflict: "family_id,key" }
-          );
+          .upsert({ family_id: passFamily, key: key + ENC_SUFFIX, value: sealedValue }, { onConflict: "family_id,key" });
+        if (passGeneration !== generation) break;
         error = sealed.error;
-      }
-
-      if (familyId !== sentFamily) {
-        // The device moved to another family meanwhile: nothing here belongs to this request.
-        continue;
+        if (error) {
+          // The readable copy is saved; the encrypted one is still owed — remember it.
+          encPending.add(key);
+          shadow[key] = local;
+        } else {
+          encPending.delete(key);
+        }
       }
 
       if (!error) {
         shadow[key] = local;
+        continue;
+      }
+
+      if (encPending.has(key) && mode === "dual" && !(error.code === "42501" || /row-level security/i.test(error.message))) {
+        hadError = true;
+        lastPushError = Date.now();
         continue;
       }
 
@@ -512,7 +576,12 @@ async function pushDirty() {
     }
   } finally {
     pushing = false;
-    saveShadow();
+    // Only the context this pass belonged to may have its shadow saved.
+    if (passGeneration === generation) saveShadow();
+  }
+
+  if (passGeneration !== generation) {
+    return;
   }
 
   if (hadError) {
@@ -551,10 +620,7 @@ export async function flushFamilySync(requested: string[]): Promise<FlushResult>
     return "read-only";
   }
 
-  const unsent = keys.some((key) => {
-    const local = canonicalFromRaw(readLocal(key));
-    return local !== null && local !== shadow[key];
-  });
+  const unsent = keys.some(owesServer);
 
   return unsent || lastPushError >= startedAt ? "pending" : "saved";
 }
@@ -598,10 +664,7 @@ export async function prepareRestore(requested: string[]): Promise<RestoreReadin
     return "locked";
   }
 
-  const unsent = keys.some((key) => {
-    const local = canonicalFromRaw(readLocal(key));
-    return local !== null && local !== shadow[key] && !(shadow[key] === undefined && isEmptyDefault(local));
-  });
+  const unsent = keys.some(owesServer);
 
   return unsent ? "pending" : "ready";
 }
@@ -640,7 +703,9 @@ export async function startFamilySync(nextFamilyId: string) {
   stopFamilySync();
   familyId = nextFamilyId;
   scope = `family-${nextFamilyId}`;
+  generation += 1;
   shadow = loadShadow(nextFamilyId);
+  encPending = loadEncPending(nextFamilyId);
   pulled = false;
   lastPullAt = 0;
   readOnlyKeys.clear();
@@ -738,6 +803,8 @@ export function stopFamilySync() {
   window.removeEventListener(getStorageDataChangeEventName(), handleDataChange);
   document.removeEventListener("visibilitychange", handleResume);
   window.removeEventListener("online", handleOnline);
+  generation += 1;
+  encPending = new Set();
   familyId = null;
   scope = null;
   pulled = false;
