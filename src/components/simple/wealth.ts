@@ -172,24 +172,53 @@ export function dueRepayments(
 
 const NO_WEALTH: WealthItem[] = [];
 
+export type WealthSaveResult = "saved" | "conflict" | "failed";
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
 /**
- * Saves a new or edited item. An edit keeps every field the form does not own (repayment
- * history `payments`, the duplicate decision `dup`, …) — a form only replaces what it shows.
+ * Saves a new or edited item. With `opened` (the item as the form first showed it), only the
+ * fields the user changed are written, on top of what is stored now — so a repayment recorded
+ * meanwhile (new `payments`, lower `amount`) and `dup` are never put back to an older copy.
+ * A field the user changed that also changed meanwhile is a conflict: nothing is written.
  */
-export function saveWealthItem(item: WealthItem): boolean {
-  return mutate<WealthItem>(storageKeys.wealth, isWealthItem, (current) => {
+export function saveWealthItem(item: WealthItem, opened?: WealthItem | null): WealthSaveResult {
+  let result: WealthSaveResult = "saved";
+  const ok = mutate<WealthItem>(storageKeys.wealth, isWealthItem, (current) => {
     const existing = current.find((entry) => entry.id === item.id);
-    if (!existing) return [{ ...item, updatedAt: new Date().toISOString() } as WealthItem, ...current];
-    const kept = existing.kind === item.kind ? existing : {};
-    const merged = { ...kept, ...item, updatedAt: new Date().toISOString() } as WealthItem;
-    return current.map((entry) => (entry.id === item.id ? merged : entry));
+    const now = new Date().toISOString();
+    if (!existing) return [{ ...item, updatedAt: now } as WealthItem, ...current];
+    if (existing.kind !== item.kind) {
+      result = "conflict";
+      return current;
+    }
+    const base = (opened && opened.id === item.id ? opened : existing) as Record<string, unknown>;
+    const stored = existing as Record<string, unknown>;
+    const edited = item as Record<string, unknown>;
+    // Without the opened copy, a field the caller did not send is kept as stored.
+    const keys = opened && opened.id === item.id ? Object.keys({ ...base, ...edited }) : Object.keys(edited);
+    const changed = keys.filter(
+      (key) => key !== "updatedAt" && key !== "id" && key !== "kind" && !same(edited[key], base[key])
+    );
+    if (changed.some((key) => !same(stored[key], base[key]))) {
+      result = "conflict";
+      return current;
+    }
+    const merged = { ...existing } as Record<string, unknown>;
+    for (const key of changed) {
+      if (edited[key] === undefined) delete merged[key];
+      else merged[key] = edited[key];
+    }
+    merged.updatedAt = now;
+    return current.map((entry) => (entry.id === item.id ? (merged as WealthItem) : entry));
   });
+  return ok ? result : "failed";
 }
 
 export function useWealth() {
   const [items] = usePersistentArrayState<WealthItem>(storageKeys.wealth, NO_WEALTH, isWealthItem);
 
-  const save = useCallback((item: WealthItem) => saveWealthItem(item), []);
+  const save = useCallback((item: WealthItem, opened?: WealthItem | null) => saveWealthItem(item, opened), []);
 
   const remove = useCallback((id: string) => {
     mutate<WealthItem>(storageKeys.wealth, isWealthItem, (current) => current.filter((item) => item.id !== id));

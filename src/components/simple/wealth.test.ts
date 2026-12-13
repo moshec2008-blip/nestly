@@ -78,3 +78,46 @@ describe("editing keeps history (regression)", () => {
     expect(after.payments).toEqual([pay]);
   });
 });
+
+describe("a form opened before a repayment (regression)", () => {
+  const KEY = "nestly:test-family:nestly-wealth";
+  const stored = () => JSON.parse(window.localStorage.getItem(KEY) ?? "[]") as WealthItem[];
+  const setup = (items: WealthItem[]) => {
+    window.localStorage.clear();
+    window.localStorage.setItem("nestly-active-user-scope", "test-family");
+    window.localStorage.setItem(KEY, JSON.stringify(items));
+  };
+
+  it("keeps the newer balance and repayment when the user only renamed the loan", async () => {
+    const { saveWealthItem } = await import("./wealth");
+    const opened = loan({ amount: 1000, payments: [{ amount: 100, date: "2026-11-01" }] });
+    // Meanwhile a repayment was recorded on another screen/device.
+    const newer = { ...opened, amount: 900, payments: [...(opened.payments ?? []), { amount: 100, date: "2026-12-01" }] };
+    setup([newer]);
+    const result = saveWealthItem({ ...opened, title: "משכנתא — בנק", updatedAt: "" }, opened);
+    expect(result).toBe("saved");
+    const after = stored()[0] as Loan;
+    expect(after.title).toBe("משכנתא — בנק");
+    expect(after.amount).toBe(900);
+    expect(after.payments).toHaveLength(2);
+  });
+
+  it("refuses to write a balance the user changed when it also changed meanwhile", async () => {
+    const { saveWealthItem } = await import("./wealth");
+    const opened = loan({ amount: 1000 });
+    setup([{ ...opened, amount: 900 }]);
+    expect(saveWealthItem({ ...opened, amount: 1200, updatedAt: "" }, opened)).toBe("conflict");
+    expect((stored()[0] as Loan).amount).toBe(900);
+  });
+
+  it("a stale debt form does not drop a payment recorded meanwhile", async () => {
+    const { saveWealthItem } = await import("./wealth");
+    const opened = debt({ payments: [{ amount: 50, date: "2026-11-01" }] });
+    setup([{ ...opened, payments: [...opened.payments, { amount: 70, date: "2026-12-01" }], dup: "separate" }]);
+    expect(saveWealthItem({ ...opened, note: "על הרכב", updatedAt: "" }, opened)).toBe("saved");
+    const after = stored()[0] as Debt;
+    expect(after.payments).toHaveLength(2);
+    expect(after.dup).toBe("separate");
+    expect(after.note).toBe("על הרכב");
+  });
+});

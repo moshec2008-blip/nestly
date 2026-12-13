@@ -1,6 +1,6 @@
 "use client";
 
-import { parseMoneyField } from "@/lib/moneyInput";
+import { UNCLEAR_AMOUNT, amountUnclear, parseMoneyField } from "@/lib/moneyInput";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { useMyName } from "@/components/simple/data";
@@ -45,8 +45,9 @@ export function AmountField({ id, label, value, onChange, autoFocus }: { id: str
       <span className="s-label">{label}</span>
       <span className="w-amount">
         <span aria-hidden="true">₪</span>
-        <input id={id} inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} autoFocus={autoFocus} />
+        <input id={id} inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} autoFocus={autoFocus} aria-invalid={amountUnclear(value) || undefined} />
       </span>
+      {amountUnclear(value) && <span className="s-hint" role="alert">{UNCLEAR_AMOUNT}</span>}
     </label>
   );
 }
@@ -69,6 +70,7 @@ export function AssetForm({ asset, onSave, onRemove }: { asset: Asset | null; on
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (amountUnclear(amount)) return;
     const typeLabel = ASSET_TYPES.find((t) => t.id === assetType)?.label ?? "";
     onSave({ ...asset, id: asset?.id ?? newId(), kind: "asset", title: title.trim() || typeLabel, assetType, amount: parseAmount(amount), updatedAt: "" });
   }
@@ -78,7 +80,7 @@ export function AssetForm({ asset, onSave, onRemove }: { asset: Asset | null; on
       <Chips options={ASSET_TYPES.map((t) => ({ id: t.id, label: `${t.icon} ${t.label}` }))} value={assetType} onChange={setAssetType} />
       <TextField id="asset-title" label="שם (לא חובה)" value={title} onChange={setTitle} placeholder="למשל: חשבון בבנק, קופת גמל, הדירה" />
       <AmountField id="asset-amount" label={assetType === "property" ? "כמה הוא שווה בערך" : "כמה יש בו היום"} value={amount} onChange={setAmount} autoFocus={Boolean(asset)} />
-      <button type="submit" className="s-primary" disabled={!amount.trim()}>שמירה</button>
+      <button type="submit" className="s-primary" disabled={!amount.trim() || amountUnclear(amount)}>שמירה</button>
       {onRemove && <button type="button" className="s-danger" onClick={onRemove}>מחיקה</button>}
     </form>
   );
@@ -94,6 +96,7 @@ export function LoanForm({ loan, onSave, onRemove }: { loan: Loan | null; onSave
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (amountUnclear(amount) || amountUnclear(monthly)) return;
     const payment = parseAmount(monthly);
     onSave({
       ...loan,
@@ -126,7 +129,7 @@ export function LoanForm({ loan, onSave, onRemove }: { loan: Loan | null; onSave
         </>
       )}
       <TextField id="loan-end" label="החודש האחרון של ההלוואה (לא חובה)" value={endMonth} onChange={setEndMonth} type="month" />
-      <button type="submit" className="s-primary" disabled={!amount.trim()}>שמירה</button>
+      <button type="submit" className="s-primary" disabled={!amount.trim() || amountUnclear(amount) || amountUnclear(monthly)}>שמירה</button>
       {onRemove && <button type="button" className="s-danger" onClick={onRemove}>מחיקה</button>}
     </form>
   );
@@ -142,6 +145,7 @@ export function DebtForm({ debt, onSave, onRemove, defaultDirection }: { debt: D
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (amountUnclear(amount)) return;
     onSave(
       {
         ...debt,
@@ -188,7 +192,7 @@ export function DebtForm({ debt, onSave, onRemove, defaultDirection }: { debt: D
           {remind !== "none" && <p className="s-hint">התזכורת תופיע במשימות, בלי הסכום.</p>}
         </>
       )}
-      <button type="submit" className="s-primary" disabled={!person.trim() || !amount.trim()}>שמירה</button>
+      <button type="submit" className="s-primary" disabled={!person.trim() || !amount.trim() || amountUnclear(amount)}>שמירה</button>
       {onRemove && <button type="button" className="s-danger" onClick={onRemove}>מחיקה</button>}
     </form>
   );

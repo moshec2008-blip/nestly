@@ -473,6 +473,16 @@ async function pushDirty() {
         const base = shadow[key];
         if (base) {
           writeLocal(key, base);
+        } else {
+          // Never accepted by the server (nothing to go back to): the refused value must not
+          // stay on this device as if saved. Only this key is touched.
+          const storageKey = scopedKey(key);
+          if (storageKey) {
+            window.localStorage.removeItem(storageKey);
+            window.dispatchEvent(
+              new CustomEvent(getStorageDataChangeEventName(), { detail: { key, source: "family-sync" } })
+            );
+          }
         }
         window.dispatchEvent(
           new CustomEvent("nestly-sync-read-only", { detail: { key } })
@@ -505,10 +515,13 @@ export type FlushResult = "saved" | "read-only" | "pending" | "local";
  * "local": no family sync on this device (guest/preview) — saved on device.
  * "pending": kept on the device and will be sent when the connection allows.
  */
-export async function flushFamilySync(keys: string[]): Promise<FlushResult> {
+export async function flushFamilySync(requested: string[]): Promise<FlushResult> {
   if (!familyId) {
     return "local";
   }
+
+  // Personal settings are never sent to the family, so they never count as waiting.
+  const keys = requested.filter((key) => SYNCED_KEYS.includes(key));
 
   for (let attempt = 0; attempt < 20 && pushing; attempt += 1) {
     await new Promise((resolve) => window.setTimeout(resolve, 150));
@@ -538,10 +551,12 @@ export type RestoreReadiness = "ready" | "local" | "offline" | "locked" | "pendi
  * "local": no family sync here. "offline": the server could not be read now.
  * "locked": encrypted areas this device cannot open yet. "pending": edits could not be sent.
  */
-export async function prepareRestore(keys: string[]): Promise<RestoreReadiness> {
+export async function prepareRestore(requested: string[]): Promise<RestoreReadiness> {
   if (!familyId) {
     return "local";
   }
+
+  const keys = requested.filter((key) => SYNCED_KEYS.includes(key));
 
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     return "offline";

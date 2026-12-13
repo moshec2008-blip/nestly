@@ -130,6 +130,7 @@ type SettingCopy = {
     invalidTitle: string;
     invalidDescription: string;
     invalidAreas: (count: number) => string;
+    conflictAreas: string;
     restoreTitle: string;
     summary: (date: string, added: number, same: number, changed: number) => string;
     otherSpace: string;
@@ -252,6 +253,8 @@ const copyByLanguage: Record<"he" | "en", SettingCopy> = {
       invalidDescription: "יש לבחור קובץ שנוצר מכפתור ייצוא גיבוי.",
       invalidAreas: (count) =>
         `${count === 1 ? "אזור אחד בקובץ פגום" : `${count} אזורים בקובץ פגומים`}, ולכן לא שוחזר דבר. הנתונים שלכם לא השתנו.`,
+      conflictAreas:
+        "בקובץ יש שתי גרסאות שונות של אותה רשומה, ולא ברור איזו נכונה. לא שוחזר דבר והנתונים שלכם לא השתנו.",
       restoreTitle: "שחזור מגיבוי",
       summary: (date, added, same, changed) =>
         `בגיבוי${date ? ` מ-${date}` : ""}: ${added} רשומות חדשות יתווספו. ${same} כבר קיימות.` +
@@ -380,6 +383,8 @@ const copyByLanguage: Record<"he" | "en", SettingCopy> = {
       invalidDescription: "Choose a file created by the export backup button.",
       invalidAreas: (count) =>
         `${count} area${count === 1 ? " is" : "s are"} damaged in the file, so nothing was restored. Your data did not change.`,
+      conflictAreas:
+        "The file holds two different versions of the same record, and it is unclear which is right. Nothing was restored and your data did not change.",
       restoreTitle: "Restore backup",
       summary: (date, added, same, changed) =>
         `In this backup${date ? ` from ${date}` : ""}: ${added} new records will be added. ${same} already exist.` +
@@ -923,6 +928,11 @@ export default function SettingsManager() {
 
     if (preview.invalid.length > 0) {
       toast({ title: m.invalidTitle, description: m.invalidAreas(preview.invalid.length), tone: "danger" });
+      return;
+    }
+
+    if (preview.conflicting.length > 0) {
+      toast({ title: m.invalidTitle, description: m.conflictAreas, tone: "danger" });
       return;
     }
 

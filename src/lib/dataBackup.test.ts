@@ -142,8 +142,8 @@ describe("restore: verified review findings", () => {
   });
 
   it("b. records without id compare by content, whatever the key order", () => {
-    window.localStorage.setItem(key(storageKeys.shopping), JSON.stringify([{ a: 1, b: 2 }]));
-    const file = fileWith({ [storageKeys.shopping]: [{ b: 2, a: 1 }] });
+    window.localStorage.setItem(key("nestly-universal-inbox"), JSON.stringify([{ a: 1, b: 2 }]));
+    const file = fileWith({ "nestly-universal-inbox": [{ b: 2, a: 1 }] });
     expect(previewRestore(file).added).toBe(0);
     expect(previewRestore(file).same).toBe(1);
   });
@@ -209,7 +209,7 @@ describe("restore: verified review findings", () => {
     const file = fileWith({
       [storageKeys.tasks]: [{ id: "new" }],
       [storageKeys.shopping]: [{ id: "s" }],
-      [storageKeys.receipts]: [{ id: "r", total: 1, items: [] }],
+      [storageKeys.receipts]: [{ id: "r", merchant: "מכולת", date: "2026-12-01", total: 1, items: [] }],
     });
     const original = Storage.prototype.setItem;
     let calls = 0;
@@ -256,5 +256,38 @@ describe("restore: verified review findings", () => {
     window.localStorage.setItem(key(storageKeys.tasks), JSON.stringify([{ id: "a" }, { id: "b" }]));
     restoreBackup(fileWith({ [storageKeys.tasks]: [{ id: "c" }] }), "replace");
     expect(read(storageKeys.tasks)).toEqual([{ id: "c" }]);
+  });
+
+  it("round 3: list areas are checked on an empty device too", () => {
+    for (const bad of [{ [storageKeys.finance]: { not: "a list" } }, { [storageKeys.finance]: [{ title: "no id", amount: 5 }] }]) {
+      expect(previewRestore(fileWith(bad)).invalid).toEqual([storageKeys.finance]);
+      expect(restoreBackup(fileWith(bad), "merge").ok).toBe(false);
+    }
+    expect(window.localStorage.getItem(key(storageKeys.finance))).toBeNull();
+  });
+
+  it("round 3: a receipt without a valid date or merchant is rejected", () => {
+    const receipt = { id: "r1", merchant: "מכולת", date: "2026-12-01", total: 10, items: [{ name: "חלב", quantity: 1 }] };
+    expect(previewRestore(fileWith({ [storageKeys.receipts]: [receipt] })).invalid).toEqual([]);
+    for (const broken of [{ ...receipt, date: "אתמול" }, { ...receipt, date: "2026-13-45" }, { ...receipt, merchant: undefined }, { ...receipt, items: [{}] }]) {
+      expect(previewRestore(fileWith({ [storageKeys.receipts]: [broken] })).invalid).toEqual([storageKeys.receipts]);
+    }
+  });
+
+  it("round 3: the same id with different content in one file is a conflict, not silently dropped", () => {
+    const file = fileWith({ [storageKeys.finance]: [tx("e1", 120), tx("e1", 5)] });
+    expect(previewRestore(file).conflicting).toEqual([storageKeys.finance]);
+    expect(restoreBackup(file, "merge")).toEqual({ ok: false, reason: "invalid", rolledBack: true });
+    expect(window.localStorage.getItem(key(storageKeys.finance))).toBeNull();
+  });
+
+  it("round 3: space-prefixed keys must match the space the file came from", () => {
+    const file = fileWith(
+      { [`nestly:family-x:${storageKeys.tasks}`]: [{ id: "x" }], [`nestly:family-y:${storageKeys.shopping}`]: [{ id: "y" }] },
+      "family-x"
+    );
+    const preview = previewRestore(file);
+    expect(preview.areas.map((area) => area.key)).toEqual([storageKeys.tasks]);
+    expect(preview.ignored).toBe(1);
   });
 });

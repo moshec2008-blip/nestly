@@ -167,6 +167,8 @@ export type RestorePreview = {
   areas: RestorePreviewArea[];
   /** Areas whose content in the file is not valid data — nothing is restored then. */
   invalid: string[];
+  /** Areas where the file holds two different records with the same id — nothing is restored then. */
+  conflicting: string[];
   /** Keys in the file that are not family data and are ignored. */
   ignored: number;
   totalInFile: number;
@@ -228,8 +230,30 @@ const itemChecks: Record<string, (item: Record<string, unknown>) => boolean> = {
     (item.type === "income" || item.type === "expense") &&
     typeof item.date === "string",
   [storageKeys.receipts]: (item) =>
-    typeof item.total === "number" && Number.isFinite(item.total) && Array.isArray(item.items),
+    typeof item.merchant === "string" &&
+    typeof item.date === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(item.date) &&
+    !Number.isNaN(Date.parse(`${item.date}T12:00:00`)) &&
+    typeof item.total === "number" &&
+    Number.isFinite(item.total) &&
+    item.total >= 0 &&
+    Array.isArray(item.items) &&
+    item.items.every((line) => Boolean(line) && typeof (line as { name?: unknown }).name === "string") &&
+    (item.expenseId === undefined || typeof item.expenseId === "string"),
 };
+
+// Areas that are always lists of records — checked even on an empty device.
+const LIST_AREAS = new Set<string>([
+  storageKeys.finance,
+  storageKeys.receipts,
+  storageKeys.tasks,
+  storageKeys.shopping,
+  storageKeys.shoppingRegulars,
+  storageKeys.wealth,
+  storageKeys.loans,
+  storageKeys.financeTrips,
+  storageKeys.financeFixed,
+]);
 
 /** The file's value for one area, checked and without repeated records — or null when it is not valid. */
 function readIncoming(base: string, raw: string, existing: unknown | undefined) {
@@ -237,25 +261,33 @@ function readIncoming(base: string, raw: string, existing: unknown | undefined) 
   if (!parsed.ok) return null;
   const value = parsed.value;
 
-  // A list stays a list and a setting stays a setting.
+  // A list stays a list and a setting stays a setting; known list areas must be lists.
+  if (LIST_AREAS.has(base) && !Array.isArray(value)) return null;
   if (existing !== undefined && Array.isArray(existing) !== Array.isArray(value)) return null;
-  if (!Array.isArray(value)) return { value, list: null as unknown[] | null, duplicates: 0 };
+  if (!Array.isArray(value)) return { value, list: null as unknown[] | null, duplicates: 0, conflicts: 0 };
 
-  const withIds = value.some((item) => recordId(item) !== null);
+  const withIds = LIST_AREAS.has(base) || value.some((item) => recordId(item) !== null);
   const check = itemChecks[base];
-  const seen = new Set<string>();
+  const seen = new Map<string, string>();
   const list: unknown[] = [];
+  let conflicts = 0;
   for (const item of value) {
-    if (withIds || check) {
+    if (withIds) {
       if (recordId(item) === null) return null;
       if (check && !check(item as Record<string, unknown>)) return null;
     }
     const key = itemKey(item);
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const content = canonical(item);
+    const earlier = seen.get(key);
+    if (earlier !== undefined) {
+      // Exact repeat: kept once. Same id, other content: which one is right is unknown.
+      if (earlier !== content) conflicts += 1;
+      continue;
+    }
+    seen.set(key, content);
     list.push(item);
   }
-  return { value: list, list, duplicates: value.length - list.length };
+  return { value: list, list, duplicates: value.length - list.length - conflicts, conflicts };
 }
 
 type PlannedArea = {
@@ -272,13 +304,17 @@ function planRestore(backup: NestlyBackup) {
   const activeScope = getActiveStorageUserScope();
   const planned: PlannedArea[] = [];
   const invalid: string[] = [];
+  const conflicting: string[] = [];
   let ignored = 0;
   const done = new Set<string>();
 
   for (const [key, raw] of Object.entries(backup.entries)) {
     const storageKey = getRestoreKey(key, activeScope);
     const base = restorableBaseKey(key);
-    if (!storageKey || !base || done.has(storageKey)) {
+    // A space-prefixed key must belong to the space the file says it came from.
+    const keyScope = getScopedKeyParts(key)?.scope;
+    const foreignKey = Boolean(keyScope && backup.scope && keyScope !== backup.scope);
+    if (!storageKey || !base || foreignKey || done.has(storageKey)) {
       ignored += 1;
       continue;
     }
@@ -292,6 +328,7 @@ function planRestore(backup: NestlyBackup) {
       invalid.push(base);
       continue;
     }
+    if (incoming.conflicts > 0) conflicting.push(base);
 
     const area: RestorePreviewArea = { key: base, inFile: 1, added: 0, same: 0, changed: 0, removed: 0, duplicatesInFile: incoming.duplicates };
     if (incoming.list) {
@@ -319,17 +356,18 @@ function planRestore(backup: NestlyBackup) {
     planned.push({ storageKey, base, existingRaw, existing, incoming: incoming.value, incomingList: incoming.list, area });
   }
 
-  return { planned, invalid, ignored, activeScope };
+  return { planned, invalid, conflicting, ignored, activeScope };
 }
 
 /** What a restore would do, without writing anything. */
 export function previewRestore(backup: NestlyBackup): RestorePreview {
-  const { planned, invalid, ignored, activeScope } = planRestore(backup);
+  const { planned, invalid, conflicting, ignored, activeScope } = planRestore(backup);
   const areas = planned.map((item) => item.area);
   const sum = (field: keyof Omit<RestorePreviewArea, "key">) => areas.reduce((total, area) => total + area[field], 0);
   return {
     areas,
     invalid,
+    conflicting,
     ignored,
     totalInFile: sum("inFile"),
     added: sum("added"),
@@ -358,8 +396,8 @@ function nextValue(item: PlannedArea, mode: RestoreMode): string | null {
 // changes or removes a record that is here. replace = the file's areas replace these areas.
 // All or nothing: on a failed write everything written is taken back and checked.
 export function restoreBackup(backup: NestlyBackup, mode: RestoreMode = "merge"): RestoreResult {
-  const { planned, invalid } = planRestore(backup);
-  if (invalid.length > 0) return { ok: false, reason: "invalid", rolledBack: true };
+  const { planned, invalid, conflicting } = planRestore(backup);
+  if (invalid.length > 0 || conflicting.length > 0) return { ok: false, reason: "invalid", rolledBack: true };
 
   const storage = window.localStorage;
   const written: PlannedArea[] = [];

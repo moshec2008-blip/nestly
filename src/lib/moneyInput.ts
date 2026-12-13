@@ -5,9 +5,13 @@
  * mixed or misplaced separators, letters — so nothing is silently turned into another amount.
  */
 export function parseMoneyInput(text: string): number {
+  // Invisible direction marks (from copied amounts) go anywhere; spaces and the currency only
+  // at the ends — "2₪4", "1 2" or two pasted lines are not one amount.
   const raw = String(text ?? "")
-    .replace(/[\s ‎‏₪]/g, "")
-    .replace(/^(ILS|NIS|ש״ח|ש"ח|שח)|(ILS|NIS|ש״ח|ש"ח|שח)$/gi, "");
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+    .trim()
+    .replace(/^(?:₪|ILS|NIS|ש״ח|ש"ח|שח)\s*/i, "")
+    .replace(/\s*(?:₪|ILS|NIS|ש״ח|ש"ח|שח)$/i, "");
   if (!raw || /[-−–]/.test(raw) || /[^\d.,]/.test(raw)) return NaN;
 
   const lastComma = raw.lastIndexOf(",");
@@ -45,10 +49,18 @@ export function parseMoneyInput(text: string): number {
 
 function groupsOfThree(text: string, separator: string) {
   const parts = text.split(separator);
-  return parts.length > 1 && /^\d{1,3}$/.test(parts[0]) && parts.slice(1).every((part) => /^\d{3}$/.test(part));
+  // The first group never starts with 0: "0,125" is not 125.
+  return parts.length > 1 && /^[1-9]\d{0,2}$/.test(parts[0]) && parts.slice(1).every((part) => /^\d{3}$/.test(part));
 }
 
 /** Same, but an empty field is 0 (as before), so optional amount fields keep working. */
 export function parseMoneyField(text: string): number {
   return String(text ?? "").trim() === "" ? 0 : parseMoneyInput(text);
 }
+
+/** Something was typed in an amount field but it is not a clear amount (blocks saving). */
+export function amountUnclear(text: string): boolean {
+  return String(text ?? "").trim() !== "" && !Number.isFinite(parseMoneyInput(text));
+}
+
+export const UNCLEAR_AMOUNT = "הסכום לא ברור. כתבו למשל 1200 או 24,50";

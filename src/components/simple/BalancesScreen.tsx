@@ -60,6 +60,7 @@ export default function BalancesScreen() {
   const me = useMyName();
   const [view, setView] = useState<View>(null);
   const [exporting, setExporting] = useState(false);
+  const [saveProblem, setSaveProblem] = useState<string | null>(null);
   const canEdit = access === "edit";
 
   // This month's loan repayments become expenses, once.
@@ -81,7 +82,21 @@ export default function BalancesScreen() {
   const summary = summarizeBalances(items, entries);
   const assets = items.filter((item): item is Asset => item.kind === "asset");
   const staleCount = assets.filter((asset) => isStale(asset.updatedAt)).length;
-  const close = () => setView(null);
+  const close = () => {
+    setView(null);
+    setSaveProblem(null);
+  };
+  // Write only what the form changed; if the same field changed meanwhile, say so instead.
+  const saveFromForm = (item: WealthItem, opened: WealthItem | null) => {
+    const result = save(item, opened);
+    if (result === "saved") return true;
+    setSaveProblem(
+      result === "conflict"
+        ? "הרשומה עודכנה בינתיים (למשל נרשם החזר). סגרו ופתחו אותה שוב כדי לראות את הסכום העדכני."
+        : "השמירה לא הצליחה. נסו שוב."
+    );
+    return false;
+  };
   const startWizard = (choice: Draft["choice"], person = "", step: Step = "person") =>
     setView({ type: "wizard", draft: { ...blankDraft(person), choice }, step, editing: false });
 
@@ -318,12 +333,14 @@ export default function BalancesScreen() {
             }}
           />
         )}
+        {saveProblem && view && (view.type === "asset" || view.type === "loanForm" || view.type === "debtForm") && (
+          <p className="s-detail" role="alert">{saveProblem}</p>
+        )}
         {view?.type === "asset" && (
           <AssetForm
             asset={view.item}
             onSave={(item) => {
-              save(item);
-              close();
+              if (saveFromForm(item, view.item)) close();
             }}
             onRemove={view.item ? () => removeItem(view.item as Asset) : undefined}
           />
@@ -332,8 +349,7 @@ export default function BalancesScreen() {
           <LoanForm
             loan={view.item}
             onSave={(item) => {
-              save(item);
-              close();
+              if (saveFromForm(item, view.item)) close();
             }}
             onRemove={view.item ? () => removeItem(view.item as Loan) : undefined}
           />
@@ -344,7 +360,7 @@ export default function BalancesScreen() {
             defaultDirection={view.item.direction}
             onRemove={() => removeItem(view.item)}
             onSave={(next, remindIn) => {
-              save(next);
+              if (!saveFromForm(next, view.item)) return;
               if (remindIn) addDebtReminder(next, addDays(todayIso(), remindIn), me);
               close();
             }}

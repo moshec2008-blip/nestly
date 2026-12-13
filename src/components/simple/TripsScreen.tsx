@@ -1,6 +1,6 @@
 "use client";
 
-import { parseMoneyField } from "@/lib/moneyInput";
+import { UNCLEAR_AMOUNT, amountUnclear, parseMoneyField } from "@/lib/moneyInput";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { FinanceTransaction } from "@/data/finance";
 import { useMoney } from "@/components/simple/data";
@@ -46,6 +46,7 @@ function TripForm({ trip, onDone }: { trip?: Trip; onDone: (id: string) => void 
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (amountUnclear(budget) || amountUnclear(saved)) return;
     if (!name.trim()) return;
     const id = saveTrip({
       ...(trip ?? {}),
@@ -96,6 +97,7 @@ function TripForm({ trip, onDone }: { trip?: Trip; onDone: (id: string) => void 
         <span className="s-label">כמה כבר שמנו בצד (לא חובה)</span>
         <input className="s-input" inputMode="numeric" value={saved} onChange={(event) => setSaved(event.target.value)} placeholder="₪" />
       </label>
+      {(amountUnclear(budget) || amountUnclear(saved)) && <p className="s-hint" role="alert">{UNCLEAR_AMOUNT}</p>}
       <div className="s-row-2">
         <label className="s-field">
           <span className="s-label">מתאריך</span>
@@ -108,7 +110,7 @@ function TripForm({ trip, onDone }: { trip?: Trip; onDone: (id: string) => void 
       </div>
       <CurrencyChips id="trip-currency-label" choice={currency} />
       <p className="s-hint">הוצאות בטיול יירשמו במטבע הזה ויומרו לשקלים לפי השער של היום. התקציב — בשקלים.</p>
-      <button type="submit" className="s-primary" disabled={!name.trim()}>
+      <button type="submit" className="s-primary" disabled={!name.trim() || amountUnclear(budget) || amountUnclear(saved)}>
         {trip ? "שמירה" : "יצירת הטיול"}
       </button>
     </form>

@@ -1,6 +1,6 @@
 "use client";
 
-import { parseMoneyField } from "@/lib/moneyInput";
+import { UNCLEAR_AMOUNT, amountUnclear, parseMoneyField } from "@/lib/moneyInput";
 import { useRef, useState, type FormEvent } from "react";
 import { usePlanRequest } from "@/components/simple/planEvents";
 import { INCOME_CATEGORIES, useMoney } from "@/components/simple/data";
@@ -377,7 +377,8 @@ function GoalForm({
   const when = previewStatus ? previewStatus.date : hebrew ? goalStatus(preview, today).date : date;
   const left = previewStatus ? Math.max(0, targetValue - toNumber(saved)) : 0;
   const monthly = previewStatus ? Math.ceil(left / previewStatus.months / 10) * 10 : 0;
-  const ready = name.trim() && (hebrew || date);
+  const unclear = (!hasLines && amountUnclear(target)) || amountUnclear(saved);
+  const ready = name.trim() && (hebrew || date) && !unclear;
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -448,6 +449,7 @@ function GoalForm({
         <span className="s-label">כמה כבר שמנו בצד?</span>
         <input className="s-input" inputMode="numeric" value={saved} onChange={(event) => setSaved(event.target.value)} placeholder="₪ (לא חובה)" />
       </label>
+      {unclear && <p className="s-hint" role="alert">{UNCLEAR_AMOUNT}</p>}
       {previewStatus && left > 0 && (
         <p className="s-hint">
           עוד {previewStatus.months === 1 ? "חודש" : `${previewStatus.months} חודשים`} — להפריש בערך {formatMoney(monthly)} בחודש.
@@ -496,7 +498,7 @@ function LinesEditor({ lines, onChange }: { lines: EventLine[]; onChange: (lines
               inputMode="numeric"
               aria-label={`${line.name || "סעיף"}: כמה אמור לעלות`}
               value={line.planned ? String(line.planned) : ""}
-              onChange={(event) => update(line.id, { planned: toNumber(event.target.value) })}
+              onChange={(event) => { const value = toNumber(event.target.value); if (Number.isFinite(value)) update(line.id, { planned: value }); }}
               placeholder="אמור לעלות ₪"
             />
             <input
@@ -504,7 +506,7 @@ function LinesEditor({ lines, onChange }: { lines: EventLine[]; onChange: (lines
               inputMode="numeric"
               aria-label={`${line.name || "סעיף"}: כמה כבר שולם`}
               value={line.paid ? String(line.paid) : ""}
-              onChange={(event) => update(line.id, { paid: toNumber(event.target.value) })}
+              onChange={(event) => { const value = toNumber(event.target.value); if (Number.isFinite(value)) update(line.id, { paid: value }); }}
               placeholder="שולם ₪"
             />
           </div>
