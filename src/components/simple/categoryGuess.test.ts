@@ -12,13 +12,19 @@ describe("guessExpenseCategory", () => {
   it("falls back to common words", () => {
     expect(guessExpenseCategory("דלק", [])).toBe("רכב");
     expect(guessExpenseCategory("חשבון חשמל", [])).toBe("חשבונות");
-    expect(guessExpenseCategory("פלאפל", [])).toBe("סופר");
+    expect(guessExpenseCategory("שופרסל", [])).toBe("סופר");
     expect(guessExpenseCategory("תרופות", [])).toBe("בריאות");
     expect(guessExpenseCategory("תרומה לישיבה", [])).toBe("צדקה");
   });
   it("returns null when unsure or empty", () => {
     expect(guessExpenseCategory("", [])).toBeNull();
     expect(guessExpenseCategory("משהו", [])).toBeNull();
+  });
+  it("files eating out under אוכל בחוץ, not the supermarket", () => {
+    for (const meal of ["פיצה", "פלאפל", "שווארמה", "מסעדה", "בית קפה"]) {
+      expect(guessExpenseCategory(meal, [])).toBe("אוכל בחוץ");
+    }
+    expect(guessExpenseCategory("שופרסל", [])).toBe("סופר");
   });
 });
 

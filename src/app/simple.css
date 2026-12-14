@@ -3603,6 +3603,29 @@ h3 .s-icon {
   font-size: 14px;
   font-weight: 700;
 }
+/* A phone: one short line (full words stay for screen readers via aria-label). */
+@media (max-width: 520px) {
+  .s-peek-banner {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: calc(env(safe-area-inset-top) + 4px) 12px 4px;
+  }
+  .s-peek-long {
+    display: none;
+  }
+  .s-peek-label,
+  .s-peek-banner .s-text-button,
+  .s-peek-banner .s-peek-start {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .s-peek-actions {
+    gap: 8px;
+  }
+  .s-peek-banner .s-peek-start {
+    padding: 0 12px;
+  }
+}
 
 /* End-to-end encryption */
 .s-e2ee-notice {

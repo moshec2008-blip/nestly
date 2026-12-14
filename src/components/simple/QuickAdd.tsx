@@ -92,12 +92,35 @@ export function MoneyForm({
   const [amount, setAmount] = useState("");
   const [picked, setPicked] = useState<string | null>(presetCategory ?? null);
   const [title, setTitle] = useState("");
+  // True while the amount box shows the number written in "on what" ("פיצה 85").
+  const [amountFromTitle, setAmountFromTitle] = useState(false);
   const [when, setWhen] = useState<"today" | "yesterday" | "other">("today");
   const [date, setDate] = useState(todayIso());
   const [details, setDetails] = useState(false);
   const [installments, setInstallments] = useState(1);
   const fx = useCurrencyChoice("ILS");
   const value = Number(amount.replace(/[^\d.]/g, ""));
+
+  function changeTitle(next: string) {
+    setTitle(next);
+    const line = splitAmountLine(next);
+    if (line && (amountFromTitle || !amount.trim())) {
+      setAmount(line.amount);
+      setAmountFromTitle(true);
+    } else if (!line && amountFromTitle) {
+      setAmount("");
+      setAmountFromTitle(false);
+    }
+  }
+
+  function changeAmount(next: string) {
+    setAmount(next);
+    // Once the amount is typed by hand, it alone holds the number: take it out of "on what".
+    if (amountFromTitle) {
+      setTitle(splitAmountLine(title)?.title ?? title);
+      setAmountFromTitle(false);
+    }
+  }
 
   // Amount and "on what" are enough; the category follows from the words
   // (or from what the family chose before for the same business).
@@ -112,7 +135,7 @@ export function MoneyForm({
   const whenLabel = when === "today" ? "היום" : when === "yesterday" ? "אתמול" : formatFriendlyDate(date);
 
   // "דלק 120" written in one line (amount left empty) is understood too.
-  const oneLine = !(value > 0) ? splitAmountLine(title) : null;
+  const oneLine = amountFromTitle || !(value > 0) ? splitAmountLine(title) : null;
   const finalValue = value > 0 ? value : Number(oneLine?.amount ?? 0);
   const finalTitle = oneLine ? oneLine.title : title;
 
@@ -142,7 +165,7 @@ export function MoneyForm({
           inputMode="decimal"
           enterKeyHint="next"
           value={amount}
-          onChange={(event) => setAmount(event.target.value)}
+          onChange={(event) => changeAmount(event.target.value)}
           onKeyDown={(event) => {
             // Enter on the amount moves on to "on what?" instead of saving.
             if (event.key === "Enter") {
@@ -161,7 +184,7 @@ export function MoneyForm({
         className="s-input"
         enterKeyHint="done"
         value={title}
-        onChange={(event) => setTitle(event.target.value)}
+        onChange={(event) => changeTitle(event.target.value)}
         placeholder={type === "expense" ? "על מה? למשל: דלק, או ״דלק 120״" : "מאיפה? למשל: משכורת"}
         aria-label={type === "expense" ? "על מה" : "מאיפה"}
       />
@@ -177,7 +200,9 @@ export function MoneyForm({
         <span>
           {categoryLabel(category)}
           {refundOf ? ` על ${categoryLabel(refundOf)}` : ""}
-          {guessed && !picked ? " (לפי מה שכתבת)" : ""} · {whenLabel}
+          {guessed && !picked ? " (לפי מה שכתבת)" : ""}
+          {/* No sure guess for what was written: say so, instead of a wrong category. */}
+          {type === "expense" && !guessed && !picked && words.trim() ? " (לא בטוח — אפשר לבחור)" : ""} · {whenLabel}
           {installments > 1 ? ` · ${installments} תשלומים` : ""}
           {fx.foreign ? ` · ${currencyName(fx.currency)}` : ""}
         </span>

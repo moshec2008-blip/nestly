@@ -513,6 +513,7 @@ export function useTasks() {
 
 export const EXPENSE_CATEGORIES = [
   "סופר",
+  "אוכל בחוץ",
   "חשבונות",
   "דירה",
   "הלוואות",

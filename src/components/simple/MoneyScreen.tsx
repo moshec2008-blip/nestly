@@ -123,6 +123,27 @@ export default function MoneyScreen() {
       setPlanningOpen(true);
     }
   }
+  // Arriving at /finance#transactions (or #receipts): the sections appear only after the
+  // family's data loads, so the browser's own jump finds nothing. Go there once they render,
+  // and again while the page above them is still filling in — until the person scrolls.
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (!id) return;
+    let stopped = false;
+    const stop = () => {
+      stopped = true;
+    };
+    const go = () => {
+      if (!stopped) document.getElementById(id)?.scrollIntoView({ block: "start" });
+    };
+    const timers = [0, 150, 400, 900].map((ms) => window.setTimeout(go, ms));
+    const events = ["wheel", "touchstart", "keydown", "mousedown"] as const;
+    events.forEach((name) => window.addEventListener(name, stop, { passive: true }));
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      events.forEach((name) => window.removeEventListener(name, stop));
+    };
+  }, []);
   const [adding, setAdding] = useState<"income" | "expense" | null>(null);
   const [selected, setSelected] = useState<FinanceTransaction | null>(null);
   const receipts = useReceipts();

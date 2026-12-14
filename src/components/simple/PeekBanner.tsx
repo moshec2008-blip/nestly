@@ -33,18 +33,27 @@ export default function PeekBanner() {
 
   return (
     <div ref={barRef} className="s-peek-banner" role="region" aria-label="מצב הדגמה">
-      <span className="s-peek-label">מצב הדגמה · משפחה לדוגמה</span>
+      {/* On a phone the long words fold away (s-peek-long), so the bar stays one line. */}
+      <span className="s-peek-label">
+        <span className="s-peek-long">מצב </span>הדגמה<span className="s-peek-long"> · משפחה לדוגמה</span>
+      </span>
       {GUIDE_VIDEO_READY && (
-        <button type="button" className="s-text-button s-peek-guide" onClick={openGuide}>
-          איך זה עובד? · 30 שניות
+        <button
+          type="button"
+          className="s-text-button s-peek-guide"
+          onClick={openGuide}
+          aria-label="איך זה עובד? · 30 שניות"
+        >
+          איך זה עובד?<span className="s-peek-long"> · 30 שניות</span>
         </button>
       )}
       <div className="s-peek-actions">
-        <button type="button" className="s-text-button" onClick={() => exitPeek()}>
-          למסך הכניסה
+        <button type="button" className="s-text-button" onClick={() => exitPeek()} aria-label="למסך הכניסה">
+          <span className="s-peek-long">למסך ה</span>כניסה
         </button>
         <button
           type="button"
+          aria-label="להתחיל עם Google"
           className="s-peek-start"
           onClick={() => {
             // Leave the look first: nothing from it moves to the new account.
@@ -57,7 +66,7 @@ export default function PeekBanner() {
               .catch(() => window.location.assign("/"));
           }}
         >
-          להתחיל עם Google
+          להתחיל<span className="s-peek-long"> עם Google</span>
         </button>
       </div>
     </div>
