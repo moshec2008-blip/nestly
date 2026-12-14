@@ -81,11 +81,14 @@ export function MoneyForm({
   type,
   onDone,
   category: presetCategory,
+  labels,
 }: {
   type: "income" | "expense";
   onDone: () => void;
   /** Start with this category chosen (e.g. "צדקה" from the maaser line). */
   category?: string;
+  /** Wording for a special use of the form, e.g. recording a donation. */
+  labels?: { placeholder: string; save: string };
 }) {
   const { add, transactions } = useMoney();
   const categories = type === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
@@ -185,7 +188,7 @@ export function MoneyForm({
         enterKeyHint="done"
         value={title}
         onChange={(event) => changeTitle(event.target.value)}
-        placeholder={type === "expense" ? "על מה? למשל: דלק, או ״דלק 120״" : "מאיפה? למשל: משכורת"}
+        placeholder={labels?.placeholder ?? (type === "expense" ? "על מה? למשל: דלק, או ״דלק 120״" : "מאיפה? למשל: משכורת")}
         aria-label={type === "expense" ? "על מה" : "מאיפה"}
       />
 
@@ -273,7 +276,7 @@ export function MoneyForm({
       )}
 
       <button type="submit" className="s-primary" disabled={!(finalValue > 0) || !fx.ready}>
-        {type === "expense" ? "שמירת ההוצאה" : "שמירת ההכנסה"}
+        {labels?.save ?? (type === "expense" ? "שמירת ההוצאה" : "שמירת ההכנסה")}
         {oneLine ? ` · ${fx.foreign ? formatForeign(finalValue, fx.currency) : formatMoney(finalValue)}` : ""}
       </button>
     </form>

@@ -6,6 +6,7 @@ import { INCOME_CATEGORIES, useMoney } from "@/components/simple/data";
 import { formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
 import { Icon } from "@/components/simple/icons";
 import { MoneyForm } from "@/components/simple/QuickAdd";
+import { REFUND_CATEGORY } from "@/components/simple/moneyMath";
 import {
   GIVING_CATEGORY,
   HOLIDAYS,
@@ -117,7 +118,14 @@ export default function SetAsideCard() {
         </div>
       )}
       {editing?.kind === "maaser" && <MaaserForm maaser={maaser} today={today} saveMaaser={saveMaaser} onDone={close} />}
-      {editing?.kind === "give" && <MoneyForm type="expense" category={GIVING_CATEGORY} onDone={close} />}
+      {editing?.kind === "give" && (
+        <MoneyForm
+          type="expense"
+          category={GIVING_CATEGORY}
+          labels={{ placeholder: "למי? למשל: קופת צדקה, או ״קופת צדקה 100״", save: "שמירת הנתינה" }}
+          onDone={close}
+        />
+      )}
       {editing?.kind === "goal" && (
         <GoalForm
           goal={editing.goal}
@@ -164,6 +172,12 @@ export default function SetAsideCard() {
   }
 
   const maaserNow = maaser ? maaserStatus(maaser, transactions) : null;
+  // The same donations maaserStatus counts, newest first, so the family can see to whom and when.
+  const gifts = maaser
+    ? transactions
+        .filter((item) => item.type === "expense" && item.category === GIVING_CATEGORY && item.date.slice(0, 7) >= maaser.startMonth)
+        .sort((a, b) => b.date.localeCompare(a.date))
+    : [];
   const sortedGoals = goals
     .map((goal) => ({ goal, status: goalStatus(goal, today) }))
     .sort((a, b) => a.status.date.localeCompare(b.status.date));
@@ -206,6 +220,20 @@ export default function SetAsideCard() {
               <button type="button" className="s-setaside-action" onClick={() => setEditing({ kind: "give" })}>
                 רישום נתינה
               </button>
+            )}
+            {gifts.length > 0 && (
+              <details className="s-gifts">
+                <summary className="s-text-button">הנתינות ({gifts.length})</summary>
+                <ul className="s-gifts-list">
+                  {gifts.map((gift) => (
+                    <li key={gift.id} className="s-gift">
+                      <span className="s-gift-title">{gift.title || GIVING_CATEGORY}</span>
+                      <span className="s-row-sub">{formatFriendlyDate(gift.date)}</span>
+                      <span className="s-money-amount">{formatMoney(gift.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             )}
           </li>
         )}
@@ -271,7 +299,8 @@ function MaaserForm({
 }) {
   const [percent, setPercent] = useState(maaser ? String(maaser.percent) : "");
   const [start, setStart] = useState(maaser?.startMonth ?? today.slice(0, 7));
-  const [excluded, setExcluded] = useState<string[]>(maaser?.excluded ?? []);
+  // A refund gives back money already spent, so a new setup starts with it not counted. The family can turn it on.
+  const [excluded, setExcluded] = useState<string[]>(maaser?.excluded ?? [REFUND_CATEGORY]);
   const value = toNumber(percent);
 
   function submit(event: FormEvent) {

@@ -3249,6 +3249,41 @@ h3 .s-icon {
 .s-setaside-note {
   margin: 4px 0 14px;
 }
+/* Donations recorded toward maaser: a quiet fold-out list under the maaser row. */
+.s-gifts {
+  margin: 0 18px 12px;
+}
+.s-gifts > summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 14px;
+}
+.s-gifts > summary::-webkit-details-marker {
+  display: none;
+}
+.s-gifts-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.s-gift {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--s-line);
+}
+.s-gift-title {
+  font-weight: 600;
+}
+.s-gift .s-row-sub {
+  grid-column: 1;
+}
+.s-gift .s-money-amount {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
 .s-choice-row {
   border: 1px solid var(--s-line);
   border-radius: 16px;
