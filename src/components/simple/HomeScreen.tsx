@@ -20,6 +20,9 @@ import { AddBar } from "@/components/simple/ShoppingScreen";
 import { CheckCircle } from "@/components/simple/ui";
 import { formatHebrewDate } from "@/utils/hebrewDate";
 import { Icon, type IconName } from "@/components/simple/icons";
+import { useE2EE } from "@/components/simple/EncryptionSheet";
+import { openPrivacy, privacyLine } from "@/components/simple/privacy";
+import { PEEK_SCOPE } from "@/lib/peekMode";
 
 const MONTH_NAME = new Intl.DateTimeFormat("he-IL", { month: "long" });
 const START_DISMISSED = "nestly-start-dismissed";
@@ -91,6 +94,7 @@ function WhenTile({ date, time, today }: { date: string; time?: string; today: s
 export default function HomeScreen() {
   const name = useMyName();
   const { membership } = useFamily();
+  const e2ee = useE2EE();
   const familySize = useFamilySize();
   const { items, add } = useShopping();
   const { tasks, toggle, followUp } = useTaskToggle();
@@ -209,6 +213,13 @@ export default function HomeScreen() {
           {name ? `, ${name}` : ""}
         </h2>
       </header>
+
+      {membership && (
+        <button type="button" className="h-trust" onClick={openPrivacy}>
+          <Icon name="lock" size={14} /> {privacyLine(e2ee, membership.familyId === PEEK_SCOPE)}
+          <span aria-hidden="true"> ‹</span>
+        </button>
+      )}
 
       {showStart && (
         <GettingStarted

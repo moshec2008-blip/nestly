@@ -1501,6 +1501,44 @@
   color: var(--s-ink-soft);
 }
 
+/* The calm privacy line under the greeting: opens the privacy sheet. */
+.h-trust {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--s-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--s-ink-soft);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* Privacy sheet: three plain answers. */
+.s-privacy {
+  display: grid;
+  gap: 10px;
+}
+.s-privacy-list {
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+.s-privacy-item dt {
+  font-weight: 700;
+  color: var(--s-ink);
+}
+.s-privacy-item dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--s-ink-soft);
+}
+
 .h-reminders {
   list-style: none;
   margin: 0;

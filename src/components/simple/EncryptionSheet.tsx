@@ -24,6 +24,7 @@ import {
   verifyFromThisDevice,
 } from "@/lib/e2ee/familyKeys";
 import { normalizeRecoveryCode } from "@/lib/e2ee/crypto";
+import PrivacyAnswers from "@/components/simple/PrivacyAnswers";
 
 export function useE2EE(): E2EEState {
   return useSyncExternalStore(
@@ -115,11 +116,13 @@ export default function EncryptionSheet({
   onClose,
   isOwner,
   myUserId,
+  demo = false,
 }: {
   open: boolean;
   onClose: () => void;
   isOwner: boolean;
   myUserId: string | null;
+  demo?: boolean;
 }) {
   const e2ee = useE2EE();
   const [busy, setBusy] = useState("");
@@ -244,6 +247,7 @@ export default function EncryptionSheet({
           </>
         ) : (
           <>
+            <PrivacyAnswers e2ee={e2ee} demo={demo} />
             <ProtectionSummary e2ee={e2ee} />
             {e2ee.kind === "available" && (
               <>

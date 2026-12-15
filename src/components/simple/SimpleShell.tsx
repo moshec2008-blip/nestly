@@ -5,6 +5,7 @@ import StartOver from "@/components/simple/StartOver";
 import EncryptionSheet, { EncryptionNotice, useE2EE } from "@/components/simple/EncryptionSheet";
 import PeekBanner from "@/components/simple/PeekBanner";
 import { PEEK_SCOPE, exitPeek } from "@/lib/peekMode";
+import { OPEN_PRIVACY_EVENT } from "@/components/simple/privacy";
 import { AdminUsers, usePresence } from "@/components/simple/AdminUsers";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -209,6 +210,13 @@ export default function SimpleShell({
     window.addEventListener("nestly:quick-add", onOpen);
     return () => window.removeEventListener("nestly:quick-add", onOpen);
   }, []);
+
+  // The home screen's privacy line opens the privacy sheet.
+  useEffect(() => {
+    const onOpen = () => setE2eeOpen(true);
+    window.addEventListener(OPEN_PRIVACY_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_PRIVACY_EVENT, onOpen);
+  }, []);
   const name =
     (session?.user.user_metadata?.full_name as string | undefined) ||
     session?.user.email?.split("@")[0] ||
@@ -360,6 +368,7 @@ export default function SimpleShell({
         onClose={() => setE2eeOpen(false)}
         isOwner={membership?.role === "owner"}
         myUserId={session?.user?.id ?? null}
+        demo={peek}
       />
       <EncryptionNotice onOpen={() => setE2eeOpen(true)} />
       {isAdmin && <AdminUsers open={usersOpen} onClose={() => setUsersOpen(false)} />}
