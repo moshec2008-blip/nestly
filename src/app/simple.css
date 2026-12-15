@@ -1532,6 +1532,21 @@
   font-weight: 700;
   color: var(--s-ink);
 }
+.s-privacy-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.s-privacy-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--s-line);
+  border-radius: 16px;
+}
+.s-privacy-confirm p {
+  margin: 0;
+}
 .s-privacy-item dd {
   margin: 2px 0 0;
   font-size: 15px;
