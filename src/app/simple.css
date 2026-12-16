@@ -508,8 +508,10 @@
   color: var(--s-on-primary) !important;
 }
 
-.s-addbar-button:disabled {
-  opacity: 0.35;
+/* Empty field: a soft, inviting button (pressing it puts the cursor in the field). */
+.s-addbar-button[data-empty="true"] {
+  background: var(--s-fill);
+  color: var(--s-primary) !important;
 }
 
 /* ---- Chips ---- */

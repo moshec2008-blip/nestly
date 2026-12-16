@@ -276,10 +276,8 @@ export default function MoneyScreen() {
         <ScanReceipt className="s-big-action" dataTour="scan" acceptDrops />
       </div>
       <div className="s-row-2 s-secondary-actions">
-        <button type="button" className="s-link-row s-income-link" onClick={() => setAdding("income")}>
-          <span>
-            <span aria-hidden="true">+</span> הוספת הכנסה
-          </span>
+        <button type="button" className="s-big-action s-big-in" onClick={() => setAdding("income")}>
+          <span aria-hidden="true">+</span> הוספת הכנסה
         </button>
         <ScanReceipt
           className="s-link-row"
