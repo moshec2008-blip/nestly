@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   formatQuantity,
   priceTrend,
@@ -257,9 +257,9 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
     .filter((title) => !onList.has(title))
     .slice(0, 6);
 
-  return (
+  // Ways to fill the list. With items to buy they go under the list, so in the store the list comes first.
+  const helpers = (
     <>
-      <AddBar placeholder="מה צריך לקנות?" onAdd={(title) => add(title)} dataTour="shop-add" />
       <div className="s-row-2 s-shop-entries">
         <ScanReceipt
           className="s-secondary-button"
@@ -273,7 +273,6 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
           <Icon name="star" /> בחרו מהקבועים
         </button>
       </div>
-      {toBuy.length < 3 && <p className="s-tip">אפשר כמה מוצרים יחד, עם פסיק: חלב, לחם, ביצים</p>}
 
       {regulars.length < 8 && (
         <button type="button" className="s-promo" onClick={openRegulars}>
@@ -300,148 +299,162 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
           </div>
         </div>
       )}
+    </>
+  );
 
-      <section className="s-card" data-tour="shop-list">
-        <header className="s-card-header">
-          <h2>לקנות</h2>
-          <div className="s-header-actions">
-            {toBuy.length > 0 && (
-              <a
-                className="s-share-pill"
-                href={whatsappLink(
-              groupedToBuy.map(([department, list]) => [
-                department,
-                list.map((item) =>
-                  unitOf(item) === "kg"
-                    ? `${item.title} ${formatQuantity(quantityOf(item), "kg")}`
-                    : quantityOf(item) > 1
-                      ? `${item.title} ×${quantityOf(item)}`
-                      : item.title
-                ),
-              ])
-            )}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <Icon name="send" size={16} /> שליחה בוואטסאפ
-              </a>
-            )}
-            <span className="s-count">{toBuy.length}</span>
-          </div>
-        </header>
-        {toBuy.length > 0 && estimateTotal > 0 && (
-          <div className="s-estimate">
-            <span>צפי לקנייה</span>
-            <strong>{wholeMoney.format(Math.round(estimateTotal))}</strong>
-            {unknownPrices > 0 && (
-              <small>{unknownPrices === 1 ? "מוצר אחד בלי מחיר ידוע" : `${unknownPrices} מוצרים בלי מחיר ידוע`}</small>
-            )}
-          </div>
-        )}
-        {toBuy.length === 0 ? (
-          <Empty icon="🧺" title="הרשימה ריקה" text="כתבו למעלה מה חסר, או בחרו מ״הקבועים שלנו״." />
-        ) : (
-          groupedToBuy.map(([department, list]) => (
-            <div key={department}>
-              <p className="s-dept">{department}</p>
-              <ul className="s-list">
-                {list.map((item) => (
-                  <li key={item.id} className="s-row" data-long={item.title.length > 24 ? "true" : undefined}>
-                    <CheckCircle checked={false} onToggle={() => toggle(item.id)} label={`סימון ${item.title} כנקנה`} />
-                    <button type="button" className="s-row-main" onClick={() => toggle(item.id)}>
-                      <span className="s-row-title">{item.title}</span>
-                      {(() => {
-                        const source = priceOf(item.title);
-                        const trend = priceTrend(source);
-                        if (!trend || !source) {
-                          return item.buyer ? <span className="s-row-sub">נוסף ע״י {item.buyer}</span> : null;
-                        }
-                        return (
-                          <span className="s-row-sub s-price-line">
-                            {money.format(trend.price * quantityOf(item))}
-                            <Trend change={trend.change} />
-                            {/* Matched by similar words: say which product the price is from. */}
-                            {source.title !== item.title.trim() && <span> · משוער, לפי ״{source.title}״</span>}
-                          </span>
-                        );
-                      })()}
-                    </button>
-                    <Stepper
-                      value={quantityOf(item)}
-                      unit={unitOf(item)}
-                      onChange={(value) => setQuantity(item.id, value)}
-                      onUnitChange={
-                        WEIGHABLE_DEPARTMENTS.has(department) ? (unit) => setUnit(item.id, unit) : undefined
-                      }
-                      label={item.title}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))
-        )}
-      </section>
-
-      {recorded !== null && (
-        <p className="s-saved-line s-paid-done" role="status">
-          ✓ {money.format(recorded)} נרשמו בכספים כהוצאה על הקנייה
-        </p>
-      )}
-
-      {unsettled.length > 0 && toBuy.length > 0 && !finishing && (
-        <button type="button" className="s-link-row s-card s-finish" onClick={() => setFinishing(true)}>
-          <span>סיימנו לקנות — לרשום כמה יצא</span>
-          <span aria-hidden="true">‹</span>
-        </button>
-      )}
-
-      {unsettled.length > 0 && (toBuy.length === 0 || finishing) && (
-        <PaidPrompt
-          title={`סיימתם לקנות? כמה יצא על ${unsettled.length === 1 ? "המוצר" : `${unsettled.length} המוצרים`}?`}
-          hint={
-            alreadyRecorded ? (
-              <>
-                כבר נרשמה הוצאה בסופר: {alreadyRecorded.title} · {money.format(alreadyRecorded.amount)}.{" "}
-                <button
-                  type="button"
-                  className="s-inline-link"
-                  onClick={() => {
-                    settle(unsettled.map((item) => item.id));
-                    setFinishing(false);
-                  }}
+  // Keyed, so moving them keeps their state (an open receipt scan stays open).
+  const helpersSlot = <Fragment key="helpers">{helpers}</Fragment>;
+  const listSlot = (
+    <Fragment key="list">
+        <section className="s-card" data-tour="shop-list">
+          <header className="s-card-header">
+            <h2>לקנות</h2>
+            <div className="s-header-actions">
+              {toBuy.length > 0 && (
+                <a
+                  className="s-share-pill"
+                  href={whatsappLink(
+                groupedToBuy.map(([department, list]) => [
+                  department,
+                  list.map((item) =>
+                    unitOf(item) === "kg"
+                      ? `${item.title} ${formatQuantity(quantityOf(item), "kg")}`
+                      : quantityOf(item) > 1
+                        ? `${item.title} ×${quantityOf(item)}`
+                        : item.title
+                  ),
+                ])
+              )}
+                  target="_blank"
+                  rel="noreferrer"
                 >
-                  זו הקנייה הזו — לא לרשום שוב
-                </button>
-              </>
-            ) : unsettledEstimate > 0
-              ? `לפי המחירים שאנחנו מכירים — בערך ${wholeMoney.format(Math.round(unsettledEstimate))}.`
-              : "ההוצאה תירשם בכספים בקטגוריית ״סופר״."
-          }
-          withPlace
-          extra={
-            <ScanReceipt
-              className="s-secondary-button"
-              label={
+                  <Icon name="send" size={16} /> שליחה בוואטסאפ
+                </a>
+              )}
+              <span className="s-count">{toBuy.length}</span>
+            </div>
+          </header>
+          {toBuy.length > 0 && estimateTotal > 0 && (
+            <div className="s-estimate">
+              <span>צפי לקנייה</span>
+              <strong>{wholeMoney.format(Math.round(estimateTotal))}</strong>
+              {unknownPrices > 0 && (
+                <small>{unknownPrices === 1 ? "מוצר אחד בלי מחיר ידוע" : `${unknownPrices} מוצרים בלי מחיר ידוע`}</small>
+              )}
+            </div>
+          )}
+          {toBuy.length === 0 ? (
+            <Empty icon="🧺" title="הרשימה ריקה" text="כתבו למעלה מה חסר, או בחרו מ״הקבועים שלנו״." />
+          ) : (
+            groupedToBuy.map(([department, list]) => (
+              <div key={department}>
+                <p className="s-dept">{department}</p>
+                <ul className="s-list">
+                  {list.map((item) => (
+                    <li key={item.id} className="s-row" data-long={item.title.length > 24 ? "true" : undefined}>
+                      <CheckCircle checked={false} onToggle={() => toggle(item.id)} label={`סימון ${item.title} כנקנה`} />
+                      <button type="button" className="s-row-main" onClick={() => toggle(item.id)}>
+                        <span className="s-row-title">{item.title}</span>
+                        {(() => {
+                          const source = priceOf(item.title);
+                          const trend = priceTrend(source);
+                          if (!trend || !source) {
+                            return item.buyer ? <span className="s-row-sub">נוסף ע״י {item.buyer}</span> : null;
+                          }
+                          return (
+                            <span className="s-row-sub s-price-line">
+                              {money.format(trend.price * quantityOf(item))}
+                              <Trend change={trend.change} />
+                              {/* Matched by similar words: say which product the price is from. */}
+                              {source.title !== item.title.trim() && <span> · משוער, לפי ״{source.title}״</span>}
+                            </span>
+                          );
+                        })()}
+                      </button>
+                      <Stepper
+                        value={quantityOf(item)}
+                        unit={unitOf(item)}
+                        onChange={(value) => setQuantity(item.id, value)}
+                        onUnitChange={
+                          WEIGHABLE_DEPARTMENTS.has(department) ? (unit) => setUnit(item.id, unit) : undefined
+                        }
+                        label={item.title}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))
+          )}
+        </section>
+
+        {recorded !== null && (
+          <p className="s-saved-line s-paid-done" role="status">
+            ✓ {money.format(recorded)} נרשמו בכספים כהוצאה על הקנייה
+          </p>
+        )}
+
+        {unsettled.length > 0 && toBuy.length > 0 && !finishing && (
+          <button type="button" className="s-link-row s-card s-finish" onClick={() => setFinishing(true)}>
+            <span>סיימנו לקנות — לרשום כמה יצא</span>
+            <span aria-hidden="true">‹</span>
+          </button>
+        )}
+
+        {unsettled.length > 0 && (toBuy.length === 0 || finishing) && (
+          <PaidPrompt
+            title={`סיימתם לקנות? כמה יצא על ${unsettled.length === 1 ? "המוצר" : `${unsettled.length} המוצרים`}?`}
+            hint={
+              alreadyRecorded ? (
                 <>
-                  <Icon name="camera" /> יש קבלה? לסרוק אותה במקום
+                  כבר נרשמה הוצאה בסופר: {alreadyRecorded.title} · {money.format(alreadyRecorded.amount)}.{" "}
+                  <button
+                    type="button"
+                    className="s-inline-link"
+                    onClick={() => {
+                      settle(unsettled.map((item) => item.id));
+                      setFinishing(false);
+                    }}
+                  >
+                    זו הקנייה הזו — לא לרשום שוב
+                  </button>
                 </>
-              }
-              onSaved={() => settle(unsettled.map((item) => item.id))}
-            />
-          }
-          onSave={(amount, place) => {
-            addMoney({ type: "expense", amount, title: place || "קנייה מהרשימה", category: "סופר", date: todayIso() });
-            settle(unsettled.map((item) => item.id));
-            setRecorded(amount);
-            setFinishing(false);
-          }}
-          onSkip={() => {
-            settle(unsettled.map((item) => item.id));
-            setFinishing(false);
-          }}
-        />
-      )}
+              ) : unsettledEstimate > 0
+                ? `לפי המחירים שאנחנו מכירים — בערך ${wholeMoney.format(Math.round(unsettledEstimate))}.`
+                : "ההוצאה תירשם בכספים בקטגוריית ״סופר״."
+            }
+            withPlace
+            extra={
+              <ScanReceipt
+                className="s-secondary-button"
+                label={
+                  <>
+                    <Icon name="camera" /> יש קבלה? לסרוק אותה במקום
+                  </>
+                }
+                onSaved={() => settle(unsettled.map((item) => item.id))}
+              />
+            }
+            onSave={(amount, place) => {
+              addMoney({ type: "expense", amount, title: place || "קנייה מהרשימה", category: "סופר", date: todayIso() });
+              settle(unsettled.map((item) => item.id));
+              setRecorded(amount);
+              setFinishing(false);
+            }}
+            onSkip={() => {
+              settle(unsettled.map((item) => item.id));
+              setFinishing(false);
+            }}
+          />
+        )}
+    </Fragment>
+  );
+
+  return (
+    <>
+      <AddBar placeholder="מה צריך לקנות?" onAdd={(title) => add(title)} dataTour="shop-add" />
+      {toBuy.length < 3 && <p className="s-tip">אפשר כמה מוצרים יחד, עם פסיק: חלב, לחם, ביצים</p>}
+      {toBuy.length === 0 ? [helpersSlot, listSlot] : [listSlot, helpersSlot]}
 
       {bought.length > 0 && (
         <section className="s-card s-card-quiet">
