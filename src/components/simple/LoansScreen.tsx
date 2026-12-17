@@ -637,6 +637,7 @@ export function PersonDetail({
   const balance = personBalances(mine)[0]?.balance ?? 0;
   const topics = topicBalances(entries, name).filter((row) => row.topic || row.balance !== 0);
   const open = mine.filter((entry) => entry.kind === "expected" && !entry.closed);
+  const [exporting, setExporting] = useState(false);
 
   return (
     <div className="s-form">
@@ -666,6 +667,21 @@ export function PersonDetail({
           + רישום חדש עם {name}
         </button>
       )}
+      <button
+        type="button"
+        className="s-text-button s-center"
+        disabled={exporting}
+        onClick={async () => {
+          setExporting(true);
+          try {
+            await downloadLoansReport(entries, name);
+          } finally {
+            setExporting(false);
+          }
+        }}
+      >
+        {exporting ? "מכין…" : `הורדת דוח של ${name} (Excel)`}
+      </button>
       <ul className="s-list">
         {mine.map((entry) => (
           <EntryRow key={entry.id} entry={entry} disabled={!canEdit} onOpen={() => onOpen(entry)} />

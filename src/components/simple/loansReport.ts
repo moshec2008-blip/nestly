@@ -49,7 +49,9 @@ export function buildLoansReport(entries: LoanEntry[]): LoansSheet[] {
   ];
 }
 
-export async function downloadLoansReport(entries: LoanEntry[]): Promise<"shared" | "downloaded" | "cancelled"> {
+/** `person`: only that person's lines, to send them their own statement. */
+export async function downloadLoansReport(all: LoanEntry[], person?: string): Promise<"shared" | "downloaded" | "cancelled"> {
+  const entries = person ? all.filter((entry) => entry.person.trim() === person) : all;
   const { default: writeXlsxFile } = await import("write-excel-file/browser");
   const sheets = buildLoansReport(entries).map((sheet) => ({ ...sheet, rightToLeft: true, stickyRowsCount: 1 }));
   const blob = await writeXlsxFile(sheets, { fontFamily: "Arial", fontSize: 11 }).toBlob();

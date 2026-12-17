@@ -1,0 +1,22 @@
+// Per-person Excel statement from the loans ledger: only that person's lines.
+const { chromium, devices } = require('playwright');
+const fs = require('fs'), os = require('os'), path = require('path');
+const L = 'nestly:preview:nestly-loans';
+let fail = 0; const ok = (c, m, d) => { console.log(c ? 'PASS' : 'FAIL', m, c ? '' : (d || '')); if (!c) fail++; };
+const at = new Date().toISOString();
+(async () => { const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['Desktop Chrome'], acceptDownloads: true });
+ await ctx.addInitScript(([L, at]) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded', '1'); localStorage.setItem('nestly-active-user-scope', 'preview');
+   for (const s of ['home', 'finance']) localStorage.setItem('nestly-tour-' + s, 'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787', 'seen');
+   const e = (id, person, amount) => ({ id, kind: 'lent', person, topic: '', amount, date: '2026-12-01', method: 'מזומן', createdAt: at, updatedAt: at });
+   localStorage.setItem(L, JSON.stringify([e('e1', 'דוד', 5000), e('e2', 'רונית', 1234.5)])); }, [L, at]);
+ const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+ await p.goto('http://localhost:3100/wealth', { waitUntil: 'networkidle' }); await p.waitForTimeout(500);
+ await p.click('.s-card:has(#bal-debts) .s-row:has-text("דוד")'); await p.waitForTimeout(300);
+ const btn = p.locator('.s-sheet button:has-text("הורדת דוח של דוד")'); ok(await btn.count() === 1, 'person sheet has the statement button');
+ const [dl] = await Promise.all([p.waitForEvent('download'), btn.click()]);
+ const f = path.join(os.tmpdir(), 'person-report.xlsx'); await dl.saveAs(f);
+ const xml = require('child_process').execSync(`unzip -p ${f} xl/sharedStrings.xml xl/worksheets/*.xml`).toString();
+ ok(xml.includes('דוד') && !xml.includes('רונית'), 'file holds only that person');
+ ok(/5000/.test(xml) && !/1234/.test(xml), 'amounts are his only');
+ ok(errs.length === 0, 'no page errors', errs.join('|'));
+ await b.close(); process.exit(fail ? 1 : 0); })();
