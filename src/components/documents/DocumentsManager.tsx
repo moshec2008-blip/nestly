@@ -949,6 +949,12 @@ export default function DocumentsManager() {
           מסמכים מקבלים תוקף, תזכורות, קישורים לכספים/בריאות/רכבים וסיכום חכם
           לבדיקה לפני שמירה.
         </p>
+        <p
+          role="note"
+          className="mt-2 rounded-2xl bg-[#fff4df] px-3 py-2 text-sm font-bold leading-6 text-[#7a5212]"
+        >
+          הקבצים נשמרים רק במכשיר הזה ולא נכללים בגיבוי.
+        </p>
       </div>
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
