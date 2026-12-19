@@ -147,13 +147,23 @@ export default function ImportList({ className = "s-secondary-button" }: { class
                       className="s-input"
                       style={{ width: "4.5rem", flex: "none" }}
                       inputMode="decimal"
-                      aria-label={row.unit === "kg" ? "ק״ג" : "כמות"}
+                      aria-label="כמות"
                       value={String(row.quantity)}
                       onChange={(event) => {
                         const value = Number(event.target.value.replace(",", "."));
                         if (value > 0) update(row.id, { quantity: value });
                       }}
                     />
+                    <select
+                      className="s-input"
+                      style={{ width: "4.8rem", flex: "none" }}
+                      aria-label="יחידה"
+                      value={row.unit}
+                      onChange={(event) => update(row.id, { unit: event.target.value as Unit })}
+                    >
+                      <option value="unit">יח׳</option>
+                      <option value="kg">ק״ג</option>
+                    </select>
                   </li>
                 ))}
               </ul>

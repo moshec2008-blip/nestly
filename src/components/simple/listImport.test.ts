@@ -29,4 +29,16 @@ describe("parseShoppingList", () => {
   it("empty text gives nothing", () => {
     expect(parseShoppingList("  \n\n")).toEqual([]);
   });
+  it("understands every way of writing kilos and grams", () => {
+    const kg = (t: string) => names(t)[0];
+    for (const t of ["עגבניות 2 ק''ג", "עגבניות 2 ק.ג", "עגבניות 2 ק”ג", '2 ק"ג עגבניות', "עגבניות 2 קילו", "עגבניות - 2 קילוגרם", "עגבניות 2kg", "2 קג עגבניות"]) {
+      expect(kg(t), t).toBe("עגבניות|2|kg");
+    }
+    expect(kg("קילו עגבניות")).toBe("עגבניות|1|kg");
+    expect(kg("חצי קילו גבינה")).toBe("גבינה|0.5|kg");
+    expect(kg("רבע קילו שקדים")).toBe("שקדים|0.25|kg");
+    expect(kg("קילו וחצי בשר")).toBe("בשר|1.5|kg");
+    expect(kg("עגבניות 500 גרם")).toBe("עגבניות|0.5|kg");
+    expect(kg("עגבניות 1/2 ק\"ג")).toBe("עגבניות|0.5|kg");
+  });
 });

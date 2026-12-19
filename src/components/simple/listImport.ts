@@ -17,6 +17,28 @@ function toNumber(raw: string) {
   return Number(raw.replace(",", "."));
 }
 
+const KG_WORD = "ק״ג";
+
+/** Every way of writing kilos or grams, as "<number> ק״ג" so the rest of the parser sees one form. */
+function normalizeWeight(input: string): string {
+  let line = input
+    // ק"ג written with any quote mark, dots or none (ק''ג, ק.ג, ק”ג, קג)
+    .replace(/ק\s*[.'"״”“׳’‘`]*\s*ג(?![א-ת])/g, KG_WORD)
+    .replace(/(?<![א-ת])(?:קילוגרם|קילו)(?![א-ת])/g, KG_WORD)
+    .replace(/(\d)\s*kg\b/gi, `$1 ${KG_WORD}`);
+  // Words: "חצי ק״ג גבינה", "רבע ק״ג", "ק״ג וחצי", "ק״ג עגבניות" (= 1)
+  line = line
+    .replace(new RegExp(`(?<![א-ת])חצי ${KG_WORD}`), `0.5 ${KG_WORD}`)
+    .replace(new RegExp(`(?<![א-ת])רבע ${KG_WORD}`), `0.25 ${KG_WORD}`)
+    .replace(new RegExp(`${KG_WORD} וחצי`), `1.5 ${KG_WORD}`)
+    .replace(new RegExp(`^${KG_WORD}\\s+(?=\\S)`), `1 ${KG_WORD} `);
+  // Fractions "1/2 ק״ג"
+  line = line.replace(/(\d+)\/(\d+)(?=\s*ק״ג)/, (_, a, b) => String(Number(a) / (Number(b) || 1)));
+  // Grams: "500 גרם" -> 0.5 ק״ג
+  line = line.replace(/(\d+(?:[.,]\d+)?)\s*(?:גרם|גר׳|גר'|gr?)(?![א-ת])/gi, (_, n) => `${Math.round((toNumber(n) / 1000) * 1000) / 1000} ${KG_WORD}`);
+  return line;
+}
+
 /** One cleaned line -> a product, or null when it is not one. */
 function parseLine(raw: string): ListItem | null {
   let line = raw.replace(CHAT_PREFIX, "").replace(/[\u200e\u200f]/g, "").trim();
@@ -25,6 +47,8 @@ function parseLine(raw: string): ListItem | null {
   if (/[:：]$/.test(line)) return null; // a heading such as "סופר:"
   line = line.replace(/\p{Extended_Pictographic}/gu, "").replace(/\s+/g, " ").trim();
   if (!line) return null;
+
+  line = normalizeWeight(line);
 
   let quantity = 1;
   let unit: Unit = "unit";

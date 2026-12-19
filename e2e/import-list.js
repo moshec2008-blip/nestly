@@ -29,6 +29,14 @@ let fail = 0; const ok = (c, m, d) => { console.log(c ? 'PASS' : 'FAIL', m, c ? 
  await p.click('.s-sheet .s-primary:has-text("הוספת 2 מוצרים")'); await p.waitForTimeout(400);
  list = await items(); const kg = list.find(i => i.title === 'עגבניות');
  ok(list.length === 4 && kg && kg.unit === 'kg' && Number(kg.quantity) === 1.5, 'photo items added, weight kept', JSON.stringify(kg));
+ await p.click('.s-import-list'); await p.waitForTimeout(250);
+ await p.fill('#import-list-text', "פלפל 2 ק''ג\nחצי קילו גבינה\nבמבה 3"); await p.click('.s-sheet .s-primary:has-text("סידור לפי מוצרים")'); await p.waitForTimeout(250);
+ const units = await p.locator('.s-sheet select').evaluateAll((els) => els.map((e) => e.value));
+ ok(JSON.stringify(units) === JSON.stringify(['kg', 'kg', 'unit']), 'the review shows kilos apart from units', units.join(','));
+ await p.locator('.s-sheet select').nth(2).selectOption('kg');
+ await p.click('.s-sheet .s-primary:has-text("הוספת 3 מוצרים")'); await p.waitForTimeout(400);
+ const L2 = await items(); const f = (t) => L2.find((i) => i.title === t);
+ ok(f('פלפל').unit === 'kg' && Number(f('פלפל').quantity) === 2 && f('גבינה').unit === 'kg' && Number(f('גבינה').quantity) === 0.5 && f('במבה').unit === 'kg', 'kilos kept on the list, and a unit can be changed', JSON.stringify([f('פלפל'), f('גבינה')]));
  // shared from WhatsApp (manifest share_target): lands on the review, URL cleaned
  const man = await (await p.request.get('http://localhost:3100/manifest.webmanifest')).json();
  ok(man.share_target && man.share_target.action === '/shopping' && man.share_target.params.text === 'shared', 'manifest declares a share target');
