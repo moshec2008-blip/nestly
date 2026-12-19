@@ -578,6 +578,28 @@ export function attachReceiptPhotos(receiptId: string, photos: string[]): boolea
   );
 }
 
+/** Change a saved receipt's merchant, date or total. */
+export function updateReceipt(id: string, patch: Partial<Pick<ScannedReceipt, "merchant" | "date" | "total">>): boolean {
+  return mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) =>
+    current.map((item) => (item.id === id ? { ...item, ...patch } : item))
+  );
+}
+
+/** Remove a receipt. With `withExpense` the expense it created goes too; otherwise it stays, unlinked. */
+export function removeReceipt(id: string, withExpense: boolean): boolean {
+  const expenseId = readStorageArray<ScannedReceipt>(storageKeys.receipts, [], isScannedReceipt).find(
+    (item) => item.id === id
+  )?.expenseId;
+  if (expenseId && withExpense) {
+    mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) =>
+      current.filter((item) => item.id !== expenseId)
+    );
+  }
+  return mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) =>
+    current.filter((item) => item.id !== id)
+  );
+}
+
 /** Add an expense and return its id (used to link a scanned receipt). */
 export function addExpenseNow(input: MoneyInput): string {
   const created = toTransactions(input, "receipt_scan");
