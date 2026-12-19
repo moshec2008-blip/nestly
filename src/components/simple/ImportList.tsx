@@ -140,12 +140,12 @@ export default function ImportList({ className = "s-secondary-button" }: { class
             <>
               <ul className="s-list">
                 {rows.map((row) => (
-                  <li key={row.id} className="s-row-2">
-                    <input type="checkbox" checked={row.on} aria-label={`להוסיף את ${row.name}`} onChange={(event) => update(row.id, { on: event.target.checked })} />
-                    <input className="s-input" aria-label="שם המוצר" value={row.name} onChange={(event) => update(row.id, { name: event.target.value })} />
+                  <li key={row.id} style={{ display: "flex", alignItems: "center", gap: "0.5rem", padding: "0.25rem 0" }}>
+                    <input type="checkbox" style={{ width: "1.4rem", height: "1.4rem", flex: "none" }} checked={row.on} aria-label={`להוסיף את ${row.name}`} onChange={(event) => update(row.id, { on: event.target.checked })} />
+                    <input className="s-input" style={{ flex: 1, minWidth: 0 }} aria-label="שם המוצר" value={row.name} onChange={(event) => update(row.id, { name: event.target.value })} />
                     <input
                       className="s-input"
-                      style={{ maxWidth: "5rem" }}
+                      style={{ width: "4.5rem", flex: "none" }}
                       inputMode="decimal"
                       aria-label={row.unit === "kg" ? "ק״ג" : "כמות"}
                       value={String(row.quantity)}
