@@ -20,6 +20,7 @@ import {
   normalizeDepartment,
 } from "@/components/simple/departments";
 import ScanReceipt from "@/components/simple/ScanReceipt";
+import ImportList from "@/components/simple/ImportList";
 import PaidPrompt from "@/components/simple/PaidPrompt";
 import { addDays, todayIso } from "@/components/simple/format";
 import SwipeRow from "@/components/simple/SwipeRow";
@@ -282,6 +283,7 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
           <Icon name="star" /> בחרו מהקבועים
         </button>
       </div>
+      <ImportList className="s-secondary-button s-center" />
 
       {regulars.length < 8 && (
         <button type="button" className="s-promo" onClick={openRegulars}>

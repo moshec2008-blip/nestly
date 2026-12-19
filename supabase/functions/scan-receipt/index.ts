@@ -72,6 +72,19 @@ The photo may show only part of a long supermarket receipt: still return every
 item you can read. If the final total is not visible, return the sum of the
 visible line items. If the image is not a receipt or bill, set isReceipt to false.`;
 
+// A handwritten or printed shopping list (or a screenshot of one) instead of a receipt.
+const listPrompt = `You read a shopping list from a photo or screenshot: handwriting, a printed note
+or a chat message, usually in Hebrew. Return every product on it as a separate item with a short,
+everyday Hebrew name a family would write on a shopping list. quantity is the count written next to
+it (1 when none); for produce, meat or fish written with kg set unit to "kg" and quantity to the weight.
+Put each item in its supermarket department. Ignore headings, names, dates, crossed-out lines,
+and anything that is not a product. Never invent products that are not written.`;
+const listSchema = {
+  type: "OBJECT",
+  properties: { items: schema.properties.items },
+  required: ["items"],
+};
+
 // Fast answers: receipts need reading, not long reasoning.
 function thinkingFor(model: string) {
   return model.startsWith("gemini-3") ? { thinkingLevel: "minimal" } : { thinkingBudget: 0 };
@@ -123,7 +136,7 @@ Deno.serve(async (req) => {
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) return json({ error: "setup", message: "הסריקה עוד לא הוגדרה בשרת." }, 503);
 
-  let body: { image?: string; mimeType?: string; images?: Array<{ data?: string; mimeType?: string }> };
+  let body: { mode?: string; image?: string; mimeType?: string; images?: Array<{ data?: string; mimeType?: string }> };
   try {
     body = await req.json();
   } catch {
@@ -144,6 +157,8 @@ Deno.serve(async (req) => {
     return json({ error: "input", message: "אפשר לסרוק תמונה או PDF בלבד." }, 415);
   }
 
+  const listMode = body.mode === "list";
+
   // 3. The family's daily limit on automatic reading.
   const limitMessage = await aiLimitMessage(supabase, "קבלות");
   if (limitMessage) return json({ error: "family-limit", message: limitMessage }, 429);
@@ -161,7 +176,7 @@ Deno.serve(async (req) => {
             {
               role: "user",
               parts: [
-                { text: images.length > 1 ? `${prompt}\n\nThese ${images.length} photos are consecutive parts of ONE long receipt, in order from top to bottom. Consecutive photos OVERLAP: a line that appears at the bottom of one photo and again at the top of the next is the SAME line - count it once. Return one combined receipt; the final total and the date are usually in the last photo.` : prompt },
+                { text: listMode ? (images.length > 1 ? `${listPrompt}\n\nThese photos are consecutive parts of ONE list: return one combined list.` : listPrompt) : images.length > 1 ? `${prompt}\n\nThese ${images.length} photos are consecutive parts of ONE long receipt, in order from top to bottom. Consecutive photos OVERLAP: a line that appears at the bottom of one photo and again at the top of the next is the SAME line - count it once. Return one combined receipt; the final total and the date are usually in the last photo.` : prompt },
                 ...images.map((item) => ({ inlineData: { mimeType: item.mimeType, data: item.data } })),
               ],
             },
@@ -169,7 +184,7 @@ Deno.serve(async (req) => {
           generationConfig: {
             temperature: 0,
             responseMimeType: "application/json",
-            responseSchema: schema,
+            responseSchema: listMode ? listSchema : schema,
             thinkingConfig: thinkingFor(model),
           },
         }),

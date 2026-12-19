@@ -1,0 +1,33 @@
+// "ייבוא רשימה": pasted WhatsApp text and a photo (AI reply mocked) both end in a review, then the shopping list.
+const { chromium, devices } = require('playwright');
+const K = 'nestly:preview:beit-cohen-shor-shopping-items';
+let fail = 0; const ok = (c, m, d) => { console.log(c ? 'PASS' : 'FAIL', m, c ? '' : (d || '')); if (!c) fail++; };
+(async () => { const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 14'] });
+ await ctx.addInitScript(() => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded', '1'); localStorage.setItem('nestly-active-user-scope', 'preview');
+   for (const s of ['home', 'finance', 'shopping']) localStorage.setItem('nestly-tour-' + s, 'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787', 'seen'); });
+ let sentMode = null;
+ await ctx.route('**/functions/v1/scan-receipt', async (r) => { sentMode = JSON.parse(r.request().postData()).mode;
+   r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, analysis: { items: [{ name: 'גבינה צהובה', quantity: 1 }, { name: 'עגבניות', quantity: 1.5, unit: 'kg' }] } }) }); });
+ const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+ await p.goto('http://localhost:3100/shopping', { waitUntil: 'networkidle' }); await p.waitForTimeout(400);
+ const items = async () => JSON.parse(await p.evaluate((k) => localStorage.getItem(k) || '[]', K));
+ await p.click('.s-import-list'); await p.waitForTimeout(250);
+ await p.fill('#import-list-text', '[1/2/2026, 12:30] שרה: חלב 2\n<מדיה הושמטה>\n- לחם\nביצים');
+ await p.click('.s-sheet .s-primary:has-text("סידור לפי מוצרים")'); await p.waitForTimeout(250);
+ ok(await p.locator('.s-sheet li').count() === 3, 'three products found');
+ ok((await items()).length === 0, 'nothing on the list before approval');
+ await p.locator('.s-sheet li').nth(2).locator('input[type=checkbox]').uncheck();
+ await p.click('.s-sheet .s-primary:has-text("הוספת 2 מוצרים")'); await p.waitForTimeout(400);
+ let list = await items(); const t = list.map(i => `${i.title}|${i.quantity}`).sort();
+ ok(JSON.stringify(t) === JSON.stringify(['חלב|2', 'לחם|1']), 'approved products are on the list, the unchecked one is not', t.join(','));
+ // photo
+ await p.click('.s-import-list'); await p.waitForTimeout(250);
+ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+ await p.setInputFiles('.s-sheet input[type=file]', { name: 'note.png', mimeType: 'image/png', buffer: png }); await p.waitForTimeout(1500);
+ ok(sentMode === 'list', 'the photo is sent as a list, not a receipt', sentMode);
+ ok(await p.locator('.s-sheet li').count() === 2, 'the photo gave two products');
+ await p.click('.s-sheet .s-primary:has-text("הוספת 2 מוצרים")'); await p.waitForTimeout(400);
+ list = await items(); const kg = list.find(i => i.title === 'עגבניות');
+ ok(list.length === 4 && kg && kg.unit === 'kg' && Number(kg.quantity) === 1.5, 'photo items added, weight kept', JSON.stringify(kg));
+ ok(errs.length === 0, 'no page errors', errs.join('|'));
+ await b.close(); process.exit(fail ? 1 : 0); })();
