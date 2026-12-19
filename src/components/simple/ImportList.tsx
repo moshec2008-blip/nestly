@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useShopping, type Unit } from "@/components/simple/data";
 import { Icon } from "@/components/simple/icons";
 import { parseShoppingList, type ListItem } from "@/components/simple/listImport";
@@ -33,7 +33,31 @@ export default function ImportList({ className = "s-secondary-button" }: { class
     setRows(items.map((item) => ({ ...item, id: nextId.current++, on: true })));
   };
 
+  // Shared into the app from WhatsApp or another app (manifest share_target): open straight on the review.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const url = new URL(window.location.href);
+      // The title is left out: apps send a chat or sender name there, not a product.
+      const shared = url.searchParams.get("shared") ?? "";
+      if (!shared.trim()) return;
+      setText(shared);
+      setOpen(true);
+      show(parseShoppingList(shared));
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // The shared text stays in the address until the sheet is closed: the list screen may remount while it loads.
+  const forgetShared = () => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("shared") && !url.searchParams.has("sharedTitle")) return;
+    url.searchParams.delete("shared");
+    url.searchParams.delete("sharedTitle");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  };
+
   const reset = () => {
+    forgetShared();
     setText("");
     setRows(null);
     setError("");

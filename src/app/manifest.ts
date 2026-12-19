@@ -14,6 +14,13 @@ export default function manifest(): MetadataRoute.Manifest {
     dir: "rtl",
     background_color: "#f6f7f9",
     theme_color: "#111827",
+    // "Share" in WhatsApp (or any app) lists Nestly: the shared text opens the shopping import.
+    // Works where the app is installed (Android); iPhone has no share targets, so it stays paste.
+    share_target: {
+      action: "/shopping",
+      method: "GET",
+      params: { title: "sharedTitle", text: "shared" },
+    },
     icons: [
       {
         src: "/icon-192.png?v=2",

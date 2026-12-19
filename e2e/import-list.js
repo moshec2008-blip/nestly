@@ -29,5 +29,13 @@ let fail = 0; const ok = (c, m, d) => { console.log(c ? 'PASS' : 'FAIL', m, c ? 
  await p.click('.s-sheet .s-primary:has-text("הוספת 2 מוצרים")'); await p.waitForTimeout(400);
  list = await items(); const kg = list.find(i => i.title === 'עגבניות');
  ok(list.length === 4 && kg && kg.unit === 'kg' && Number(kg.quantity) === 1.5, 'photo items added, weight kept', JSON.stringify(kg));
+ // shared from WhatsApp (manifest share_target): lands on the review, URL cleaned
+ const man = await (await p.request.get('http://localhost:3100/manifest.webmanifest')).json();
+ ok(man.share_target && man.share_target.action === '/shopping' && man.share_target.params.text === 'shared', 'manifest declares a share target');
+ await p.goto('http://localhost:3100/shopping?sharedTitle=' + encodeURIComponent('שרה') + '&shared=' + encodeURIComponent('גזר 2\nמלפפונים'), { waitUntil: 'networkidle' }); await p.waitForTimeout(600);
+ ok(await p.locator('.s-sheet li').count() === 2 && /מה להוסיף/.test(await p.locator('.s-sheet').innerText()), 'a shared text opens straight on the review');
+ await p.click('.s-sheet .s-primary:has-text("הוספת 2 מוצרים")'); await p.waitForTimeout(400);
+ ok(!/shared/.test(p.url()), 'the shared text is removed from the address once done');
+ ok((await items()).some(i => i.title === 'גזר' && Number(i.quantity) === 2), 'shared products added');
  ok(errs.length === 0, 'no page errors', errs.join('|'));
  await b.close(); process.exit(fail ? 1 : 0); })();
