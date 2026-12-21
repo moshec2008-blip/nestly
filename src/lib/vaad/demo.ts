@@ -1,0 +1,62 @@
+// Fictional building for the open demo at /vaad. Lives in this page's memory only:
+// nothing is read from, or written to, a family, the server or the device.
+import type { Backend, BuildingRow, Change, VaadRecord } from "@/lib/vaad/backend";
+import { monthIndex, monthOf } from "@/lib/vaad/model";
+import { todayIso } from "@/components/simple/format";
+
+const NAMES = ["ארז", "ברוש", "גפן", "דקל", "הדס", "זית", "חרוב", "לימון", "אורן", "ערבה", "רימון", "שקד"];
+
+export function createDemoBackend(): Backend {
+  const now = monthIndex(todayIso().slice(0, 7));
+  const start = monthOf(now - 5);
+  const buildings: BuildingRow[] = [
+    { id: "demo", name: "רחוב הדוגמה 1", data: { perFloor: 4, start, fees: [{ from: start, amount: 250 }], opening: 3200, payInfo: "מזומן, העברה או הוראת קבע" } },
+  ];
+  const store = new Map<string, Map<string, VaadRecord>>([["demo", new Map()]]);
+  const put = (building: string, change: Change) => {
+    const rows = store.get(building)!;
+    const key = `${change.kind}/${change.id}`;
+    if (change.deleted) rows.delete(key);
+    else rows.set(key, { kind: change.kind, id: change.id, data: change.data });
+  };
+
+  // How many of the six months each apartment paid. No phone numbers: a made-up one could be somebody's.
+  const paidMonths = [6, 6, 6, 5, 6, 6, 2, 6, 5, 6, 6, 6];
+  NAMES.forEach((name, i) => {
+    const renter = i === 5;
+    put("demo", {
+      kind: "account",
+      id: `a${i + 1}`,
+      data: { unit: `a${i + 1}`, num: String(i + 1), name: `משפחת ${name}`, tenure: renter ? "renter" : "owner", ...(renter ? { landlord: "בעל הדירה" } : {}), start },
+    });
+    for (let m = 0; m < paidMonths[i]; m += 1) {
+      put("demo", { kind: "payment", id: `p${i + 1}-${m}`, data: { account: `a${i + 1}`, amount: 250, date: `${monthOf(now - 5 + m)}-01`, how: i % 3 ? "הוראת קבע" : "מזומן" } });
+    }
+  });
+  for (let m = 0; m < 6; m += 1) {
+    const month = monthOf(now - 5 + m);
+    put("demo", { kind: "expense", id: `clean${m}`, data: { amount: 1400, date: `${month}-01`, category: "ניקיון", note: "חדר מדרגות" } });
+    if (m % 2) put("demo", { kind: "expense", id: `power${m}`, data: { amount: 620, date: `${month}-01`, category: "חשמל", note: "" } });
+  }
+  put("demo", { kind: "project", id: "roof", data: { name: "איטום הגג", amount: 600, date: `${monthOf(now - 1)}-01`, payer: "landlord" } });
+  for (let i = 1; i <= 7; i += 1) {
+    put("demo", { kind: "project_payment", id: `r${i}`, data: { project: "roof", unit: `a${i}`, amount: 600, date: `${monthOf(now)}-01`, how: "העברה" } });
+  }
+  put("demo", { kind: "fault", id: "f1", data: { title: "נורה שרופה בלובי", date: `${monthOf(now)}-01`, urgent: false, handler: "", status: "open" } });
+  put("demo", { kind: "fault", id: "f2", data: { title: "המעלית נעצרת בקומה 2", date: `${monthOf(now)}-01`, urgent: true, handler: "חברת המעליות", status: "working" } });
+
+  return {
+    open: async () => ({ canCreate: true, buildings: buildings.map((item) => ({ ...item })) }),
+    load: async (id) => [...store.get(id)!.values()],
+    write: async (id, changes) => changes.forEach((change) => put(id, change)),
+    createBuilding: async (name, data) => {
+      const id = `demo-${buildings.length}`;
+      buildings.push({ id, name, data });
+      store.set(id, new Map());
+      return id;
+    },
+    saveBuilding: async (id, name, data) => {
+      buildings[buildings.findIndex((item) => item.id === id)] = { id, name, data };
+    },
+  };
+}

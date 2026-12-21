@@ -2,6 +2,7 @@
 
 import { enterPeek } from "@/lib/peekMode";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
 import {
@@ -567,6 +568,12 @@ function ConnectionError({ onRetry }: { onRetry: () => void }) {
 
 export default function FamilyGate({ children }: { children: ReactNode }) {
   const { phase, session, retry, recovering, membership } = useFamily();
+  const pathname = usePathname();
+
+  // The building committee's demo: fictional data in memory, open to anyone with the link.
+  if (pathname === "/vaad") {
+    return <>{children}</>;
+  }
 
   if (recovering && session) {
     return <SetNewPassword />;

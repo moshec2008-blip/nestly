@@ -1,0 +1,80 @@
+// The open /vaad demo on a normal build (not the preview one): no account, no server, all flows.
+//   npx next build && npx next start -p 3100 ; node e2e/vaad.js
+const { chromium, devices } = require('playwright');
+const BASE = process.env.BASE || 'http://localhost:3100', SHOTS = process.env.SHOTS;
+let bad = 0;
+const ok = (name, pass, extra = '') => { if (!pass) bad++; console.log(pass ? '  ok  ' : '  FAIL', name, extra); };
+async function run(b, name, opts) {
+  const out = []; const say = (n, p, e) => out.push([`${name}: ${n}`, p, e]);
+  const ctx = await b.newContext({ ...opts, locale: 'he-IL' });
+  const calls = [];
+  // Nothing leaves the site: record and stop any other address.
+  await ctx.route(u => u.hostname !== new URL(BASE).hostname, r => { calls.push(r.request().method() + ' ' + r.request().url().split('?')[0]); r.abort(); });
+  const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  p.on('dialog', d => d.accept());
+  const shot = async n => SHOTS && p.screenshot({ path: `${SHOTS}/${name}-${n}.png` });
+  const wide = async n => say(`no side scroll: ${n}`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  const main = () => p.locator('main').innerText(); const dlg = p.getByRole('dialog');
+  const tab = t => p.getByRole('navigation').getByRole('button', { name: t }).click();
+  const closed = () => dlg.waitFor({ state: 'detached' });
+  try {
+    await p.goto(BASE + '/vaad'); await p.getByText('נשאר לגבות').waitFor();
+    const body = await p.locator('body').innerText();
+    say('opens without sign-in', !/Google|סיסמה|התחבר/.test(body)); say('marked as demo', body.includes('נתונים בדויים'));
+    say('start debt 1500', (await main()).includes('1,500')); await wide('dues'); await shot('dues');
+    // payment
+    await p.locator('.v-window').filter({ hasText: '1,000' }).click(); await shot('account');
+    say('whatsapp has no number', /wa\.me\/\?text=/.test(await dlg.locator('a.s-whatsapp-button').getAttribute('href')));
+    await dlg.getByRole('button', { name: 'רישום תשלום' }).click();
+    say('suggests the debt', await dlg.getByLabel(/סכום/).inputValue() === '1000'); await shot('pay');
+    await dlg.getByRole('button', { name: 'שמירת התשלום' }).click(); await closed();
+    say('debt falls to 500', /נשאר לגבות\s*500/.test(await main()));
+    // table
+    await p.getByRole('button', { name: 'טבלה חודשית' }).click(); await wide('table'); await shot('table');
+    await p.locator('.v-missing').first().click(); say('cell opens payment', await dlg.getByLabel(/סכום/).inputValue() === '250');
+    await p.keyboard.press('Escape'); await closed();
+    await p.getByRole('button', { name: 'הבניין', exact: true }).first().click();
+    // changeover
+    await p.locator('.v-window').nth(0).click(); await dlg.getByRole('button', { name: 'החלפת דיירים' }).click();
+    await dlg.getByLabel('שם הדייר החדש').fill('משפחת חדשה');
+    const d = new Date(); d.setMonth(d.getMonth() - 1, 16); const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-16`;
+    await dlg.getByLabel('יום הכניסה').fill(iso); await shot('move');
+    await dlg.getByRole('button', { name: 'פתיחת חשבון' }).click(); await dlg.getByText('דיירים אחרים בדירה').waitFor(); await shot('moved');
+    say('newcomer account open', (await dlg.innerText()).includes('משפחת חדשה'));
+    say('total debt kept', /נשאר לגבות\s*(500|625)/.test(await main()), (await main()).split('\n')[1]);
+    await dlg.getByRole('button', { name: 'ביטול ההחלפה' }).click(); await closed(); say('undo restores 500', /נשאר לגבות\s*500/.test(await main()));
+    // cash + project
+    await tab('קופה'); await wide('cash'); await shot('cash'); const before = await main();
+    await p.getByRole('button', { name: 'הוצאה חדשה' }).click(); await dlg.getByLabel('סכום בשקלים').fill('100'); await dlg.getByRole('button', { name: 'שמירת ההוצאה' }).click(); await closed();
+    const n = t => Number(/בקופת הוועד\s*([\d,]+)/.exec(t)[1].replace(/,/g, '')); say('fund down by 100', n(before) - n(await main()) === 100);
+    await p.getByRole('button', { name: /איטום הגג/ }).click(); await shot('project'); await dlg.locator('.v-line', { hasText: 'חסר' }).first().click();
+    await dlg.getByRole('button', { name: 'שמירת התשלום' }).click(); await dlg.getByText(/4,800 .* מתוך/).waitFor(); say('project payment', true);
+    await p.keyboard.press('Escape'); await closed();
+    // faults
+    await tab('תקלות'); await wide('faults'); await shot('faults'); await p.getByRole('button', { name: 'תקלה חדשה' }).click(); await dlg.getByLabel('מה התקלה').fill('דלת כניסה'); await dlg.getByRole('button', { name: 'שמירה' }).click(); await closed();
+    say('fault added', (await main()).includes('דלת כניסה'));
+    // notice, report, import
+    await tab('הבניין'); await wide('more'); await shot('more');
+    await p.getByRole('button', { name: /לוח המודעות/ }).click(); await p.waitForTimeout(200); await shot('notice');
+    say('notice without names', !(await dlg.locator('canvas').getAttribute('aria-label')).includes('משפחת'));
+    if (!opts.isMobile) { const [f] = await Promise.all([p.waitForEvent('download'), dlg.getByRole('button', { name: 'שמירה או שיתוף' }).click()]); say('notice file', f.suggestedFilename().endsWith('.png')); }
+    await dlg.getByLabel('פירוט').selectOption('yes'); await p.waitForTimeout(150); await dlg.locator('canvas').scrollIntoViewIfNeeded(); await shot('notice-names');
+    await p.getByRole('button', { name: 'סגירה', exact: true }).click(); await closed();
+    await p.getByRole('button', { name: /דוח חודשי/ }).click(); say('report without names', !(await dlg.locator('pre').innerText()).includes('משפחת')); await shot('report'); await p.keyboard.press('Escape'); await closed();
+    await p.getByRole('button', { name: /ייבוא מקובץ/ }).click(); await shot('import1');
+    await dlg.locator('input[type=file]').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('x') });
+    await dlg.getByText('סך החובות').waitFor(); await shot('import2'); say('import debt 950', (await dlg.innerText()).includes('950'));
+    await dlg.getByRole('button', { name: /אישור ופתיחת/ }).click(); await closed(); say('new building opened', (await p.locator('header').innerText()).includes('רחוב לדוגמה 7')); 
+    await tab('גבייה'); say('imported debt shown', /נשאר לגבות\s*950/.test(await main())); await wide('imported');
+    await tab('הבניין'); await p.getByRole('button', { name: /רחוב הדוגמה 1/ }).click(); await p.getByText('נשאר לגבות').waitFor(); say('switch back', /נשאר לגבות\s*500/.test(await main()));
+    say('no page errors', !errs.length, errs.join('|')); say('nothing sent outside', !calls.length, [...new Set(calls)].join(' '));
+    // the rest of the app still asks to sign in
+    await p.goto(BASE + '/finance'); await p.waitForTimeout(800); say('other pages still need sign-in', /התחבר|סיסמה|כניסה/.test(await p.locator('body').innerText()));
+  } catch (e) { say('flow', false, e.message.split('\n').slice(0, 3).join(' ')); await shot('error'); }
+  await ctx.close(); return out;
+}
+(async () => {
+  const b = await chromium.launch();
+  const all = await Promise.all([run(b, 'phone', devices['iPhone 14']), run(b, 'dark', { ...devices['iPhone SE'], colorScheme: 'dark' }), run(b, 'desktop', { viewport: { width: 1366, height: 900 } })]);
+  all.flat().forEach(r => ok(...r)); await b.close(); console.log(bad ? `${bad} FAILED` : 'ALL OK'); process.exit(bad ? 1 : 0);
+})();

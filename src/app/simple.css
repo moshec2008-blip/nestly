@@ -4067,3 +4067,65 @@ h3 .s-icon {
 .s-tools-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; padding: 4px 12px 12px; }
 .s-tools-row .s-text-button { font-size: 14px; color: var(--s-ink-soft); }
 #transactions { scroll-margin-top: 16px; }
+
+/* ── ועד הבית (/vaad) ────────────────────────────────────── */
+.v-demo { margin: 0; padding: 7px 16px; background: var(--s-accent-soft); color: var(--s-accent); font-size: 14px; font-weight: 700; text-align: center; }
+.v-app .s-tagline { margin: 0; color: var(--s-ink-soft); }
+.v-tabs { grid-template-columns: repeat(4, 1fr); }
+.v-app [data-tone="out"] { color: var(--s-out); }
+.v-app [data-tone="in"] { color: var(--s-in); }
+.v-summary { padding: 16px 18px; }
+.v-summary p { margin: 0; font-size: 15px; color: var(--s-ink-soft); }
+.v-summary strong { display: block; font-size: 38px; line-height: 1.25; }
+.v-segmented { align-self: center; }
+.v-segmented > button { min-height: 44px; padding: 0 18px; }
+.v-house { display: flex; flex-direction: column; gap: 14px; padding: 18px 16px 12px; }
+.v-floor { display: grid; gap: 10px; }
+.v-window { display: grid; justify-items: center; min-width: 0; padding: 0; border: 0; background: transparent; font-size: 14px; line-height: 1.4; }
+.v-window > i { display: block; width: 100%; height: 46px; margin-bottom: 4px; border: 3px solid var(--s-line); border-radius: 6px 6px 2px 2px; background: #ffd977; overflow: hidden; }
+.v-window[data-debt] > i { background: #cfd4dc; }
+.v-window > i > i { display: block; background: repeating-linear-gradient(#66708a 0 5px, #4c556c 5px 7px); }
+.v-window b { font-size: 16px; }
+.v-window span { color: var(--s-ink-soft); white-space: nowrap; }
+.v-window[data-debt] span { color: var(--s-out); font-weight: 700; }
+.v-legend, .v-note { margin: 0; padding: 8px 18px 12px; font-size: 14px; color: var(--s-ink-soft); }
+.v-house .v-legend { padding: 4px 0 0; text-align: center; }
+.v-scroll { overflow-x: auto; }
+.v-table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.v-table th, .v-table td { padding: 2px 4px; border-bottom: 1px solid var(--s-line); text-align: center; white-space: nowrap; }
+.v-table thead th { padding: 10px 6px; font-size: 14px; color: var(--s-ink-soft); }
+.v-table tr > th:first-child { position: sticky; inset-inline-start: 0; z-index: 1; padding-inline-start: 14px; background: var(--s-surface); text-align: right; }
+.v-table button { min-height: 44px; min-width: 44px; padding: 0 4px; border: 0; background: transparent; text-align: right; }
+.v-table th button { max-width: 130px; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.v-table .v-missing { border-radius: 10px; background: var(--s-out-soft); color: var(--s-out); font-weight: 700; text-align: center; }
+.v-paid { color: var(--s-in); font-weight: 800; }
+.v-progress { width: 100%; height: 8px; margin-top: 6px; accent-color: var(--s-in); }
+.v-label { display: block; }
+.v-hint { display: block; margin-top: 6px; }
+.v-app .s-form > section > .s-label { margin-top: 8px; }
+.v-area { min-height: 110px; padding: 12px 16px; line-height: 1.5; resize: vertical; }
+.v-plain { width: 100%; border: 0; }
+.v-balance { margin: 0; font-size: 26px; font-weight: 800; }
+.v-line { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 2px; border: 0; border-bottom: 1px solid var(--s-line); background: transparent; text-align: right; }
+.v-line > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.v-line small { display: block; font-size: 14px; color: var(--s-ink-soft); }
+.v-line b { white-space: nowrap; }
+.v-preview { padding: 12px 16px; border-radius: 16px; background: var(--s-surface); }
+.v-preview p { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 6px; }
+.v-preview small { font-size: 14px; color: var(--s-ink-soft); }
+.v-text { margin: 0; padding: 14px 16px; border-radius: 16px; background: var(--s-surface); font: inherit; font-size: 16px; white-space: pre-wrap; }
+.v-notice { display: block; width: 100%; height: auto; border-radius: 10px; box-shadow: var(--s-shadow); }
+.v-pad { padding: 10px 18px 14px; }
+.v-toast { position: fixed; inset-inline: 16px; bottom: calc(var(--s-bar-h) + env(safe-area-inset-bottom) + 14px); z-index: 45; width: fit-content; max-width: 420px; margin: 0 auto; padding: 12px 18px; border-radius: 14px; background: var(--s-primary); color: var(--s-on-primary); font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 160ms ease; }
+.v-toast[data-open] { opacity: 1; }
+.v-file { position: relative; display: grid; place-items: center; cursor: pointer; }
+.v-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.v-file:focus-within { outline: 3px solid var(--s-accent); outline-offset: 2px; }
+.v-file[data-busy] { opacity: 0.6; }
+p.v-preview { margin: 0; font-size: 16px; }
+.v-check { margin: 0; padding: 10px 14px; border-radius: 14px; background: var(--s-warn-soft); font-size: 16px; }
+.v-import { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.v-import li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.v-import .s-input { min-height: 48px; padding: 0 12px; }
+.v-import span { font-size: 14px; color: var(--s-ink-soft); text-align: left; }
+.v-import em { display: block; font-style: normal; font-weight: 700; }

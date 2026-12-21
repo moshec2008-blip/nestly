@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import {
+  balance, changeResidents, coverage, debtors, dueThrough, fund, parseResidents, projectStatus, total, undoChange, withRate,
+  type Account, type Books, type Payment,
+} from "@/lib/vaad/model";
+import { readingBalance, readingChanges, sampleReading } from "@/lib/vaad/importFile";
+import { noticeText, report, statement, whatsappNumber } from "@/lib/vaad/texts";
+
+const NOW = "2026-12";
+const account = (num: string, extra: Partial<Account> = {}): Account => ({ id: `u${num}`, unit: `u${num}`, num, name: `דייר ${num}`, start: "2026-07", ...extra });
+const paid = (num: string, amounts: number[]): Payment[] =>
+  amounts.map((amount, i) => ({ id: `p${num}-${i}`, account: `u${num}`, amount, date: `2026-${String(7 + i).padStart(2, "0")}-01`, how: "מזומן" }));
+const books = (accounts: Account[], payments: Payment[], extra: Partial<Books> = {}): Books => ({
+  building: { id: "b", name: "האלון 1", perFloor: 4, start: "2026-07", fees: [{ from: "2026-07", amount: 250 }], opening: 1000, payInfo: "" },
+  accounts, payments, expenses: [], projects: [], projectPayments: [], faults: [], ...extra,
+});
+const apply = (b: Books, a: Account, date: string, sharedMonth: "days" | "leaver" | "newcomer", movePayments = true) => {
+  const r = changeResidents(b, a, { date, newcomer: { name: "חדש", tenure: "renter", landlord: "בעלים" }, sharedMonth, movePayments }, "2026-12-21");
+  if ("error" in r) throw new Error(r.error);
+  const moved = new Set(r.moved.map((p) => p.id));
+  return { r, after: { ...b, accounts: [...b.accounts.filter((x) => x.id !== a.id), r.closed, r.opened], payments: [...b.payments.filter((p) => !moved.has(p.id)), ...r.moved] } };
+};
+
+describe("vaad books", () => {
+  it("covers the oldest month first", () => {
+    const b = books([account("1")], paid("1", [250, 250, 5]));
+    expect(balance(b, b.accounts[0], NOW)).toBe(995);
+    expect(coverage(b, b.accounts[0], NOW).months.map((m) => m.paid)).toEqual([250, 250, 5, 0, 0, 0]);
+    expect(dueThrough(b, b.accounts[0], "2026-10")).toBe(495);
+  });
+
+  it("counts an opening debt and a credit", () => {
+    const b = books([account("1", { opening: 100 }), account("2")], [...paid("1", [250]), ...paid("2", [1750])]);
+    expect(coverage(b, b.accounts[0], "2026-07").months[0].paid).toBe(150);
+    expect(balance(b, b.accounts[0], NOW)).toBe(1350);
+    expect(balance(b, b.accounts[1], NOW)).toBe(-250);
+    expect(debtors(b, NOW).map((d) => d.account.num)).toEqual(["1"]);
+  });
+
+  it("keeps past months when the dues change", () => {
+    const b = books([account("1")], []);
+    b.building.fees = withRate(b.building.fees, { from: "2026-12", amount: 300 });
+    expect(balance(b, b.accounts[0], NOW)).toBe(1550);
+    b.accounts[0].fees = [{ from: "2026-11", amount: 100 }, { from: "2026-12", amount: null }];
+    expect(balance(b, b.accounts[0], NOW)).toBe(1000 + 100 + 300);
+  });
+
+  it("splits the month of a change by days, without changing the total", () => {
+    const a = account("4");
+    const b = books([a], paid("4", [250, 250, 250, 250]));
+    const { r, after } = apply(b, a, "2026-11-16", "days");
+    expect(balance(after, r.closed, NOW)).toBe(125);
+    expect(balance(after, r.opened, NOW)).toBe(375);
+    expect(r.closed.movedOut).toBe("2026-11-15");
+    expect(undoChange(after, r.opened)?.reopened).toEqual(a);
+  });
+
+  it("moves payments made from the entry day on, and gives them back on undo", () => {
+    const a = account("2");
+    const b = books([a], paid("2", [250, 250, 250, 250, 250, 250]));
+    const { r, after } = apply(b, a, "2026-12-01", "days");
+    expect(r.closed.end).toBe("2026-11");
+    expect([balance(after, r.closed, NOW), balance(after, r.opened, NOW)]).toEqual([0, 0]);
+    expect(undoChange(after, r.opened)?.moved).toHaveLength(1);
+    const kept = apply(b, a, "2026-12-01", "days", false);
+    expect([balance(kept.after, kept.r.closed, NOW), balance(kept.after, kept.r.opened, NOW)]).toEqual([-250, 250]);
+  });
+
+  it("charges the whole month to one side when asked", () => {
+    const a = account("3");
+    const b = books([a], []);
+    const leaver = apply(b, a, "2026-11-16", "leaver");
+    expect([balance(leaver.after, leaver.r.closed, NOW), balance(leaver.after, leaver.r.opened, NOW)]).toEqual([1250, 250]);
+    const newcomer = apply(b, a, "2026-11-16", "newcomer");
+    expect([balance(newcomer.after, newcomer.r.closed, NOW), balance(newcomer.after, newcomer.r.opened, NOW)]).toEqual([1000, 500]);
+  });
+
+  it("handles two changes in the same month", () => {
+    const a = account("5");
+    const first = apply(books([a], []), a, "2026-11-11", "days");
+    const second = apply(first.after, first.r.opened, "2026-11-21", "days");
+    expect(total(second.after.accounts, (x) => balance(second.after, x, NOW))).toBe(1500);
+    expect(undoChange(second.after, second.r.opened)?.reopened).toEqual(first.r.opened);
+  });
+
+  it("refuses impossible change dates", () => {
+    const a = account("1");
+    const change = { newcomer: { name: "x" }, sharedMonth: "days" as const, movePayments: true };
+    expect(changeResidents(books([a], []), a, { ...change, date: "2027-01-01" }, "2026-12-21")).toEqual({ error: "future" });
+    expect(changeResidents(books([a], []), a, { ...change, date: "2026-07-01" }, "2026-12-21")).toEqual({ error: "too-early" });
+  });
+
+  it("keeps a special collection apart, on whoever held the apartment when it opened", () => {
+    const a = account("4");
+    const b = books([a, account("5")], paid("4", [250]), {
+      projects: [{ id: "roof", name: "זיפות", amount: 600, date: "2026-11-01", payer: "landlord" }],
+      projectPayments: [
+        { id: "x", project: "roof", unit: "u4", amount: 200, date: "2026-11-05", how: "מזומן" },
+        { id: "y", project: "roof", unit: "u5", amount: 0, date: "2026-11-05", how: "פטור" },
+      ],
+      expenses: [
+        { id: "e", amount: 150, date: "2026-12-02", category: "תיקונים", note: "", project: "roof" },
+        { id: "f", amount: 40, date: "2026-12-02", category: "ניקיון", note: "" },
+      ],
+    });
+    const { after } = apply(b, a, "2026-11-16", "days");
+    const status = projectStatus(after, after.projects[0]);
+    expect(status.rows).toHaveLength(2);
+    expect(status.rows[0]).toMatchObject({ name: "דייר 4", missing: 400 });
+    expect(status).toMatchObject({ goal: 600, collected: 200, spent: 150, left: 50 });
+    expect(fund(after)).toEqual({ collected: 250, spent: 40, left: 1210 });
+  });
+
+  it("names nobody in the report or the plain notice", () => {
+    const b = books([account("1")], []);
+    const options = { title: "ועד", names: false, message: "תודה" };
+    expect(report(b, NOW)).not.toContain("דייר 1");
+    expect(noticeText(b, NOW, options)).not.toContain("דייר 1");
+    expect(noticeText(b, NOW, { ...options, names: true })).toContain("דייר 1");
+    expect(statement(b, b.accounts[0], NOW)).toContain("יתרה לתשלום: 1,500 ₪");
+  });
+
+  it("reads pasted residents and phone numbers", () => {
+    expect(parseResidents("1, כהן, 050-1234567, 100\n2\tלוי\n1, כפול\n\n")).toEqual([
+      { num: "1", name: "כהן", phone: "050-1234567", opening: 100 },
+      { num: "2", name: "לוי", phone: "", opening: 0 },
+    ]);
+    expect(whatsappNumber("050-1234567")).toBe("972501234567");
+    expect(whatsappNumber("123")).toBe("");
+  });
+
+  it("turns a file reading into the same debts it showed", () => {
+    const reading = sampleReading(NOW);
+    let n = 0;
+    const { data, changes } = readingChanges(reading, () => `id${n++}`);
+    const rows = (kind: string) => changes.filter((c) => c.kind === kind).map((c) => ({ ...c.data, id: c.id }));
+    const b = books(rows("account") as unknown as Account[], rows("payment") as unknown as Payment[]);
+    b.building.fees = data.fees!;
+    expect(b.accounts.map((a) => balance(b, a, NOW))).toEqual(reading.residents.map((r) => readingBalance(reading, r, NOW)));
+    expect(b.accounts.map((a) => balance(b, a, NOW))).toEqual([0, 200, 0, 600, 0, 150]);
+  });
+});
