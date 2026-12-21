@@ -61,7 +61,7 @@ export default function AppLockGate() {
         <div className="mx-auto grid h-16 w-16 place-items-center rounded-[22px] bg-[#1f2340] text-3xl font-black text-[#d9b45a]">N</div>
         <h1 className="mt-4 text-xl font-black">Nestly נעולה</h1>
         <p className="mt-1 text-sm font-semibold text-slate-600">פתחו עם זיהוי פנים, טביעת אצבע או קוד המכשיר.</p>
-        <button type="button" onClick={() => void ask()} className="mt-5 inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-[#1f2340] px-5 text-base font-black text-white">
+        <button type="button" onClick={() => void ask()} style={{ color: "#fff" }} className="mt-5 inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-[#1f2340] px-5 text-base font-black text-white">
           פתיחה
         </button>
         {failed && (

@@ -31,6 +31,7 @@ export default function AppLockSetting() {
           </p>
           <button
             type="button"
+            style={{ color: "#fff" }}
             className="mt-3 inline-flex min-h-11 items-center justify-center rounded-2xl bg-[#1f2340] px-5 text-sm font-black text-white"
             onClick={async () => {
               setMessage("");

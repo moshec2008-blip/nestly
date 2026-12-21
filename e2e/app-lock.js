@@ -13,6 +13,8 @@ let fail = 0; const ok = (c, m, d) => { console.log(c ? 'PASS' : 'FAIL', m, c ? 
  ok(await p.locator('.s-menu a[href="/accessibility"]').count() === 1, 'the menu links to the accessibility statement');
  await p.click('.s-menu-item:has-text("נעילה עם זיהוי פנים")'); await p.waitForTimeout(500); await p.screenshot({ path: __dirname + '/out/lock-sheet.png' });
  ok(await p.locator('#applock-title').count() === 1, 'the menu opens the lock setting');
+ ok(await p.locator('button:has-text("הפעלת נעילה")').evaluate((e) => getComputedStyle(e).color) === 'rgb(255, 255, 255)', 'the button text is readable');
+ await p.screenshot({ path: __dirname + '/out/lock-sheet.png' });
  ok(await p.locator('#applock').count() === 0, 'off by default: no lock screen');
  await p.click('button:has-text("הפעלת נעילה")'); await p.waitForTimeout(600);
  ok(/הנעילה פועלת/.test(await p.locator('#applock-title').locator('xpath=..').innerText()), 'lock turned on after the device check');
@@ -20,6 +22,7 @@ let fail = 0; const ok = (c, m, d) => { console.log(c ? 'PASS' : 'FAIL', m, c ? 
  await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false });
  const p2 = p; await p2.evaluate(() => sessionStorage.clear());
  await p2.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p2.waitForTimeout(800);
+ await p2.screenshot({ path: __dirname + '/out/lock-screen.png' });
  ok(await p2.locator('#applock').isVisible(), 'a cold open shows the lock screen');
  const hidden = await p2.evaluate(() => getComputedStyle(document.querySelector('main')).visibility); ok(hidden === 'hidden', 'the money screen is hidden behind it', hidden);
  ok(/לא הצלחנו לאמת/.test(await p2.locator('#applock').innerText()), 'a failed check says so and stays locked');
