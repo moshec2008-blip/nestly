@@ -159,6 +159,22 @@ export default function UniversalInboxLauncher() {
     return () => window.clearTimeout(timeoutId);
   }, [isOpen]);
 
+  // Escape closes the window (it did not before).
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen]);
+
   useEffect(() => {
     if (!isOpen || mode === "files") {
       return;
@@ -294,7 +310,7 @@ export default function UniversalInboxLauncher() {
 
       {isOpen && (
         <div
-          className="fixed inset-0 z-[88] grid place-items-end bg-slate-950/42 p-3 backdrop-blur-sm sm:place-items-center"
+          className="fixed inset-0 z-[88] grid place-items-end bg-slate-950/50 p-3 sm:place-items-center"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
