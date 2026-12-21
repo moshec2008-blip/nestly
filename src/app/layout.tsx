@@ -1,3 +1,5 @@
+import AppLockGate from "@/components/pwa/AppLockGate";
+import { LOCK_BOOT_SCRIPT } from "@/lib/appLock";
 import type { Metadata } from "next";
 import { Heebo } from "next/font/google";
 import AuthSessionProvider from "@/components/auth/AuthSessionProvider";
@@ -43,6 +45,9 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${heebo.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: LOCK_BOOT_SCRIPT }} />
+      </head>
       <body className="flex min-h-full flex-col">
         <a className="skip-link" href="#main-content">
           דלג לתוכן המרכזי
@@ -50,6 +55,7 @@ export default function RootLayout({
         <AuthSessionProvider>{children}</AuthSessionProvider>
         <InAppBrowserNotice />
         <OfflineSupport />
+        <AppLockGate />
       </body>
     </html>
   );

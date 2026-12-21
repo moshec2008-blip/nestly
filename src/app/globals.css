@@ -2816,3 +2816,8 @@ html.nestly-dark .app-premium .nestly-surface {
 .nestly-peek-button:active {
   transform: scale(0.98);
 }
+
+/* App lock: while locked, only the lock screen shows (set before paint by LOCK_BOOT_SCRIPT). */
+html[data-applock] body > *:not(#applock) {
+  visibility: hidden;
+}
