@@ -53,6 +53,18 @@ async function run(b, name, opts) {
     // faults
     await tab('תקלות'); await wide('faults'); await shot('faults'); await p.getByRole('button', { name: 'תקלה חדשה' }).click(); await dlg.getByLabel('מה התקלה').fill('דלת כניסה'); await dlg.getByRole('button', { name: 'שמירה' }).click(); await closed();
     say('fault added', (await main()).includes('דלת כניסה'));
+    // neighbours: updates, access, the neighbour's own view, a report with a remark
+    await tab('שכנים'); await wide('neighbours'); await p.getByRole('button', { name: 'עדכון חדש' }).click(); await dlg.getByLabel('כותרת').fill('הפסקת מים'); await dlg.getByRole('button', { name: 'פרסום' }).click(); await closed(); await shot('neighbours');
+    const as = t => p.getByRole('group', { name: 'תצוגה' }).getByRole('button', { name: t }).click();
+    await as('שכן'); await p.getByText('הפסקת מים').waitFor(); await p.waitForTimeout(150); await wide('neighbour'); await shot('neighbour');
+    const mine = await main(); say('neighbour sees only their own name', (mine.match(/משפחת/g) || []).length === 1 && !mine.includes('חייבים'));
+    await p.getByRole('button', { name: 'דיווח חדש' }).click(); await dlg.getByLabel('מה לא תקין').fill('מעקה רופף'); await dlg.getByLabel('פרטים').fill('בקומה 3'); await dlg.getByRole('button', { name: 'שליחה לוועד' }).click(); await closed();
+    await p.getByRole('button', { name: /המעלית/ }).click(); await dlg.getByLabel('הערה חדשה').fill('שוב נתקעה'); await dlg.getByRole('button', { name: 'הוספת הערה' }).click(); await dlg.getByText('שוב נתקעה').waitFor(); await p.waitForTimeout(200); await shot('neighbour-fault'); await p.getByRole('button', { name: 'סגירה', exact: true }).click(); await closed();
+    await as('ועד'); await tab('תקלות'); say('committee sees the report', /מעקה רופף\s*.*דירה 4.*הערה אחת/.test(await main())); 
+    await p.getByRole('button', { name: /מעקה/ }).click(); say('and the remark', (await dlg.innerText()).includes('בקומה 3')); await p.keyboard.press('Escape'); await closed();
+    await tab('שכנים'); await p.getByRole('button', { name: 'מה השכנים רואים' }).click(); await dlg.getByLabel(/קופת הוועד/).uncheck(); await dlg.getByLabel(/דירה 5/).uncheck(); await p.waitForTimeout(200); await shot('access');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(200); await as('שכן'); say('closed cash is hidden', !(await main()).includes('בקופת הוועד')); await as('ועד');
+    await tab('שכנים'); await p.getByRole('button', { name: 'מה השכנים רואים' }).click(); await dlg.getByLabel(/דירה 4/).uncheck(); await p.keyboard.press('Escape'); await p.waitForTimeout(200); await as('שכן'); say('no access, nothing shown', (await main()).includes('הגישה לא פתוחה') && !(await main()).includes('הפסקת מים')); await as('ועד');
     // notice, report, import
     await tab('הבניין'); await wide('more'); await shot('more');
     await p.getByRole('button', { name: /לוח המודעות/ }).click(); await p.waitForTimeout(200); await shot('notice');

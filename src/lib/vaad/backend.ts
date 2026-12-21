@@ -1,7 +1,7 @@
 // What the page needs from wherever the books are kept. Today: the demo, in memory.
 import type { Building } from "@/lib/vaad/model";
 
-export type RecordKind = "account" | "payment" | "expense" | "project" | "project_payment" | "fault";
+export type RecordKind = "account" | "payment" | "expense" | "project" | "project_payment" | "fault" | "fault_note" | "update";
 export type VaadRecord = { kind: RecordKind; id: string; data: Record<string, unknown>; created_by?: string | null };
 export type Change = { kind: RecordKind; id: string; data: Record<string, unknown>; deleted?: boolean };
 export type BuildingRow = { id: string; name: string; data: Partial<Omit<Building, "id" | "name">> };

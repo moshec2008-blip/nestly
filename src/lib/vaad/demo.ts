@@ -27,7 +27,7 @@ export function createDemoBackend(): Backend {
     put("demo", {
       kind: "account",
       id: `a${i + 1}`,
-      data: { unit: `a${i + 1}`, num: String(i + 1), name: `משפחת ${name}`, tenure: renter ? "renter" : "owner", ...(renter ? { landlord: "בעל הדירה" } : {}), start },
+      data: { unit: `a${i + 1}`, num: String(i + 1), name: `משפחת ${name}`, access: i < 8, tenure: renter ? "renter" : "owner", ...(renter ? { landlord: "בעל הדירה" } : {}), start },
     });
     for (let m = 0; m < paidMonths[i]; m += 1) {
       put("demo", { kind: "payment", id: `p${i + 1}-${m}`, data: { account: `a${i + 1}`, amount: 250, date: `${monthOf(now - 5 + m)}-01`, how: i % 3 ? "הוראת קבע" : "מזומן" } });
@@ -44,6 +44,11 @@ export function createDemoBackend(): Backend {
   }
   put("demo", { kind: "fault", id: "f1", data: { title: "נורה שרופה בלובי", date: `${monthOf(now)}-01`, urgent: false, handler: "", status: "open" } });
   put("demo", { kind: "fault", id: "f2", data: { title: "המעלית נעצרת בקומה 2", date: `${monthOf(now)}-01`, urgent: true, handler: "חברת המעליות", status: "working" } });
+
+  put("demo", { kind: "fault_note", id: "n1", data: { fault: "f2", by: "דירה 6", text: "קרה גם הבוקר, בערך בשמונה.", date: todayIso() } });
+  put("demo", { kind: "fault_note", id: "n2", data: { fault: "f2", by: "הוועד", text: "הטכנאי הוזמן.", date: todayIso() } });
+  put("demo", { kind: "update", id: "u1", data: { title: "ניקיון יסודי", text: "ביום חמישי ינקו את חדר המדרגות. נא לפנות עגלות ואופניים.", date: todayIso() } });
+  put("demo", { kind: "update", id: "u2", data: { title: "איטום הגג", text: "העבודה מתחילה אחרי שכל הדירות ישלמו.", date: `${monthOf(now)}-01` } });
 
   return {
     open: async () => ({ canCreate: true, buildings: buildings.map((item) => ({ ...item })) }),

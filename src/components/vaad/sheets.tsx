@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { todayIso } from "@/components/simple/format";
+import { FaultNotes } from "@/components/vaad/Neighbour";
 import ImportFile from "@/components/vaad/ImportFile";
 import { Amount, Day, Field, Form, HOW, newId, Pick, Text } from "@/components/vaad/forms";
 import {
@@ -28,7 +29,9 @@ export type View =
   | { type: "report" }
   | { type: "building" }
   | { type: "new-building" }
-  | { type: "import" };
+  | { type: "import" }
+  | { type: "update" }
+  | { type: "access" };
 
 export type SheetProps = { vaad: Vaad; books: Books; month: string; go: (view: View) => void; done: (message: string) => void };
 
@@ -55,6 +58,8 @@ export function viewTitle(view: View, books: Books): string {
     case "building": return "פרטי הבניין";
     case "new-building": return "בניין נוסף";
     case "import": return "ייבוא מקובץ עם AI";
+    case "update": return "עדכון לשכנים";
+    case "access": return "מה השכנים רואים";
   }
 }
 
@@ -77,6 +82,8 @@ export function SheetContent({ view, ...props }: SheetProps & { view: View }) {
     case "building": return <BuildingForm {...props} />;
     case "new-building": return <NewBuilding {...props} />;
     case "import": return <ImportFile {...props} />;
+    case "update": return <UpdateForm {...props} />;
+    case "access": return <Access {...props} />;
   }
 }
 
@@ -172,7 +179,7 @@ function PayForm({ vaad, books, month, done, account, through }: AccountProps & 
     <Form
       submit="שמירת התשלום"
       onSubmit={async () => {
-        await vaad.save([change("payment", { id: newId(), account: account.id, amount: Number(amount), date, how } as { id: string })]);
+        await vaad.save([change("payment", { id: newId(), account: account.id, amount: Number(amount), date, how })]);
         done(`נרשם תשלום של ${money(Number(amount))} מ${account.name}`);
       }}
     >
@@ -419,7 +426,7 @@ function ProjectPay({ vaad, books, go, id, unit }: SheetProps & { id: string; un
   const settled = row.missing === 0;
   const back = () => go({ type: "project", id });
   const record = (item: { amount: number; how: string }) =>
-    vaad.save([change("project_payment", { id: newId(), project: id, unit, date, ...item } as { id: string })]).then(back);
+    vaad.save([change("project_payment", { id: newId(), project: id, unit, date, ...item })]).then(back);
   return (
     <div className="s-form">
       <p className="s-detail">דירה {row.num}, {row.name}</p>
@@ -447,16 +454,18 @@ function ProjectPay({ vaad, books, go, id, unit }: SheetProps & { id: string; un
   );
 }
 
-function FaultForm({ vaad, done, fault }: SheetProps & { fault?: Fault }) {
+function FaultForm({ vaad, books, done, fault }: SheetProps & { fault?: Fault }) {
   const [title, setTitle] = useState(fault?.title ?? "");
   const [handler, setHandler] = useState(fault?.handler ?? "");
   const [urgent, setUrgent] = useState(fault?.urgent ? "yes" : "no");
   const [status, setStatus] = useState<string>(fault?.status ?? "open");
   return (
+    <>
+    {fault && <FaultNotes books={books} fault={fault} by="הוועד" save={vaad.save} />}
     <Form
       submit="שמירה"
       onSubmit={async () => {
-        const item: Fault = { id: fault?.id ?? newId(), date: fault?.date ?? todayIso(), title: title.trim(), handler: handler.trim(), urgent: urgent === "yes", status: status as Fault["status"] };
+        const item: Fault = { reporter: fault?.reporter, id: fault?.id ?? newId(), date: fault?.date ?? todayIso(), title: title.trim(), handler: handler.trim(), urgent: urgent === "yes", status: status as Fault["status"] };
         await vaad.save([change("fault", item)]);
         done(fault ? "התקלה עודכנה" : "התקלה נרשמה");
       }}
@@ -466,6 +475,62 @@ function FaultForm({ vaad, done, fault }: SheetProps & { fault?: Fault }) {
       <Pick label="דחיפות" value={urgent} onChange={setUrgent} options={[["no", "רגיל"], ["yes", "דחוף"]]} />
       <Pick label="מצב" value={status} onChange={setStatus} options={[["open", "פתוחה"], ["working", "בטיפול"], ["done", "טופלה"]]} />
     </Form>
+    </>
+  );
+}
+
+function UpdateForm({ vaad, done }: SheetProps) {
+  const [title, setTitle] = useState("");
+  const [text, setText] = useState("");
+  return (
+    <Form
+      submit="פרסום לשכנים"
+      onSubmit={async () => {
+        await vaad.save([change("update", { id: newId(), title: title.trim(), text: text.trim(), date: todayIso() })]);
+        done("העדכון פורסם לשכנים");
+      }}
+    >
+      <Text label="כותרת" value={title} onChange={setTitle} required placeholder="הפסקת מים ביום ראשון" maxLength={60} />
+      <Field label="פרטים">
+        <textarea className="s-input v-area" rows={4} maxLength={600} value={text} onChange={(event) => setText(event.target.value)} />
+      </Field>
+    </Form>
+  );
+}
+
+function Switch({ label, sub, checked, onChange }: { label: string; sub?: string; checked: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <label className="v-line v-switch">
+      <span>{label}{sub && <small>{sub}</small>}</span>
+      <input type="checkbox" role="switch" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+    </label>
+  );
+}
+
+function Access({ vaad, books }: SheetProps) {
+  const { building } = books;
+  const current = books.accounts.filter(isCurrent);
+  const share = (patch: Partial<typeof building.share>) => void vaad.saveBuilding({ ...building, share: { ...building.share, ...patch } });
+  const closed = current.filter((account) => !account.access);
+  return (
+    <div className="s-form">
+      <p className="s-detail">כל שכן רואה את העדכונים ואת החשבון שלו בלבד. שמות וחובות של אחרים לא מוצגים לו אף פעם.</p>
+      <section>
+        <p className="s-label">מה עוד פתוח לשכנים</p>
+        <Switch label="תקלות" sub="לראות, לדווח ולהוסיף הערות" checked={building.share.faults} onChange={(faults) => share({ faults })} />
+        <Switch label="קופת הוועד" sub="יתרה והוצאות החודש" checked={building.share.cash} onChange={(cash) => share({ cash })} />
+        <Switch label="גביות מיוחדות" sub="כמה נאסף, בלי פירוט לפי דירות" checked={building.share.projects} onChange={(projects) => share({ projects })} />
+      </section>
+      <section>
+        <p className="s-label">למי יש גישה ({current.length - closed.length} מתוך {current.length})</p>
+        {closed.length > 0 && (
+          <button type="button" className="s-text-button" onClick={() => void vaad.save(closed.map((account) => change("account", { ...account, access: true })))}>פתיחה לכל הדירות</button>
+        )}
+        {current.map((account) => (
+          <Switch key={account.id} label={`דירה ${account.num}, ${account.name}`} checked={Boolean(account.access)} onChange={(access) => void vaad.save([change("account", { ...account, access })])} />
+        ))}
+      </section>
+    </div>
   );
 }
 

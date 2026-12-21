@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  balance, changeResidents, coverage, debtors, dueThrough, fund, parseResidents, projectStatus, total, undoChange, withRate,
+  balance, changeResidents, coverage, debtors, dueThrough, fund, parseResidents, projectStatus, SHARE_ALL, total, undoChange, withRate,
   type Account, type Books, type Payment,
 } from "@/lib/vaad/model";
 import { readingBalance, readingChanges, sampleReading } from "@/lib/vaad/importFile";
@@ -11,8 +11,8 @@ const account = (num: string, extra: Partial<Account> = {}): Account => ({ id: `
 const paid = (num: string, amounts: number[]): Payment[] =>
   amounts.map((amount, i) => ({ id: `p${num}-${i}`, account: `u${num}`, amount, date: `2026-${String(7 + i).padStart(2, "0")}-01`, how: "מזומן" }));
 const books = (accounts: Account[], payments: Payment[], extra: Partial<Books> = {}): Books => ({
-  building: { id: "b", name: "האלון 1", perFloor: 4, start: "2026-07", fees: [{ from: "2026-07", amount: 250 }], opening: 1000, payInfo: "" },
-  accounts, payments, expenses: [], projects: [], projectPayments: [], faults: [], ...extra,
+  building: { id: "b", name: "האלון 1", perFloor: 4, start: "2026-07", fees: [{ from: "2026-07", amount: 250 }], opening: 1000, payInfo: "", share: SHARE_ALL },
+  accounts, payments, expenses: [], projects: [], projectPayments: [], faults: [], faultNotes: [], updates: [], ...extra,
 });
 const apply = (b: Books, a: Account, date: string, sharedMonth: "days" | "leaver" | "newcomer", movePayments = true) => {
   const r = changeResidents(b, a, { date, newcomer: { name: "חדש", tenure: "renter", landlord: "בעלים" }, sharedMonth, movePayments }, "2026-12-21");
@@ -52,7 +52,8 @@ describe("vaad books", () => {
     expect(balance(after, r.closed, NOW)).toBe(125);
     expect(balance(after, r.opened, NOW)).toBe(375);
     expect(r.closed.movedOut).toBe("2026-11-15");
-    expect(undoChange(after, r.opened)?.reopened).toEqual(a);
+    expect(undoChange(after, r.opened)?.reopened).toEqual({ ...a, access: false });
+    expect([r.closed.access, r.opened.access]).toEqual([false, false]);
   });
 
   it("moves payments made from the entry day on, and gives them back on undo", () => {
@@ -80,7 +81,7 @@ describe("vaad books", () => {
     const first = apply(books([a], []), a, "2026-11-11", "days");
     const second = apply(first.after, first.r.opened, "2026-11-21", "days");
     expect(total(second.after.accounts, (x) => balance(second.after, x, NOW))).toBe(1500);
-    expect(undoChange(second.after, second.r.opened)?.reopened).toEqual(first.r.opened);
+    expect(undoChange(second.after, second.r.opened)?.reopened).toEqual({ ...first.r.opened, access: false });
   });
 
   it("refuses impossible change dates", () => {

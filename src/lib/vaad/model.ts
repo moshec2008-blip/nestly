@@ -14,7 +14,12 @@ export type Building = {
   fees: Rate[];
   opening: number;
   payInfo: string;
+  /** What neighbours see besides the updates and their own account. */
+  share: Share;
 };
+
+export type Share = { cash: boolean; projects: boolean; faults: boolean };
+export const SHARE_ALL: Share = { cash: true, projects: true, faults: true };
 
 export type Tenure = "" | "owner" | "renter";
 
@@ -42,14 +47,18 @@ export type Account = {
   /** Month charges that differ from the dues: the shared month of a changeover. */
   part?: Record<string, number>;
   fees?: Array<{ from: string; amount: number | null }>;
-  remindedOn?: string;
+  /** The committee opened the neighbours' area to this resident. */
+  access?: boolean;
 };
 
 export type Payment = { id: string; account: string; amount: number; date: string; how: string; by?: string };
 export type Expense = { id: string; amount: number; date: string; category: string; note: string; project?: string; by?: string };
 export type Project = { id: string; name: string; amount: number; date: string; payer: "landlord" | "resident" };
 export type ProjectPayment = { id: string; project: string; unit: string; amount: number; date: string; how: string; by?: string };
-export type Fault = { id: string; title: string; date: string; urgent: boolean; handler: string; status: "open" | "working" | "done" };
+export type Fault = { id: string; title: string; date: string; urgent: boolean; handler: string; status: "open" | "working" | "done"; reporter?: string };
+/** A remark on a fault, by a neighbour ("דירה 4") or the committee. */
+export type FaultNote = { id: string; fault: string; by: string; text: string; date: string };
+export type Update = { id: string; title: string; text: string; date: string };
 
 export type Books = {
   building: Building;
@@ -59,6 +68,8 @@ export type Books = {
   projects: Project[];
   projectPayments: ProjectPayment[];
   faults: Fault[];
+  faultNotes: FaultNote[];
+  updates: Update[];
 };
 
 export const EXEMPT = "פטור";
@@ -216,9 +227,12 @@ export function changeResidents(books: Books, account: Account, change: Changeov
     start: mode === "leaver" ? monthOf(monthIndex(month) + 1) : month,
     movedIn: change.date,
     ...(account.fees ? { fees: account.fees } : {}),
+    // Access is personal: the newcomer gets it only when the committee opens it.
+    access: false,
   };
   const closed: Account = {
     ...account,
+    access: false,
     end: mode === "newcomer" ? monthOf(monthIndex(month) - 1) : month,
     movedOut: dayBefore(change.date),
   };

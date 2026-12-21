@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Backend, BuildingRow, Change, VaadRecord } from "@/lib/vaad/backend";
-import { sortAccounts, type Account, type Books, type Building, type Expense, type Fault, type Payment, type Project, type ProjectPayment } from "@/lib/vaad/model";
+import { sortAccounts, type Account, type Books, type Building, type Expense, type Fault, type FaultNote, type Payment, type Project, type ProjectPayment, type Update, SHARE_ALL } from "@/lib/vaad/model";
 import { todayIso } from "@/components/simple/format";
 
 function toBuilding(row: BuildingRow): Building {
   const month = todayIso().slice(0, 7);
-  const { perFloor = 4, start = month, fees, opening = 0, payInfo = "" } = row.data;
-  return { id: row.id, name: row.name, perFloor, start, fees: fees?.length ? fees : [{ from: start, amount: 0 }], opening, payInfo };
+  const { perFloor = 4, start = month, fees, opening = 0, payInfo = "", share = SHARE_ALL } = row.data;
+  return { id: row.id, name: row.name, perFloor, start, fees: fees?.length ? fees : [{ from: start, amount: 0 }], opening, payInfo, share };
 }
 
 function toBooks(building: Building, records: VaadRecord[]): Books {
@@ -23,11 +23,13 @@ function toBooks(building: Building, records: VaadRecord[]): Books {
     projects: pick<Project>("project").sort(newest),
     projectPayments: pick<ProjectPayment>("project_payment"),
     faults: pick<Fault>("fault").sort(newest),
+    faultNotes: pick<FaultNote>("fault_note"),
+    updates: pick<Update>("update").sort(newest),
   };
 }
 
 /** An item as it is stored. */
-export function change(kind: Change["kind"], item: { id: string }, deleted = false): Change {
+export function change<T extends { id: string }>(kind: Change["kind"], item: T, deleted = false): Change {
   const { id, ...data } = item;
   return { kind, id, data, ...(deleted ? { deleted } : {}) };
 }

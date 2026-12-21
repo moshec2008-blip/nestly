@@ -5,19 +5,21 @@ import { todayIso } from "@/components/simple/format";
 import { Icon, type IconName } from "@/components/simple/icons";
 import { Empty, Sheet } from "@/components/simple/ui";
 import { SheetContent, viewTitle, type View } from "@/components/vaad/sheets";
+import Neighbour, { notesCount, STATUS } from "@/components/vaad/Neighbour";
 import { createDemoBackend } from "@/lib/vaad/demo";
 import {
   balance, collectedIn, coverage, debtors, fund, isCurrent, monthIndex, monthOf, owes, projectStatus, total, unpaidMonths,
   type Books,
 } from "@/lib/vaad/model";
 import { day, debtSpan, money, monthName, monthShort } from "@/lib/vaad/texts";
-import { useVaad } from "@/lib/vaad/useVaad";
+import { change, useVaad, type Vaad } from "@/lib/vaad/useVaad";
 
-type Tab = "dues" | "cash" | "faults" | "more";
+type Tab = "dues" | "cash" | "faults" | "neighbours" | "more";
 const TABS: Array<{ id: Tab; label: string; icon: IconName }> = [
   { id: "dues", label: "גבייה", icon: "users" },
   { id: "cash", label: "קופה", icon: "coins" },
   { id: "faults", label: "תקלות", icon: "clock" },
+  { id: "neighbours", label: "שכנים", icon: "send" },
   { id: "more", label: "הבניין", icon: "file" },
 ];
 
@@ -28,6 +30,8 @@ export default function VaadApp() {
   const [tab, setTab] = useState<Tab>("dues");
   const [view, setView] = useState<View | null>(null);
   const [message, setMessage] = useState("");
+  // The demo shows both sides: the committee, and one apartment as its resident sees it.
+  const [asNeighbour, setAsNeighbour] = useState(false);
   const { books } = vaad;
 
   useEffect(() => {
@@ -46,15 +50,22 @@ export default function VaadApp() {
             <h1 className="s-title">ועד הבית</h1>
             <p className="s-tagline">{books?.building.name ?? "טוען…"}</p>
           </div>
+          <div className="s-segmented v-segmented" role="group" aria-label="תצוגה">
+            {[false, true].map((value) => (
+              <button key={String(value)} type="button" aria-pressed={asNeighbour === value} data-active={asNeighbour === value} onClick={() => { setAsNeighbour(value); window.scrollTo(0, 0); }}>{value ? "שכן" : "ועד"}</button>
+            ))}
+          </div>
         </div>
       </header>
 
       <main className="s-main" id="main-content">
-        {books && (
+        {books && asNeighbour && <Neighbour books={books} month={month} save={vaad.save} />}
+        {books && !asNeighbour && (
           <div className="s-stack">
             {tab === "dues" && <Dues books={books} month={month} open={setView} />}
             {tab === "cash" && <Cash books={books} month={month} open={setView} />}
             {tab === "faults" && <Faults books={books} month={month} open={setView} />}
+            {tab === "neighbours" && <Neighbours books={books} month={month} open={setView} save={vaad.save} />}
             {tab === "more" && (
               <More books={books} month={month} open={setView} buildings={vaad.buildings} onSwitch={(id) => void vaad.refresh(id).then(() => setTab("dues"))} />
             )}
@@ -62,7 +73,7 @@ export default function VaadApp() {
         )}
       </main>
 
-      <nav className="s-tabbar" aria-label="ניווט ראשי">
+      {!asNeighbour && <nav className="s-tabbar" aria-label="ניווט ראשי">
         <div className="s-tabbar-inner v-tabs">
           {TABS.map((item) => (
             <button key={item.id} type="button" className="s-tab" aria-current={tab === item.id ? "page" : undefined} onClick={() => { setTab(item.id); window.scrollTo(0, 0); }}>
@@ -71,7 +82,7 @@ export default function VaadApp() {
             </button>
           ))}
         </div>
-      </nav>
+      </nav>}
 
       <div className="v-toast" role="status" data-open={message ? "true" : undefined}>{message}</div>
 
@@ -259,7 +270,6 @@ function Cash({ books, open }: ScreenProps) {
   );
 }
 
-const STATUS = { open: "פתוחה", working: "בטיפול", done: "טופלה" };
 
 function Faults({ books, open }: ScreenProps) {
   const order = [...books.faults].sort((a, b) => Number(a.status === "done") - Number(b.status === "done") || Number(b.urgent) - Number(a.urgent));
@@ -273,7 +283,7 @@ function Faults({ books, open }: ScreenProps) {
             <button type="button" className={`s-row s-row-button${fault.status === "done" ? " s-row-done" : ""}`} onClick={() => open({ type: "fault", id: fault.id })}>
               <span className="s-row-main">
                 <span className="s-row-title">{fault.title}</span>
-                <span className="s-row-sub">{[day(fault.date), fault.handler, STATUS[fault.status]].filter(Boolean).join(" · ")}</span>
+                <span className="s-row-sub">{[day(fault.date), fault.reporter && `דיווח: ${fault.reporter}`, fault.handler, STATUS[fault.status], notesCount(books, fault.id)].filter(Boolean).join(" · ")}</span>
               </span>
               {fault.urgent && fault.status !== "done" && <b data-tone="out">דחוף</b>}
             </button>
@@ -281,6 +291,34 @@ function Faults({ books, open }: ScreenProps) {
         ))}
       </ul>
     </section>
+  );
+}
+
+function Neighbours({ books, open, save }: ScreenProps & { save: Vaad["save"] }) {
+  const current = books.accounts.filter(isCurrent);
+  return (
+    <>
+      <section className="s-card">
+        <div className="s-card-header"><h2>עדכונים</h2><button type="button" className="s-chip" onClick={() => open({ type: "update" })}>עדכון חדש</button></div>
+        {books.updates.length === 0 && <p className="v-note">מה שתפרסמו כאן יופיע אצל כל השכנים.</p>}
+        <ul className="s-list">
+          {books.updates.map((item) => (
+            <li key={item.id} className="s-row">
+              <span className="s-row-main"><span className="s-row-title">{item.title}</span><span className="s-row-sub">{day(item.date)}{item.text && ` · ${item.text}`}</span></span>
+              <button type="button" className="s-text-button" aria-label={`מחיקת העדכון ${item.title}`} onClick={() => { if (window.confirm("למחוק את העדכון?")) void save([change("update", item, true)]); }}>מחיקה</button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="s-card">
+        <button type="button" className="s-row s-row-button" onClick={() => open({ type: "access" })}>
+          <span className="s-row-main">
+            <span className="s-row-title">מה השכנים רואים</span>
+            <span className="s-row-sub">גישה פתוחה ל־{current.filter((account) => account.access).length} מתוך {current.length} דירות</span>
+          </span>
+        </button>
+      </section>
+    </>
   );
 }
 

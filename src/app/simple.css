@@ -4071,7 +4071,7 @@ h3 .s-icon {
 /* ── ועד הבית (/vaad) ────────────────────────────────────── */
 .v-demo { margin: 0; padding: 7px 16px; background: var(--s-accent-soft); color: var(--s-accent); font-size: 14px; font-weight: 700; text-align: center; }
 .v-app .s-tagline { margin: 0; color: var(--s-ink-soft); }
-.v-tabs { grid-template-columns: repeat(4, 1fr); }
+.v-tabs { grid-template-columns: repeat(5, 1fr); }
 .v-app [data-tone="out"] { color: var(--s-out); }
 .v-app [data-tone="in"] { color: var(--s-in); }
 .v-summary { padding: 16px 18px; }
@@ -4129,3 +4129,11 @@ p.v-preview { margin: 0; font-size: 16px; }
 .v-import .s-input { min-height: 48px; padding: 0 12px; }
 .v-import span { font-size: 14px; color: var(--s-ink-soft); text-align: left; }
 .v-import em { display: block; font-style: normal; font-weight: 700; }
+.v-summary strong.v-small { font-size: 24px; }
+.v-app .s-topbar .v-segmented > button { min-width: 0; padding: 0 14px; }
+.v-app [data-active="true"] { font-weight: 800; }
+.v-switch { cursor: pointer; }
+.v-switch input { width: 24px; height: 24px; accent-color: var(--s-in); }
+.v-notes { margin-bottom: 18px; }
+.v-note-item { margin: 0 0 8px; padding: 10px 14px; border-radius: 14px; background: var(--s-surface); font-size: 16px; }
+.v-note-item small { display: block; color: var(--s-ink-soft); }
