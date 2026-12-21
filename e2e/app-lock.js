@@ -7,8 +7,12 @@ let fail = 0; const ok = (c, m, d) => { console.log(c ? 'PASS' : 'FAIL', m, c ? 
  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
  const cdp = await ctx.newCDPSession(p); await cdp.send('WebAuthn.enable');
  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
- await p.goto('http://localhost:3100/settings', { waitUntil: 'networkidle' }); await p.waitForTimeout(400);
- ok(await p.locator('#applock-title').count() === 1, 'settings offers the lock');
+ // reached from the menu people actually use
+ const openLock = async () => { await p.goto('http://localhost:3100/', { waitUntil: 'networkidle' }); await p.waitForTimeout(400); await p.click('.s-avatar'); await p.waitForTimeout(200); };
+ await openLock(); await p.screenshot({ path: __dirname + '/out/lock-menu.png' });
+ ok(await p.locator('.s-menu a[href="/accessibility"]').count() === 1, 'the menu links to the accessibility statement');
+ await p.click('.s-menu-item:has-text("נעילה עם זיהוי פנים")'); await p.waitForTimeout(500); await p.screenshot({ path: __dirname + '/out/lock-sheet.png' });
+ ok(await p.locator('#applock-title').count() === 1, 'the menu opens the lock setting');
  ok(await p.locator('#applock').count() === 0, 'off by default: no lock screen');
  await p.click('button:has-text("הפעלת נעילה")'); await p.waitForTimeout(600);
  ok(/הנעילה פועלת/.test(await p.locator('#applock-title').locator('xpath=..').innerText()), 'lock turned on after the device check');
@@ -28,7 +32,7 @@ let fail = 0; const ok = (c, m, d) => { console.log(c ? 'PASS' : 'FAIL', m, c ? 
  await p2.reload({ waitUntil: 'networkidle' }); await p2.waitForTimeout(500);
  ok(await p2.locator('#applock').count() === 0, 'a reload in the same session stays open');
  // turn off
- await p.goto('http://localhost:3100/settings', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
+ await openLock(); await p.click('.s-menu-item:has-text("נעילה עם זיהוי פנים")'); await p.waitForTimeout(500);
  await p.click('button:has-text("כיבוי הנעילה")'); await p.waitForTimeout(300);
  ok(await p.evaluate(() => !localStorage.getItem('nestly-applock-cred') && !document.documentElement.hasAttribute('data-applock')), 'turned off: nothing is locked any more');
  ok(errs.length === 0, 'no page errors', errs.join('|'));

@@ -8,6 +8,8 @@ import { PEEK_SCOPE, exitPeek } from "@/lib/peekMode";
 import { OPEN_PRIVACY_EVENT } from "@/components/simple/privacy";
 import { AdminUsers, usePresence } from "@/components/simple/AdminUsers";
 import Link from "next/link";
+import AppLockSetting from "@/components/settings/AppLockSetting";
+import { Sheet } from "@/components/simple/ui";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
@@ -200,6 +202,7 @@ export default function SimpleShell({
     window.history.replaceState(window.history.state, "", window.location.pathname);
     return () => window.clearTimeout(timer);
   }, [session]);
+  const [lockOpen, setLockOpen] = useState(false);
   const [quickAdd, setQuickAdd] = useState<QuickAddKind | "choose" | null>(null);
 
   // Screens can open the central add sheet on a specific form (e.g. from home).
@@ -312,6 +315,19 @@ export default function SimpleShell({
                 🔒 פרטיות והצפנה
               </button>
             )}
+            {!peek && (
+              <button
+                type="button"
+                className="s-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setLockOpen(true);
+                }}
+              >
+                🔐 נעילה עם זיהוי פנים
+              </button>
+            )}
             <p className="s-menu-group">עזרה והדרכה</p>
             {GUIDE_VIDEO_READY && (
               <button
@@ -337,6 +353,9 @@ export default function SimpleShell({
             >
               הצגת ההדרכה מחדש
             </button>
+            <Link href="/accessibility" className="s-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}>
+              הצהרת נגישות
+            </Link>
             {membership?.role === "owner" && !peek && (
               <button
                 type="button"
@@ -362,6 +381,9 @@ export default function SimpleShell({
         )}
       </header>
 
+      <Sheet open={lockOpen} title="נעילת האפליקציה" onClose={() => setLockOpen(false)}>
+        <AppLockSetting />
+      </Sheet>
       <StartOver open={startOverOpen} onClose={() => setStartOverOpen(false)} />
       <EncryptionSheet
         open={e2eeOpen}
