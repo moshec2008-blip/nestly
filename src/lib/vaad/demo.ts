@@ -49,7 +49,7 @@ export function createDemoBackend(): Backend {
     put("demo", {
       kind: "account",
       id: `a${i + 1}`,
-      data: { unit: `a${i + 1}`, num: String(i + 1), name: `משפחת ${name}`, access: i !== 9, ...(i === 0 ? { committee: true } : {}), ...([7, 10].includes(i) ? {} : { phone: `050-000-00${String(i + 11)}`, listed: [0, 1, 4, 5, 8, 11].includes(i) }), tenure: renter ? "renter" : "owner", ...(renter ? { landlord: "בעל הדירה", landlordPhone: "050-000-0099" } : {}), start },
+      data: { unit: `a${i + 1}`, num: String(i + 1), name: `משפחת ${name}`, access: i !== 9, ...(i === 0 ? { committee: true, phoneOf: "husband", phones: [{ phone: "050-000-0031", of: "wife", listed: true }] } : {}), ...([7, 10].includes(i) ? {} : { phone: `050-000-00${String(i + 11)}`, listed: [0, 1, 4, 5, 8, 11].includes(i) }), tenure: renter ? "renter" : "owner", ...(renter ? { landlord: "בעל הדירה", landlordPhone: "050-000-0099" } : {}), start },
     });
     for (let m = 0; m < paidMonths[i]; m += 1) {
       put("demo", { kind: "payment", id: `p${i + 1}-${m}`, data: { account: `a${i + 1}`, amount: 250, date: `${monthOf(now - 5 + m)}-01`, how: i % 3 ? "הוראת קבע" : "מזומן" } });

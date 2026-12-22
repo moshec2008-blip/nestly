@@ -5,6 +5,7 @@ import { todayIso } from "@/components/simple/format";
 import { Sheet } from "@/components/simple/ui";
 import { Amount, Day, Field, Form, HOW, newId, Pick, Text } from "@/components/vaad/forms";
 import Directory from "@/components/vaad/Directory";
+import { DirectoryRow } from "@/components/vaad/icons";
 import { NeighbourHouse } from "@/components/vaad/House";
 import { balance, coverage, isCurrent, neighbourSummary, owes, paymentsOf, unread, type Account, type Books, type Fault, type Message, type Summary } from "@/lib/vaad/model";
 import { day, dueDate, money, monthName } from "@/lib/vaad/texts";
@@ -148,11 +149,7 @@ export default function Neighbour({ books, month, late, save, done, me: mine, su
         <button type="button" className="s-text-button" onClick={() => setSheet("payments")}>התשלומים שלי</button>
       </section>
 
-      <section className="s-card">
-        <button type="button" className="s-row s-row-button" onClick={() => setSheet("directory")}>
-          <span className="s-row-main"><span className="s-row-title">אלפון דיירים</span><span className="s-row-sub">טלפונים של שכנים שהסכימו</span></span>
-        </button>
-      </section>
+      <DirectoryRow sub="טלפונים של שכנים שהסכימו" onClick={() => setSheet("directory")} />
 
       {state && (
         <section className="s-card v-house">

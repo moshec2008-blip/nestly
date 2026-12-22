@@ -5,6 +5,7 @@ import { todayIso } from "@/components/simple/format";
 import { Icon, type IconName } from "@/components/simple/icons";
 import { Empty, Sheet } from "@/components/simple/ui";
 import { approveClaim, markPaid, SheetContent, viewTitle, type View } from "@/components/vaad/sheets";
+import { DirectoryRow, PhoneIcon } from "@/components/vaad/icons";
 import House from "@/components/vaad/House";
 import Neighbour, { notesCount, STATUS } from "@/components/vaad/Neighbour";
 import { newId } from "@/components/vaad/forms";
@@ -191,7 +192,7 @@ function Dues({ books, month, late, open, mode, setMode, paid, approve, reject }
   return (
     <>
       <section className="s-card v-summary v-with-chip">
-        <button type="button" className="s-chip" onClick={() => open({ type: "directory" })}>אלפון דיירים</button>
+        <button type="button" className="s-chip v-with-icon" onClick={() => open({ type: "directory" })}><PhoneIcon />אלפון דיירים</button>
         <p>נשאר לגבות</p>
         <strong>{money(debt)}</strong>
         <p>{clear} מתוך {current.length} דירות בלי חוב</p>
@@ -402,11 +403,7 @@ function Neighbours({ books, open, save, saveBuilding }: ScreenProps & Pick<Vaad
   const phones = current.filter((account) => account.phone).length;
   return (
     <>
-      <section className="s-card">
-        <button type="button" className="s-row s-row-button" onClick={() => open({ type: "directory" })}>
-          <span className="s-row-main"><span className="s-row-title">אלפון דיירים</span><span className="s-row-sub">{phones ? `טלפונים ל־${phones} מתוך ${current.length} דירות` : "עוד לא נרשמו טלפונים"}</span></span>
-        </button>
-      </section>
+      <DirectoryRow sub={phones ? `טלפונים ל־${phones} מתוך ${current.length} דירות` : "עוד לא נרשמו טלפונים"} onClick={() => open({ type: "directory" })} />
       <section className="s-card">
         <label className="v-line v-switch v-master">
           <span>הנתונים פתוחים לשכנים<small>{building.share.open ? "כל שכן רואה את מה שבחרתם לפתוח" : "הכול מוסתר מהשכנים"}</small></span>

@@ -4226,12 +4226,12 @@ p.v-preview { margin: 0; font-size: 16px; }
 .v-app .v-debtor > .s-row-button::after { content: none; }
 .v-app .v-debtor .s-row-title { color: var(--s-accent); }
 .v-directory { margin: 0; padding: 0; list-style: none; }
-.v-directory > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 2px; border-bottom: 1px solid var(--s-line); }
+.v-directory > li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 2px; border-bottom: 1px solid var(--s-line); }
 .v-person { display: flex; flex: 1 0 100%; align-items: center; gap: 12px; }
 .v-person > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .v-directory small { display: block; font-size: 15px; color: var(--s-ink-soft); }
 .v-contact { display: flex; gap: 8px; }
-.v-contact .s-chip { display: grid; place-items: center; text-decoration: none; }
+.v-contact .s-chip, .v-with-icon { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; }
 .v-landlord { display: grid; flex: 1 0 100%; gap: 6px; padding: 10px 12px; border-radius: 14px; background: var(--s-surface); }
 .v-with-chip { position: relative; }
 .v-with-chip > .s-chip { position: absolute; top: 14px; inset-inline-end: 16px; }
@@ -4242,3 +4242,12 @@ p.v-preview { margin: 0; font-size: 16px; }
 .v-app .s-topbar .v-segmented { flex: none; }
 .v-text[dir="ltr"] { overflow-wrap: anywhere; font-size: 15px; }
 .v-app .s-title { font-size: 23px; line-height: 1.2; text-wrap: balance; }
+.v-phone { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.v-number { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--s-line); border-radius: 18px; }
+.v-preview small { display: block; font-size: 15px; color: var(--s-ink-soft); }
+.v-edit-numbers { margin-top: 8px; }
+.v-icon { flex: none; width: 18px; height: 18px; }
+/* WhatsApp's green, deep enough for white letters. */
+.v-app .v-whatsapp, .v-whatsapp { border-color: #107a41 !important; background: #107a41 !important; color: #fff !important; }
+.v-badge { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #107a41; color: #fff; }
+.v-badge .v-icon { width: 21px; height: 21px; }

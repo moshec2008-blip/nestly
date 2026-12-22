@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  balance, changeResidents, coverage, debtors, dueThrough, findResidents, floors, fund, fundKnown, lateMonth, overview, parseResidents, projectStatus, SHARE_ALL, total, undoChange, withRate,
+  balance, changeResidents, coverage, debtors, dueThrough, findResidents, floors, fund, fundKnown, lateMonth, numbersOf, overview, parseResidents, projectStatus, SHARE_ALL, total, undoChange, withNumbers, withRate,
   type Account, type Books, type Payment,
 } from "@/lib/vaad/model";
 import { readingBalance, readingChanges, sampleReading } from "@/lib/vaad/importFile";
@@ -161,6 +161,12 @@ describe("vaad books", () => {
     const a = account("1", { phone: "x", listed: true });
     const r = changeResidents(books([a], []), a, { date: "2026-10-05", newcomer: { name: "חדש", tenure: "owner" }, sharedMonth: "days", movePayments: true }, "2026-12-21");
     expect("opened" in r && [r.opened.listed, r.opened.phone]).toEqual([undefined, undefined]);
+  });
+
+  it("keeps several numbers, and moves the next one up when the first goes", () => {
+    const a = withNumbers(account("1", {}), [{ phone: " 1 ", of: "husband", listed: true }, { phone: "" }, { phone: "2", of: "wife" }]);
+    expect(numbersOf(a)).toEqual([{ phone: "1", of: "husband", listed: true }, { phone: "2", of: "wife" }]);
+    expect(withNumbers(a, numbersOf(a).slice(1))).toMatchObject({ phone: "2", phoneOf: "wife", listed: false, phones: undefined });
   });
 
   it("reads pasted residents and phone numbers", () => {

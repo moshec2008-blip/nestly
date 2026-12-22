@@ -7,8 +7,8 @@ import Directory, { PhoneForm } from "@/components/vaad/Directory";
 import ImportFile from "@/components/vaad/ImportFile";
 import { Amount, Day, Field, Form, HOW, newId, Pick, Text } from "@/components/vaad/forms";
 import {
-  balance, buildingFee, changeResidents, dueThrough, EXEMPT, feeFor, isCurrent, monthIndex, monthOf, owes, parseResidents,
-  paymentsOf, projectStatus, undoChange, withRate, type Account, type Books, type Changeover, type Claim, type Expense, type Fault, type Project, type Tenure,
+  balance, buildingFee, changeResidents, dueThrough, EXEMPT, feeFor, isCurrent, monthIndex, monthOf, numbersOf, owes, parseResidents,
+  paymentsOf, projectStatus, undoChange, withNumbers, withRate, type Account, type Books, type Changeover, type Claim, type Expense, type Fault, type Project, type Tenure,
 } from "@/lib/vaad/model";
 import { drawNotice } from "@/lib/vaad/noticeImage";
 import { day, DEFAULT_NOTICE, dueDate, isMadeUp, money, monthName, noticeText, reminder, report, statement, stay, whatsappNumber } from "@/lib/vaad/texts";
@@ -258,7 +258,8 @@ function EditAccount({ vaad, books, month, done, account }: AccountProps) {
     <Form
       submit="שמירה"
       onSubmit={async () => {
-        const next: Account = { ...account, name: name.trim(), phone: trimmed(phone), listed: Boolean(trimmed(phone)) && account.listed, tenure: tenure as Tenure, landlord: tenure === "renter" ? trimmed(landlord) : undefined, landlordPhone: tenure === "renter" ? account.landlordPhone : undefined, opening: Number(opening) || 0 };
+        const [first, ...more] = numbersOf(account);
+        const next: Account = { ...withNumbers(account, [{ ...first, phone }, ...more]), name: name.trim(), tenure: tenure as Tenure, landlord: tenure === "renter" ? trimmed(landlord) : undefined, landlordPhone: tenure === "renter" ? account.landlordPhone : undefined, opening: Number(opening) || 0 };
         if (Number(fee) !== before) {
           next.fees = withRate(account.fees, { from: month, amount: Number(fee) === buildingFee(books.building, month) ? null : Number(fee) });
         }

@@ -50,6 +50,8 @@ export function whatsappNumber(phone?: string) {
 /** For a tel: link: digits, and a leading plus when there was one. */
 export const dialNumber = (phone: string) => phone.trim().replace(/(?!^\+)\D/g, "");
 /** WhatsApp is offered on mobiles; a foreign number may be one. */
+export const WHOSE: Record<string, string> = { husband: "הבעל", wife: "האישה", home: "הבית" };
+
 export const isMobile = (phone: string) => /^(9725|(?!972)\d)/.test(whatsappNumber(phone));
 /** The demo's numbers, 050-000-00XX, belong to nobody. */
 export const isMadeUp = (phone: string) => /^05000000\d\d$/.test(phone.replace(/\D/g, ""));

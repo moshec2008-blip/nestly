@@ -124,6 +124,21 @@ describe.skipIf(!DB)("vaad database", () => {
     expect(await write(four, { kind: "claim", id: "n2", data: {}, deleted: true })).toBe("ok");
   });
 
+  it("shows of several numbers only those that were agreed", async () => {
+    const phones = [{ phone: "050-000-0041", of: "wife", listed: true, extra: "x" }, { phone: "050-000-0042", of: "home" }];
+    expect(await write(four, { kind: "account", id: "a4", data: { phone: "050-000-0099", phoneOf: "husband", listed: false, phones } })).toBe("ok");
+    expect(stored("account", "a4").phones).toEqual([{ phone: "050-000-0041", of: "wife", listed: true }, { phone: "050-000-0042", of: "home", listed: false }]);
+    const five = linkFor(id, "a5");
+    const answer = (await rpc("vaad_open", { p_token: five })).data as { records: VaadRecord[] };
+    expect(answer.records.find((r) => r.id === "a4")?.data).toEqual({ unit: "a4", num: "4", name: "דייר 4", phones: [{ phone: "050-000-0041", of: "wife", listed: true }] });
+    expect(JSON.stringify(answer)).not.toMatch(/0099|0042/);
+    for (const bad of [[{ phone: "<b>" }], [{ phone: "1", of: "x" }], [1], {}, Array(4).fill({ phone: "1" })]) {
+      expect(await write(four, { kind: "account", id: "a4", data: { phones: bad } }), JSON.stringify(bad)).toBe("vaad:denied");
+    }
+    expect(await write(chair, account(5, { phones: [{ phone: "<b>" }] }) as Change)).not.toBe("ok");
+    psql(`delete from public.vaad_links where building_id = '${id}' and account_id = 'a5'`);
+  });
+
   it("lets the committee work, refuses broken data, and never leaves the building without a committee", async () => {
     expect(await write(chair, { kind: "payment", id: "ok1", data: { account: "a4", amount: 250, date: today, how: "מזומן" } })).toBe("ok");
     for (const data of [{ account: "a4", amount: "250", date: today }, { account: "a4", amount: 1e9, date: today }, { account: "a4", amount: 1, date: "2026-1-1" }]) {

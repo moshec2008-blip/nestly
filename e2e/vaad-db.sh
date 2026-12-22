@@ -13,4 +13,4 @@ do $$ begin if not exists (select 1 from pg_roles where rolname = 'anon') then c
 alter default privileges in schema public grant all on tables to anon, authenticated;
 alter default privileges in schema public grant execute on functions to anon, authenticated;
 S
-psql -q -v ON_ERROR_STOP=1 "$VAAD_DB" -f "$(dirname "${BASH_SOURCE[0]}")/../supabase/migrations/20261222000003_vaad_links.sql"
+for M in 03_vaad_links 04_vaad_phones; do psql -q -v ON_ERROR_STOP=1 "$VAAD_DB" -f "$(dirname "${BASH_SOURCE[0]}")/../supabase/migrations/202612220000$M.sql"; done

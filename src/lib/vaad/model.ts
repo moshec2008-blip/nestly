@@ -43,7 +43,10 @@ export type Account = {
   unit: string;
   num: string;
   name: string;
+  /** The first number, also used for reminders. More of them in `phones`; read all with `numbersOf`. */
   phone?: string;
+  phoneOf?: Whose;
+  phones?: PhoneNumber[];
   tenure?: Tenure;
   landlord?: string;
   landlordPhone?: string;
@@ -61,7 +64,7 @@ export type Account = {
   access?: boolean;
   /** This resident is on the committee too. */
   committee?: boolean;
-  /** Agreed that the neighbours see their name and phone. */
+  /** Agreed that the neighbours see their name and the first number. */
   listed?: boolean;
 };
 
@@ -364,6 +367,23 @@ export function findResidents(accounts: Account[], query: string): Account[] {
   const text = query.trim().replace(/^דירה\s+/, "");
   if (!text) return accounts;
   return accounts.filter((account) => (/^\d+$/.test(text) ? account.num === text : account.name.includes(text) || account.num === text));
+}
+
+/* ---- Phone numbers: up to four in an apartment, each with its own consent ---- */
+
+export type Whose = "husband" | "wife" | "home";
+export type PhoneNumber = { phone: string; of?: Whose; listed?: boolean };
+export const MAX_NUMBERS = 4;
+
+export const numbersOf = (account: Account): PhoneNumber[] => [
+  ...(account.phone ? [{ phone: account.phone, of: account.phoneOf, listed: account.listed }] : []),
+  ...(account.phones ?? []),
+];
+
+/** Without the empty ones; the first that is left becomes the main number. */
+export function withNumbers(account: Account, numbers: PhoneNumber[]): Account {
+  const [first, ...more] = numbers.map((item) => ({ ...item, phone: item.phone.trim() })).filter((item) => item.phone);
+  return { ...account, phone: first?.phone, phoneOf: first?.of, listed: Boolean(first?.listed), phones: more.length ? more : undefined };
 }
 
 /* ---- Pasted residents: "number, name, phone, earlier debt" ---- */
