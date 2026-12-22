@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { todayIso } from "@/components/simple/format";
 import { Sheet } from "@/components/simple/ui";
 import { Field, Form, newId, Text } from "@/components/vaad/forms";
-import { balance, collectedIn, coverage, fund, isCurrent, owes, paymentsOf, projectStatus, total, type Books, type Fault } from "@/lib/vaad/model";
+import House from "@/components/vaad/House";
+import { balance, collectedIn, coverage, fund, isCurrent, overview, owes, paymentsOf, projectStatus, total, unread, type Account, type Books, type Fault, type Message } from "@/lib/vaad/model";
 import { day, money, monthName } from "@/lib/vaad/texts";
 import { change, type Vaad } from "@/lib/vaad/useVaad";
 
@@ -36,20 +37,90 @@ export function FaultNotes({ books, fault, by, save }: { books: Books; fault: Fa
   );
 }
 
+/** The conversation between one resident and the committee, from either side. */
+export function Thread({ books, account, side, save }: { books: Books; account: Account; side: Message["from"]; save: Vaad["save"] }) {
+  const [text, setText] = useState("");
+  const list = books.messages.filter((item) => item.account === account.id);
+  const other = side === "committee" ? "resident" : "committee";
+  // Opening the conversation is reading it. Once per message, also while it stays open.
+  const marked = useRef(new Set<string>());
+  useEffect(() => {
+    const fresh = books.messages.filter((item) => item.account === account.id && item.from === other && !item.seen && !marked.current.has(item.id));
+    if (!fresh.length) return;
+    fresh.forEach((item) => marked.current.add(item.id));
+    void save(fresh.map((item) => change("message", { ...item, seen: true })));
+  }, [books.messages, account.id, other, save]);
+  return (
+    <div className="s-form">
+      {list.length === 0 && <p className="s-hint">עוד אין הודעות.</p>}
+      <div className="v-thread" role="log" aria-label="ההודעות">
+        {list.map((item) => (
+          <p key={item.id} data-mine={item.from === side ? "true" : undefined}>
+            {item.text}
+            <small>{item.from === "committee" ? "הוועד" : account.name} · {day(item.at.slice(0, 10))} {item.at.slice(11, 16)}</small>
+          </p>
+        ))}
+      </div>
+      <Form
+        submit="שליחה"
+        onSubmit={async () => {
+          const now = new Date();
+          const at = `${todayIso()}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
+          await save([change("message", { id: newId(), account: account.id, from: side, text: text.trim(), at })]);
+          setText("");
+        }}
+      >
+        <Text label="הודעה" value={text} onChange={setText} required maxLength={500} />
+      </Form>
+    </div>
+  );
+}
+
 /** One resident's view: updates, their own account and what the committee opened. Never other people's names or debts. */
 export default function Neighbour({ books, month, save }: { books: Books; month: string; save: Vaad["save"] }) {
   const current = books.accounts.filter(isCurrent);
   // The demo's neighbour: somebody with something to pay, so the account is worth looking at.
-  const [num] = useState(() => (current.find((item) => owes(balance(books, item, month))) ?? current[0])?.num);
+  const [num, setNum] = useState(() => (current.find((item) => owes(balance(books, item, month))) ?? current[0])?.num);
   const account = current.find((item) => item.num === num) ?? current[0];
   const [sheet, setSheet] = useState<string | null>(null);
   if (!account) return <p className="v-note">עוד אין דירות בבניין.</p>;
   const { share } = books.building;
   const me = `דירה ${account.num}`;
 
+  const picker = (
+    <label className="v-as">
+      מציג כמו שרואים ב
+      <select value={account.num} onChange={(event) => setNum(event.target.value)}>
+        {current.map((item) => <option key={item.id} value={item.num}>דירה {item.num}</option>)}
+      </select>
+    </label>
+  );
+  const fresh = unread(books, "committee").filter((item) => item.account === account.id).length;
+  const messages = (
+    <section className="s-card">
+      <button type="button" className="s-row s-row-button" onClick={() => setSheet("thread")}>
+        <span className="s-row-main"><span className="s-row-title">הודעות עם הוועד</span><span className="s-row-sub">{fresh ? `${fresh} חדשות` : "לשאול, לבקש או לעדכן"}</span></span>
+        {fresh > 0 && <b data-tone="out">חדש</b>}
+      </button>
+    </section>
+  );
+  const thread = <Thread books={books} account={account} side="resident" save={save} />;
+
   if (!account.access) {
-    return <section className="s-card v-summary"><strong className="v-small">הגישה לא פתוחה</strong><p>הוועד עוד לא פתח את האזור הזה ל{me}. פותחים בתצוגת הוועד, בלשונית שכנים.</p></section>;
+    return <div className="s-stack">{picker}<section className="s-card v-summary"><strong className="v-small">הגישה לא פתוחה</strong><p>הוועד עוד לא פתח את האזור הזה ל{me}. פותחים בתצוגת הוועד, בלשונית שכנים, תחת משתמשים.</p></section></div>;
   }
+  if (!share.open) {
+    return (
+      <div className="s-stack">
+        {picker}
+        <section className="s-card v-summary"><strong className="v-small">הנתונים סגורים כרגע</strong><p>הוועד הסתיר את נתוני הבניין. אפשר לכתוב לו כאן.</p></section>
+        {messages}
+        <Sheet open={sheet === "thread"} title="הודעות עם הוועד" onClose={() => setSheet(null)}>{thread}</Sheet>
+      </div>
+    );
+  }
+
+  const state = overview(books, month);
 
   const left = balance(books, account, month);
   const unpaid = coverage(books, account, month).months.filter((item) => owes(item.fee - item.paid));
@@ -60,6 +131,7 @@ export default function Neighbour({ books, month, save }: { books: Books; month:
 
   return (
     <div className="s-stack">
+      {picker}
       <section className="s-card v-summary">
         <p>{me}, {account.name}</p>
         <strong data-tone={owes(left) ? "out" : "in"}>{owes(left) ? money(left) : "אין חוב"}</strong>
@@ -68,6 +140,20 @@ export default function Neighbour({ books, month, save }: { books: Books; month:
         {books.building.payInfo && <p>איך משלמים: {books.building.payInfo}</p>}
         <button type="button" className="s-text-button" onClick={() => setSheet("payments")}>התשלומים שלי</button>
       </section>
+
+      {share.overview !== "none" && (
+        <section className="s-card v-house">
+          <h2 className="v-h2">מצב הבניין</h2>
+          <div className="v-preview">
+            <p><span>דירות בלי חוב</span><b>{state.clear} מתוך {state.apartments}</b></p>
+            <p><span>שולם עבור {monthName(month)}</span><b>{money(state.covered)} מתוך {money(state.due)}</b></p>
+            <progress className="v-progress" max={state.due || 1} value={state.covered} aria-label="כמה שולם החודש" />
+            <p><span>סך החובות בבניין</span><b>{money(state.debt)}</b></p>
+          </div>
+        </section>
+      )}
+      {share.overview === "apartments" && <House books={books} month={month} />}
+      {messages}
 
       <section className="s-card">
         <div className="s-card-header"><h2>עדכונים מהוועד</h2></div>
@@ -111,7 +197,8 @@ export default function Neighbour({ books, month, save }: { books: Books; month:
         </section>
       )}
 
-      <Sheet open={sheet !== null} title={sheet === "report" ? "דיווח על ליקוי" : sheet === "payments" ? "התשלומים שלי" : fault?.title ?? ""} onClose={() => setSheet(null)}>
+      <Sheet open={sheet !== null} title={sheet === "report" ? "דיווח על ליקוי" : sheet === "payments" ? "התשלומים שלי" : sheet === "thread" ? "הודעות עם הוועד" : fault?.title ?? ""} onClose={() => setSheet(null)}>
+        {sheet === "thread" && thread}
         {sheet === "report" && <Report me={me} save={save} onDone={() => setSheet(null)} />}
         {sheet === "payments" && (paymentsOf(books, account.id).length === 0
           ? <p className="s-detail">עדיין לא נרשמו תשלומים.</p>

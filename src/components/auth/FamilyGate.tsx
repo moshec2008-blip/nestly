@@ -570,8 +570,8 @@ export default function FamilyGate({ children }: { children: ReactNode }) {
   const { phase, session, retry, recovering, membership } = useFamily();
   const pathname = usePathname();
 
-  // The building committee's demo: fictional data in memory, open to anyone with the link.
-  if (pathname === "/vaad") {
+  // "ה־216", the building committee: an app of its own, without an account. It reads no family data.
+  if (pathname === "/216") {
     return <>{children}</>;
   }
 

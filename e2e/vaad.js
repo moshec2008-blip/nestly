@@ -1,4 +1,4 @@
-// The open /vaad demo on a normal build (not the preview one): no account, no server, all flows.
+// The open /216 demo on a normal build (not the preview one): no account, no server, all flows.
 //   npx next build && npx next start -p 3100 ; node e2e/vaad.js
 const { chromium, devices } = require('playwright');
 const BASE = process.env.BASE || 'http://localhost:3100', SHOTS = process.env.SHOTS;
@@ -18,17 +18,20 @@ async function run(b, name, opts) {
   const tab = t => p.getByRole('navigation').getByRole('button', { name: t }).click();
   const closed = () => dlg.waitFor({ state: 'detached' });
   try {
-    await p.goto(BASE + '/vaad'); await p.getByText('נשאר לגבות').waitFor();
+    await p.goto(BASE + '/216'); await p.getByText('נשאר לגבות').waitFor();
     const body = await p.locator('body').innerText();
     say('opens without sign-in', !/Google|סיסמה|התחבר/.test(body)); say('marked as demo', body.includes('נתונים בדויים'));
-    say('start debt 1500', (await main()).includes('1,500')); await wide('dues'); await shot('dues');
+    say('names in windows', /9\s*אורן/.test(await p.locator('.v-window').first().innerText())); say('start debt 1500', (await main()).includes('1,500')); await wide('dues'); await shot('dues');
     // payment
     await p.locator('.v-window').filter({ hasText: '1,000' }).click(); await shot('account');
     say('whatsapp has no number', /wa\.me\/\?text=/.test(await dlg.locator('a.s-whatsapp-button').getAttribute('href')));
-    await dlg.getByRole('button', { name: 'רישום תשלום' }).click();
+    await dlg.getByRole('button', { name: 'תשלום בסכום אחר' }).click();
     say('suggests the debt', await dlg.getByLabel(/סכום/).inputValue() === '1000'); await shot('pay');
     await dlg.getByRole('button', { name: 'שמירת התשלום' }).click(); await closed();
     say('debt falls to 500', /נשאר לגבות\s*500/.test(await main()));
+    // one tap, and back
+    await p.getByRole('button', { name: /דירה 4 שילמה/ }).click(); await p.getByRole('button', { name: 'ביטול', exact: true }).waitFor(); say('one tap pays', /נשאר לגבות\s*250/.test(await main())); await shot('paid');
+    await p.getByRole('button', { name: 'ביטול', exact: true }).click(); await p.getByText('נשאר לגבות').waitFor(); await p.waitForTimeout(150); say('undo brings it back', /נשאר לגבות\s*500/.test(await main()));
     // table
     await p.getByRole('button', { name: 'טבלה חודשית' }).click(); await wide('table'); await shot('table');
     await p.locator('.v-missing').first().click(); say('cell opens payment', await dlg.getByLabel(/סכום/).inputValue() === '250');
@@ -57,14 +60,20 @@ async function run(b, name, opts) {
     await tab('שכנים'); await wide('neighbours'); await p.getByRole('button', { name: 'עדכון חדש' }).click(); await dlg.getByLabel('כותרת').fill('הפסקת מים'); await dlg.getByRole('button', { name: 'פרסום' }).click(); await closed(); await shot('neighbours');
     const as = t => p.getByRole('group', { name: 'תצוגה' }).getByRole('button', { name: t }).click();
     await as('שכן'); await p.getByText('הפסקת מים').waitFor(); await p.waitForTimeout(150); await wide('neighbour'); await shot('neighbour');
-    const mine = await main(); say('neighbour sees only their own name', (mine.match(/משפחת/g) || []).length === 1 && !mine.includes('חייבים'));
+    const mine = await main(); say('neighbour sees only their own name', (mine.match(/משפחת/g) || []).length === 1 && !mine.includes('חייבים')); say('general state shown', /דירות בלי חוב\s*10 מתוך 12/.test(mine));
     await p.getByRole('button', { name: 'דיווח חדש' }).click(); await dlg.getByLabel('מה לא תקין').fill('מעקה רופף'); await dlg.getByLabel('פרטים').fill('בקומה 3'); await dlg.getByRole('button', { name: 'שליחה לוועד' }).click(); await closed();
     await p.getByRole('button', { name: /המעלית/ }).click(); await dlg.getByLabel('הערה חדשה').fill('שוב נתקעה'); await dlg.getByRole('button', { name: 'הוספת הערה' }).click(); await dlg.getByText('שוב נתקעה').waitFor(); await p.waitForTimeout(200); await shot('neighbour-fault'); await p.getByRole('button', { name: 'סגירה', exact: true }).click(); await closed();
     await as('ועד'); await tab('תקלות'); say('committee sees the report', /מעקה רופף\s*.*דירה 4.*הערה אחת/.test(await main())); 
     await p.getByRole('button', { name: /מעקה/ }).click(); say('and the remark', (await dlg.innerText()).includes('בקומה 3')); await p.keyboard.press('Escape'); await closed();
-    await tab('שכנים'); await p.getByRole('button', { name: 'מה השכנים רואים' }).click(); await dlg.getByLabel(/קופת הוועד/).uncheck(); await dlg.getByLabel(/דירה 5/).uncheck(); await p.waitForTimeout(200); await shot('access');
-    await p.keyboard.press('Escape'); await p.waitForTimeout(200); await as('שכן'); say('closed cash is hidden', !(await main()).includes('בקופת הוועד')); await as('ועד');
-    await tab('שכנים'); await p.getByRole('button', { name: 'מה השכנים רואים' }).click(); await dlg.getByLabel(/דירה 4/).uncheck(); await p.keyboard.press('Escape'); await p.waitForTimeout(200); await as('שכן'); say('no access, nothing shown', (await main()).includes('הגישה לא פתוחה') && !(await main()).includes('הפסקת מים')); await as('ועד');
+    await tab('שכנים'); await p.getByRole('button', { name: 'מה השכנים רואים' }).click(); await dlg.getByLabel(/קופת הוועד/).uncheck(); await dlg.getByLabel('המצב הכללי').selectOption('apartments'); await p.waitForTimeout(200); await shot('access');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(200); await as('שכן'); say('closed cash is hidden', !(await main()).includes('בקופת הוועד')); say('apartments without amounts', await p.locator('main .v-window').count() === 12 && !/₪/.test(await p.locator('main .v-floor').first().innerText())); await wide('neighbour house'); await p.locator('main .v-floor').first().scrollIntoViewIfNeeded(); await shot('neighbour-house'); await as('ועד');
+    // messages both ways
+    await tab('שכנים'); say('new message badge', (await p.getByRole('navigation').innerText()).includes('1')); await p.getByRole('button', { name: /דירה 4, .*ביום ראשון/ }).click(); await dlg.getByLabel('הודעה', { exact: true }).fill('בסדר גמור'); await dlg.getByRole('button', { name: 'שליחה' }).click(); await dlg.getByText('בסדר גמור').waitFor(); await p.waitForTimeout(150); await shot('thread'); await p.getByRole('button', { name: 'סגירה', exact: true }).click(); await closed(); say('badge cleared', !/\d/.test(await p.getByRole('navigation').innerText()));
+    await as('שכן'); say('neighbour gets it', (await main()).includes('1 חדשות')); await p.getByRole('button', { name: /הודעות עם הוועד/ }).click(); await dlg.getByText('בסדר גמור').waitFor(); await p.waitForTimeout(150); await p.keyboard.press('Escape'); await closed(); say('then it is read', !(await main()).includes('חדשות'));
+    await p.locator('.v-as select').selectOption('6'); say('another apartment does not see it', (await main()).includes('משפחת זית')); await p.getByRole('button', { name: /הודעות עם הוועד/ }).click(); say('its own box is empty', (await dlg.innerText()).includes('עוד אין הודעות')); await p.keyboard.press('Escape'); await closed(); await p.locator('.v-as select').selectOption('4');
+    // hide everything
+    await as('ועד'); await tab('שכנים'); await p.waitForTimeout(100); await shot('neighbours'); await wide('neighbours tab'); await p.getByRole('switch').uncheck(); await as('שכן'); say('hidden: no data', !/₪|תקלות|עדכונים/.test(await main())); await shot('hidden'); await as('ועד'); await p.getByRole('switch').check();
+    await tab('שכנים'); await p.getByRole('button', { name: /משתמשים והרשאות/ }).click(); await p.waitForTimeout(200); await shot('users'); await dlg.getByLabel('הרשאה, דירה 4', { exact: true }).selectOption('blocked'); await p.keyboard.press('Escape'); await p.waitForTimeout(200); await as('שכן'); say('no access, nothing shown', (await main()).includes('הגישה לא פתוחה') && !(await main()).includes('הפסקת מים')); await as('ועד');
     // notice, report, import
     await tab('הבניין'); await wide('more'); await shot('more');
     await p.getByRole('button', { name: /לוח המודעות/ }).click(); await p.waitForTimeout(200); await shot('notice');

@@ -10,7 +10,7 @@
 | כספים | `MoneyScreen.tsx` | סדר: חודש → כרטיס כהה (+`BudgetMini`) → הוספת הוצאה / סריקת קבלה, הוספת הכנסה / מהגלריה → ארבע כניסות `Entries` (תנועות · קבלות · טיולים · יתרות וחובות לפי הרשאת wealth) → `ActiveTripLink` (שם הטיול → `/trips?id=`) → פס ״תכנון״ (`PLANNING`: תקציב חודשי, תשלומים קבועים, תקציב לאירוע, מעשרות והפרשות; פותחים טופס דרך `planEvents.ts` — `requestPlan` / `usePlanRequest`, הכרטיסים מאזינים) → `MonthSummary` → ״תנועות אחרונות״ (5, ״לכל התנועות״ מרחיב; בתחתית ייבוא תדפיס וייצוא) → ״הקבלות שלנו״ (`#receipts`) → ״תכנון וניהול · פירוט״ (מקופל: `FixedCard`, `BudgetCard`, `SetAsideCard`) + גיליון קבלה, גיליון תנועה |
 | משימות | `TasksScreen.tsx` | קבוצות לפי תאריך, `useTaskToggle` |
 | טיולים | `TripsScreen.tsx` + `trips.ts` | `/trips`, `?id=`; `useTrips`, `tripSummary`, `guessTripCategory(category,title)` |
-| ועד הבית (הדגמה) | `src/components/vaad/*` + `src/lib/vaad/*` | `/vaad`, בלי התחברות (`FamilyGate` מדלג), נתונים בדויים בזיכרון בלבד (`demo.ts`), לא מופיע בתפריט; חישובים ב־`model.ts`, טקסטים ב־`texts.ts`, CSS בקידומת `v-` |
+| ה־216, ועד הבית (הדגמה) | `src/components/vaad/*` + `src/lib/vaad/*` | `/216` (גם `/vaad` מפנה לשם), בלי התחברות (`FamilyGate` מדלג), נתונים בדויים בזיכרון (`demo.ts`), או בניין אמיתי לקריאה בקישור עם קוד סודי (`pageBackend.ts` + טבלת `vaad_previews`), לא מופיע בתפריט; חישובים ב־`model.ts`, טקסטים ב־`texts.ts`, CSS בקידומת `v-` |
 | מעטפת | `SimpleShell.tsx`, `QuickAdd.tsx` (פלוס: `MoneyForm` עם `category?`, `TaskForm`), `ui.tsx` (`Sheet`, `Chips`, `Empty`, `CheckCircle`), `icons.tsx` (`Icon`) |
 
 ## לוגיקה ונתונים

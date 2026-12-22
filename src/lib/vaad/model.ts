@@ -18,8 +18,16 @@ export type Building = {
   share: Share;
 };
 
-export type Share = { cash: boolean; projects: boolean; faults: boolean };
-export const SHARE_ALL: Share = { cash: true, projects: true, faults: true };
+export type Share = {
+  /** The master switch: closed, neighbours see no data at all, only their messages. */
+  open: boolean;
+  /** How the building stands: nothing, totals only, or which apartments paid (never names or amounts). */
+  overview: "none" | "totals" | "apartments";
+  cash: boolean;
+  projects: boolean;
+  faults: boolean;
+};
+export const SHARE_ALL: Share = { open: true, overview: "totals", cash: true, projects: true, faults: true };
 
 export type Tenure = "" | "owner" | "renter";
 
@@ -49,6 +57,8 @@ export type Account = {
   fees?: Array<{ from: string; amount: number | null }>;
   /** The committee opened the neighbours' area to this resident. */
   access?: boolean;
+  /** This resident is on the committee too. */
+  committee?: boolean;
 };
 
 export type Payment = { id: string; account: string; amount: number; date: string; how: string; by?: string };
@@ -58,6 +68,8 @@ export type ProjectPayment = { id: string; project: string; unit: string; amount
 export type Fault = { id: string; title: string; date: string; urgent: boolean; handler: string; status: "open" | "working" | "done"; reporter?: string };
 /** A remark on a fault, by a neighbour ("דירה 4") or the committee. */
 export type FaultNote = { id: string; fault: string; by: string; text: string; date: string };
+/** Between one resident and the committee. Kept by account, so a newcomer never sees the former resident's. */
+export type Message = { id: string; account: string; from: "committee" | "resident"; text: string; at: string; seen?: boolean };
 export type Update = { id: string; title: string; text: string; date: string };
 
 export type Books = {
@@ -70,6 +82,7 @@ export type Books = {
   faults: Fault[];
   faultNotes: FaultNote[];
   updates: Update[];
+  messages: Message[];
 };
 
 export const EXEMPT = "פטור";
@@ -144,6 +157,22 @@ export function dueThrough(books: Books, account: Account, month: string): numbe
   const cover = coverage(books, account, month);
   return round2(cover.openingDebt + total(cover.months, (item) => item.fee - item.paid));
 }
+
+/** How the whole building stands this month. */
+export function overview(books: Books, month: string) {
+  const current = books.accounts.filter(isCurrent);
+  const due = total(current, (account) => feeFor(account, books.building, month));
+  const missing = total(current, (account) => coverage(books, account, month).months.filter((item) => item.month === month).reduce((sum, item) => sum + item.fee - item.paid, 0));
+  return {
+    apartments: current.length,
+    clear: current.filter((account) => !owes(balance(books, account, month))).length,
+    due: round2(due),
+    covered: round2(due - missing),
+    debt: round2(total(debtors(books, month), (item) => item.amount)),
+  };
+}
+
+export const unread = (books: Books, side: Message["from"]) => books.messages.filter((item) => item.from === side && !item.seen && books.accounts.some((account) => account.id === item.account));
 
 export type Debtor = { account: Account; amount: number; months: string[] };
 
@@ -233,6 +262,7 @@ export function changeResidents(books: Books, account: Account, change: Changeov
   const closed: Account = {
     ...account,
     access: false,
+    committee: undefined,
     end: mode === "newcomer" ? monthOf(monthIndex(month) - 1) : month,
     movedOut: dayBefore(change.date),
   };

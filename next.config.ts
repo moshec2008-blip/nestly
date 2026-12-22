@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/command-center", destination: "/handle", permanent: false },
+      { source: "/vaad", destination: "/216", permanent: false },
       { source: "/dashboard", destination: "/", permanent: false },
     ];
   },

@@ -4137,3 +4137,22 @@ p.v-preview { margin: 0; font-size: 16px; }
 .v-notes { margin-bottom: 18px; }
 .v-note-item { margin: 0 0 8px; padding: 10px 14px; border-radius: 14px; background: var(--s-surface); font-size: 16px; }
 .v-note-item small { display: block; color: var(--s-ink-soft); }
+.v-toast[data-open] { pointer-events: auto; }
+.v-toast { display: flex; align-items: center; gap: 14px; }
+.v-toast button { min-height: 44px; padding: 0 10px; border: 0; background: transparent; text-decoration: underline; font-weight: 800; }
+.v-badge { display: inline-block; min-width: 18px; margin-inline-start: 4px; padding: 0 5px; border-radius: 999px; background: var(--s-out); color: var(--s-surface); font-style: normal; font-size: 12px; }
+.v-debtor { display: flex; align-items: center; padding-inline-end: 14px; }
+.v-debtor > .s-row { flex: 1; min-width: 0; border-top: 0 !important; }
+.v-debtor > .s-row > b { white-space: nowrap; }
+.v-app .v-paid-button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--s-in-soft); color: var(--s-in); font-weight: 800; }
+.v-app .v-master { padding: 12px 18px; }
+.v-role { width: 124px; min-height: 46px; padding: 0 10px; font-size: 16px; }
+.v-thread { display: flex; flex-direction: column; gap: 8px; }
+.v-thread p { align-self: flex-end; max-width: 85%; margin: 0; padding: 10px 14px; border-radius: 16px; background: var(--s-surface); overflow-wrap: anywhere; }
+.v-thread p[data-mine] { align-self: flex-start; background: var(--s-accent-soft); }
+.v-thread small { display: block; font-size: 13px; color: var(--s-ink-soft); }
+.v-as { font-size: 15px; color: var(--s-ink-soft); }
+.v-as select { min-height: 44px; margin-inline-start: 6px; padding: 0 8px; border: 1px solid var(--s-line); border-radius: 12px; background: var(--s-surface); color: var(--s-ink); font: inherit; font-weight: 700; }
+.v-h2 { margin: 0; font-size: 19px; font-weight: 800; }
+.v-window { align-content: start; }
+.v-window em { max-width: 100%; font-style: normal; font-size: 14px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  balance, changeResidents, coverage, debtors, dueThrough, fund, parseResidents, projectStatus, SHARE_ALL, total, undoChange, withRate,
+  balance, changeResidents, coverage, debtors, dueThrough, fund, overview, parseResidents, projectStatus, SHARE_ALL, total, undoChange, withRate,
   type Account, type Books, type Payment,
 } from "@/lib/vaad/model";
 import { readingBalance, readingChanges, sampleReading } from "@/lib/vaad/importFile";
@@ -12,7 +12,7 @@ const paid = (num: string, amounts: number[]): Payment[] =>
   amounts.map((amount, i) => ({ id: `p${num}-${i}`, account: `u${num}`, amount, date: `2026-${String(7 + i).padStart(2, "0")}-01`, how: "מזומן" }));
 const books = (accounts: Account[], payments: Payment[], extra: Partial<Books> = {}): Books => ({
   building: { id: "b", name: "האלון 1", perFloor: 4, start: "2026-07", fees: [{ from: "2026-07", amount: 250 }], opening: 1000, payInfo: "", share: SHARE_ALL },
-  accounts, payments, expenses: [], projects: [], projectPayments: [], faults: [], faultNotes: [], updates: [], ...extra,
+  accounts, payments, expenses: [], projects: [], projectPayments: [], faults: [], faultNotes: [], updates: [], messages: [], ...extra,
 });
 const apply = (b: Books, a: Account, date: string, sharedMonth: "days" | "leaver" | "newcomer", movePayments = true) => {
   const r = changeResidents(b, a, { date, newcomer: { name: "חדש", tenure: "renter", landlord: "בעלים" }, sharedMonth, movePayments }, "2026-12-21");
@@ -119,6 +119,11 @@ describe("vaad books", () => {
     expect(noticeText(b, NOW, options)).not.toContain("דייר 1");
     expect(noticeText(b, NOW, { ...options, names: true })).toContain("דייר 1");
     expect(statement(b, b.accounts[0], NOW)).toContain("יתרה לתשלום: 1,500 ₪");
+  });
+
+  it("sums up the building for the neighbours", () => {
+    const b = books([account("1"), account("2"), account("3")], [...paid("1", [1500]), ...paid("2", [1350])]);
+    expect(overview(b, NOW)).toEqual({ apartments: 3, clear: 1, due: 750, covered: 350, debt: 150 + 1500 });
   });
 
   it("reads pasted residents and phone numbers", () => {

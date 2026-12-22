@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { todayIso } from "@/components/simple/format";
-import { FaultNotes } from "@/components/vaad/Neighbour";
+import { FaultNotes, Thread } from "@/components/vaad/Neighbour";
 import ImportFile from "@/components/vaad/ImportFile";
 import { Amount, Day, Field, Form, HOW, newId, Pick, Text } from "@/components/vaad/forms";
 import {
@@ -31,9 +31,11 @@ export type View =
   | { type: "new-building" }
   | { type: "import" }
   | { type: "update" }
-  | { type: "access" };
+  | { type: "access" }
+  | { type: "users" }
+  | { type: "thread"; id: string };
 
-export type SheetProps = { vaad: Vaad; books: Books; month: string; go: (view: View) => void; done: (message: string) => void };
+export type SheetProps = { vaad: Vaad; books: Books; month: string; go: (view: View) => void; done: (message: string, undo?: () => void) => void };
 
 const TENURES: Array<[string, string]> = [["", "לא צוין"], ["owner", "בעל הדירה"], ["renter", "שוכר"]];
 const trimmed = (value: string) => value.trim() || undefined;
@@ -60,6 +62,8 @@ export function viewTitle(view: View, books: Books): string {
     case "import": return "ייבוא מקובץ עם AI";
     case "update": return "עדכון לשכנים";
     case "access": return "מה השכנים רואים";
+    case "users": return "משתמשים והרשאות";
+    case "thread": return `הודעות עם ${at}`;
   }
 }
 
@@ -84,7 +88,17 @@ export function SheetContent({ view, ...props }: SheetProps & { view: View }) {
     case "import": return <ImportFile {...props} />;
     case "update": return <UpdateForm {...props} />;
     case "access": return <Access {...props} />;
+    case "users": return <Users {...props} />;
+    case "thread": return account ? <Thread books={props.books} account={account} side="committee" save={props.vaad.save} /> : null;
   }
+}
+
+/** One tap: everything owed up to now is recorded as paid today. The toast offers to take it back. */
+export function markPaid(props: Pick<SheetProps, "vaad" | "books" | "month" | "done">, account: Account) {
+  const payment = { id: newId(), account: account.id, amount: balance(props.books, account, props.month), date: todayIso(), how: "סומן כשולם" };
+  return props.vaad.save([change("payment", payment)]).then(() =>
+    props.done(`דירה ${account.num} שילמה ${money(payment.amount)}`, () => void props.vaad.save([change("payment", payment, true)]))
+  );
 }
 
 type AccountProps = SheetProps & { account: Account };
@@ -106,8 +120,12 @@ function AccountView({ vaad, books, month, go, done, account }: AccountProps) {
       <p className="v-balance" data-tone={owes(left) ? "out" : "in"}>
         {owes(left) ? `חוב: ${money(left)}` : owes(-left) ? `יתרת זכות: ${money(-left)}` : "אין חוב"}
       </p>
-      <button type="button" className="s-primary" onClick={() => go({ type: "pay", id: account.id })}>רישום תשלום</button>
+      {owes(left) && (
+        <button type="button" className="s-primary" onClick={(event) => { event.currentTarget.disabled = true; void markPaid({ vaad, books, month, done }, account); }}>שולם הכול, {money(left)}</button>
+      )}
       <div className="s-row-2">
+        <button type="button" className="s-secondary-button v-plain" onClick={() => go({ type: "pay", id: account.id })}>{owes(left) ? "תשלום בסכום אחר" : "רישום תשלום"}</button>
+        <button type="button" className="s-secondary-button v-plain" onClick={() => go({ type: "thread", id: account.id })}>הודעה פנימית</button>
         {owes(left) && (
           <a className="s-whatsapp-button" target="_blank" rel="noopener noreferrer" href={`https://wa.me/${phone}?text=${encodeURIComponent(reminder(books, account, month))}`}>
             תזכורת בוואטסאפ
@@ -509,25 +527,57 @@ function Switch({ label, sub, checked, onChange }: { label: string; sub?: string
 
 function Access({ vaad, books }: SheetProps) {
   const { building } = books;
-  const current = books.accounts.filter(isCurrent);
-  const share = (patch: Partial<typeof building.share>) => void vaad.saveBuilding({ ...building, share: { ...building.share, ...patch } });
-  const closed = current.filter((account) => !account.access);
+  const { share } = building;
+  const set = (patch: Partial<typeof share>) => void vaad.saveBuilding({ ...building, share: { ...share, ...patch } });
   return (
     <div className="s-form">
-      <p className="s-detail">כל שכן רואה את העדכונים ואת החשבון שלו בלבד. שמות וחובות של אחרים לא מוצגים לו אף פעם.</p>
+      <Switch label="הנתונים פתוחים לשכנים" sub={share.open ? "כיבוי מסתיר הכול בבת אחת" : "כרגע השכנים רואים רק הודעות מול הוועד"} checked={share.open} onChange={(open) => set({ open })} />
+      {share.open && (
+        <>
+          <Pick
+            label="המצב הכללי של הבניין"
+            value={share.overview}
+            onChange={(overview) => set({ overview: overview as typeof share.overview })}
+            options={[["none", "לא מוצג"], ["totals", "סיכום בלבד"], ["apartments", "סיכום, ואילו דירות שילמו"]]}
+            hint={share.overview === "apartments" ? "כל שכן יראה לאילו דירות יש חוב, בלי שמות וסכומים. כדאי להסכים על זה באסיפת דיירים." : "שמות וסכומים של אחרים לא מוצגים לשכנים אף פעם."}
+          />
+          <section>
+            <Switch label="קופת הוועד" sub="יתרה והוצאות החודש" checked={share.cash} onChange={(cash) => set({ cash })} />
+            <Switch label="גביות מיוחדות" sub="כמה נאסף, בלי פירוט לפי דירות" checked={share.projects} onChange={(projects) => set({ projects })} />
+            <Switch label="תקלות" sub="לראות, לדווח ולהוסיף הערות" checked={share.faults} onChange={(faults) => set({ faults })} />
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Users({ vaad, books }: SheetProps) {
+  const current = books.accounts.filter(isCurrent);
+  const closed = current.filter((account) => !account.access && !account.committee);
+  return (
+    <div className="s-form">
+      <p className="s-detail">חבר ועד רואה ומעדכן הכול. שכן רואה רק את מה שפתחתם, ואת החשבון שלו.</p>
+      {closed.length > 0 && (
+        <button type="button" className="s-secondary-button v-plain" onClick={() => void vaad.save(closed.map((account) => change("account", { ...account, access: true })))}>
+          פתיחה לכל מי שחסום ({closed.length})
+        </button>
+      )}
       <section>
-        <p className="s-label">מה עוד פתוח לשכנים</p>
-        <Switch label="תקלות" sub="לראות, לדווח ולהוסיף הערות" checked={building.share.faults} onChange={(faults) => share({ faults })} />
-        <Switch label="קופת הוועד" sub="יתרה והוצאות החודש" checked={building.share.cash} onChange={(cash) => share({ cash })} />
-        <Switch label="גביות מיוחדות" sub="כמה נאסף, בלי פירוט לפי דירות" checked={building.share.projects} onChange={(projects) => share({ projects })} />
-      </section>
-      <section>
-        <p className="s-label">למי יש גישה ({current.length - closed.length} מתוך {current.length})</p>
-        {closed.length > 0 && (
-          <button type="button" className="s-text-button" onClick={() => void vaad.save(closed.map((account) => change("account", { ...account, access: true })))}>פתיחה לכל הדירות</button>
-        )}
         {current.map((account) => (
-          <Switch key={account.id} label={`דירה ${account.num}, ${account.name}`} checked={Boolean(account.access)} onChange={(access) => void vaad.save([change("account", { ...account, access })])} />
+          <label key={account.id} className="v-line">
+            <span>{account.name}<small>דירה {account.num}</small></span>
+            <select
+              className="s-input v-role"
+              aria-label={`הרשאה, דירה ${account.num}`}
+              value={account.committee ? "committee" : account.access ? "neighbour" : "blocked"}
+              onChange={(event) => void vaad.save([change("account", { ...account, access: event.target.value !== "blocked", committee: event.target.value === "committee" })])}
+            >
+              <option value="committee">חבר ועד</option>
+              <option value="neighbour">שכן</option>
+              <option value="blocked">חסום</option>
+            </select>
+          </label>
         ))}
       </section>
     </div>
