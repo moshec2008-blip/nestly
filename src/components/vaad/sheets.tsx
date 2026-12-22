@@ -2,15 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { todayIso } from "@/components/simple/format";
-import { FaultNotes, Thread } from "@/components/vaad/Neighbour";
+import { FaultNotes, FaultPhoto, Thread } from "@/components/vaad/Neighbour";
 import ImportFile from "@/components/vaad/ImportFile";
 import { Amount, Day, Field, Form, HOW, newId, Pick, Text } from "@/components/vaad/forms";
 import {
   balance, buildingFee, changeResidents, dueThrough, EXEMPT, feeFor, isCurrent, monthIndex, monthOf, owes, parseResidents,
-  paymentsOf, projectStatus, undoChange, withRate, type Account, type Books, type Changeover, type Fault, type Project, type Tenure,
+  paymentsOf, projectStatus, undoChange, withRate, type Account, type Books, type Changeover, type Claim, type Expense, type Fault, type Project, type Tenure,
 } from "@/lib/vaad/model";
 import { drawNotice } from "@/lib/vaad/noticeImage";
-import { day, DEFAULT_NOTICE, money, monthName, noticeText, reminder, report, statement, stay, whatsappNumber } from "@/lib/vaad/texts";
+import { day, DEFAULT_NOTICE, dueDate, money, monthName, noticeText, reminder, report, statement, stay, whatsappNumber } from "@/lib/vaad/texts";
 import { change, type Vaad } from "@/lib/vaad/useVaad";
 
 export type View =
@@ -20,7 +20,7 @@ export type View =
   | { type: "move"; id: string }
   | { type: "statement"; id: string }
   | { type: "add" }
-  | { type: "expense"; project?: string }
+  | { type: "expense"; project?: string; id?: string }
   | { type: "new-project" }
   | { type: "project"; id: string }
   | { type: "project-pay"; id: string; unit: string }
@@ -35,7 +35,7 @@ export type View =
   | { type: "users" }
   | { type: "thread"; id: string };
 
-export type SheetProps = { vaad: Vaad; books: Books; month: string; go: (view: View) => void; done: (message: string, undo?: () => void) => void };
+export type SheetProps = { vaad: Vaad; books: Books; month: string; late: string; go: (view: View) => void; done: (message: string, undo?: () => void) => void };
 
 const TENURES: Array<[string, string]> = [["", "לא צוין"], ["owner", "בעל הדירה"], ["renter", "שוכר"]];
 const trimmed = (value: string) => value.trim() || undefined;
@@ -50,7 +50,7 @@ export function viewTitle(view: View, books: Books): string {
     case "move": return `החלפת דיירים, ${at}`;
     case "statement": return `פירוט חשבון, ${at}`;
     case "add": return "הוספת דירות";
-    case "expense": return "הוצאה חדשה";
+    case "expense": return view.id ? "עריכת הוצאה" : "הוצאה חדשה";
     case "new-project": return "גבייה מיוחדת חדשה";
     case "project": return books.projects.find((item) => item.id === view.id)?.name ?? "";
     case "project-pay": return `תשלום ל${books.projects.find((item) => item.id === view.id)?.name ?? ""}`;
@@ -75,9 +75,9 @@ export function SheetContent({ view, ...props }: SheetProps & { view: View }) {
     case "edit": return account ? <EditAccount {...props} account={account} /> : null;
     case "move": return account ? <MoveForm {...props} account={account} /> : null;
     case "statement": return account ? <CopyText {...props} text={statement(props.books, account, props.month)} /> : null;
-    case "report": return <CopyText {...props} text={report(props.books, props.month)} note="הדוח בלי שמות. אפשר לשלוח אותו לקבוצת הבניין." />;
+    case "report": return <CopyText {...props} text={report(props.books, props.month, props.late)} note="הדוח בלי שמות. אפשר לשלוח אותו לקבוצת הבניין." />;
     case "add": return <AddAccounts {...props} />;
-    case "expense": return <ExpenseForm {...props} project={view.project} />;
+    case "expense": return <ExpenseForm {...props} project={view.project} expense={props.books.expenses.find((item) => item.id === view.id)} />;
     case "new-project": return <NewProject {...props} />;
     case "project": return <ProjectView {...props} id={view.id} />;
     case "project-pay": return <ProjectPay {...props} id={view.id} unit={view.unit} />;
@@ -93,18 +93,31 @@ export function SheetContent({ view, ...props }: SheetProps & { view: View }) {
   }
 }
 
+/** Payments the resident reported and that a recorded payment answers. */
+const answered = (books: Books, account: Account) => books.claims.filter((claim) => claim.account === account.id);
+
 /** One tap: everything owed up to now is recorded as paid today. The toast offers to take it back. */
-export function markPaid(props: Pick<SheetProps, "vaad" | "books" | "month" | "done">, account: Account) {
+export async function markPaid(props: Pick<SheetProps, "vaad" | "books" | "month" | "done">, account: Account) {
   const payment = { id: newId(), account: account.id, amount: balance(props.books, account, props.month), date: todayIso(), how: "סומן כשולם" };
-  return props.vaad.save([change("payment", payment)]).then(() =>
-    props.done(`דירה ${account.num} שילמה ${money(payment.amount)}`, () => void props.vaad.save([change("payment", payment, true)]))
+  const claims = answered(props.books, account);
+  await props.vaad.save([change("payment", payment), ...claims.map((claim) => change("claim", claim, true))]);
+  props.done(`דירה ${account.num} שילמה ${money(payment.amount)}`, () =>
+    void props.vaad.save([change("payment", payment, true), ...claims.map((claim) => change("claim", claim))])
   );
+}
+
+export async function approveClaim(props: Pick<SheetProps, "vaad" | "done">, account: Account, claim: Claim) {
+  const payment = { ...claim, id: newId() };
+  await props.vaad.save([change("payment", payment), change("claim", claim, true)]);
+  props.done(`אושר: דירה ${account.num}, ${money(claim.amount)}`, () => void props.vaad.save([change("payment", payment, true), change("claim", claim)]));
 }
 
 type AccountProps = SheetProps & { account: Account };
 
-function AccountView({ vaad, books, month, go, done, account }: AccountProps) {
+function AccountView({ vaad, books, month, late, go, done, account }: AccountProps) {
   const left = balance(books, account, month);
+  const overdue = owes(balance(books, account, late));
+  const [all, setAll] = useState(false);
   const payments = paymentsOf(books, account.id);
   const others = books.accounts.filter((item) => item.unit === account.unit && item.id !== account.id);
   const undo = undoChange(books, account);
@@ -117,32 +130,30 @@ function AccountView({ vaad, books, month, go, done, account }: AccountProps) {
         {account.tenure === "renter" && ` · שוכר${account.landlord ? `, הדירה של ${account.landlord}` : ""}`}
         {stay(account) && <><br />{stay(account)}</>}
       </p>
-      <p className="v-balance" data-tone={owes(left) ? "out" : "in"}>
-        {owes(left) ? `חוב: ${money(left)}` : owes(-left) ? `יתרת זכות: ${money(-left)}` : "אין חוב"}
+      <p className="v-balance" data-tone={owes(left) ? (overdue ? "out" : undefined) : "in"}>
+        {owes(left) ? `${overdue ? "חוב" : "לתשלום"}: ${money(left)}` : owes(-left) ? `יתרת זכות: ${money(-left)}` : "אין חוב"}
       </p>
+      {owes(left) && !overdue && <p className="s-hint">אפשר לשלם עד {dueDate(books, month)}.</p>}
       {owes(left) && (
-        <button type="button" className="s-primary" onClick={(event) => { event.currentTarget.disabled = true; void markPaid({ vaad, books, month, done }, account); }}>שולם הכול, {money(left)}</button>
+        <button type="button" className="s-primary v-pay" onClick={(event) => { event.currentTarget.disabled = true; void markPaid({ vaad, books, month, done }, account); }}>שולם הכול, {money(left)}</button>
       )}
+      <button type="button" className="s-secondary-button v-plain" onClick={() => go({ type: "pay", id: account.id })}>{owes(left) ? "תשלום בסכום אחר" : "רישום תשלום"}</button>
       <div className="s-row-2">
-        <button type="button" className="s-secondary-button v-plain" onClick={() => go({ type: "pay", id: account.id })}>{owes(left) ? "תשלום בסכום אחר" : "רישום תשלום"}</button>
         <button type="button" className="s-secondary-button v-plain" onClick={() => go({ type: "thread", id: account.id })}>הודעה פנימית</button>
-        {owes(left) && (
+        {owes(left) ? (
           <a className="s-whatsapp-button" target="_blank" rel="noopener noreferrer" href={`https://wa.me/${phone}?text=${encodeURIComponent(reminder(books, account, month))}`}>
             תזכורת בוואטסאפ
           </a>
+        ) : (
+          <button type="button" className="s-secondary-button v-plain" onClick={() => go({ type: "statement", id: account.id })}>פירוט חשבון</button>
         )}
-        <button type="button" className="s-secondary-button v-plain" onClick={() => go({ type: "statement", id: account.id })}>פירוט חשבון</button>
-        {isCurrent(account) && (
-          <button type="button" className="s-secondary-button v-plain" onClick={() => go({ type: "move", id: account.id })}>החלפת דיירים</button>
-        )}
-        <button type="button" className="s-secondary-button v-plain" onClick={() => go({ type: "edit", id: account.id })}>עריכת פרטים</button>
       </div>
 
       {others.length > 0 && (
         <section>
           <p className="s-label">דיירים אחרים בדירה הזו</p>
           {others.map((item) => (
-            <button key={item.id} type="button" className="v-line" onClick={() => go({ type: "account", id: item.id })}>
+            <button key={item.id} type="button" className="v-line v-go" onClick={() => go({ type: "account", id: item.id })}>
               <span>{item.name}<small>{stay(item) || "דיירים נוכחיים"}</small></span>
               <b>{money(balance(books, item, month))}</b>
             </button>
@@ -167,13 +178,13 @@ function AccountView({ vaad, books, month, go, done, account }: AccountProps) {
       <section>
         <p className="s-label">תשלומים</p>
         {payments.length === 0 && <p className="s-hint">עדיין לא נרשמו תשלומים.</p>}
-        {payments.map((payment) => (
+        {(all ? payments : payments.slice(0, 3)).map((payment) => (
           <div key={payment.id} className="v-line">
             <span>{day(payment.date)}<small>{payment.how}</small></span>
             <b>{money(payment.amount)}</b>
             <button
               type="button"
-              className="s-text-button"
+              className="s-text-button v-remove"
               aria-label={`מחיקת התשלום מ־${day(payment.date)}`}
               onClick={() => {
                 if (window.confirm(`למחוק את התשלום של ${money(payment.amount)}?`)) void vaad.save([change("payment", payment, true)]);
@@ -183,6 +194,14 @@ function AccountView({ vaad, books, month, go, done, account }: AccountProps) {
             </button>
           </div>
         ))}
+        {!all && payments.length > 3 && <button type="button" className="s-text-button" onClick={() => setAll(true)}>כל התשלומים ({payments.length})</button>}
+      </section>
+
+      <section>
+        <p className="s-label">עוד על הדירה</p>
+        <button type="button" className="v-line v-go" onClick={() => go({ type: "edit", id: account.id })}><span>עריכת פרטים</span></button>
+        {owes(left) && <button type="button" className="v-line v-go" onClick={() => go({ type: "statement", id: account.id })}><span>פירוט חשבון</span></button>}
+        {isCurrent(account) && <button type="button" className="v-line v-go" onClick={() => go({ type: "move", id: account.id })}><span>החלפת דיירים</span></button>}
       </section>
     </div>
   );
@@ -192,19 +211,26 @@ function PayForm({ vaad, books, month, done, account, through }: AccountProps & 
   const due = dueThrough(books, account, through ?? month);
   const [amount, setAmount] = useState(String(due > 0 ? due : feeFor(account, books.building, month)));
   const [date, setDate] = useState(todayIso);
-  const [how, setHow] = useState(paymentsOf(books, account.id)[0]?.how ?? HOW[0]);
+  const [how, setHow] = useState(paymentsOf(books, account.id).find((item) => HOW.includes(item.how))?.how ?? HOW[0]);
+  // A slipped zero is the common mistake: say what the extra means before it is saved.
+  const open = Math.max(0, balance(books, account, month));
+  const extra = Math.round((Number(amount) - open) * 100) / 100;
+  const fee = feeFor(account, books.building, month);
+  const ahead = fee > 0 ? Math.floor(extra / fee) : 0;
   return (
     <Form
       submit="שמירת התשלום"
       onSubmit={async () => {
-        await vaad.save([change("payment", { id: newId(), account: account.id, amount: Number(amount), date, how })]);
+        if (ahead > 12 && !window.confirm(`${money(Number(amount))} הם הרבה יותר מהחוב. לרשום בכל זאת?`)) return;
+        await vaad.save([change("payment", { id: newId(), account: account.id, amount: Number(amount), date, how }), ...answered(books, account).map((claim) => change("claim", claim, true))]);
         done(`נרשם תשלום של ${money(Number(amount))} מ${account.name}`);
       }}
     >
       <p className="s-detail">{account.name}</p>
       <Amount label="סכום בשקלים" value={amount} onChange={setAmount} hint={due > 0 ? `חסר עד ${monthName(through ?? month)}: ${money(due)}` : "אין חוב. התשלום יירשם כזכות."} />
+      {due > 0 && extra > 0.5 && <p className="v-check" role="status">{money(extra)} מעל החוב. ההפרש יירשם כזכות{ahead > 0 ? `, כ־${ahead === 1 ? "חודש אחד" : `${ahead} חודשים`} קדימה` : ""}.</p>}
       <Day label="תאריך התשלום" value={date} onChange={setDate} max={todayIso()} />
-      <Pick label="איך שולם" value={how} onChange={setHow} options={[...new Set([...HOW, how])].map((item) => [item, item])} />
+      <Pick label="איך שולם" value={how} onChange={setHow} options={HOW.map((item) => [item, item])} />
     </Form>
   );
 }
@@ -349,19 +375,20 @@ function newAccount(row: ReturnType<typeof parseResidents>[number], start: strin
 
 const CATEGORIES = ["ניקיון", "חשמל", "מים", "מעלית", "גינה", "תיקונים", "ביטוח", "אחר"];
 
-function ExpenseForm({ vaad, books, done, project }: SheetProps & { project?: string }) {
-  const [amount, setAmount] = useState("");
-  const [category, setCategory] = useState(project ? "תיקונים" : CATEGORIES[0]);
-  const [note, setNote] = useState("");
-  const [date, setDate] = useState(todayIso);
-  const [from, setFrom] = useState(project ?? "");
+function ExpenseForm({ vaad, books, done, project, expense }: SheetProps & { project?: string; expense?: Expense }) {
+  const [amount, setAmount] = useState(expense ? String(expense.amount) : "");
+  const [category, setCategory] = useState(expense?.category ?? (project ? "תיקונים" : CATEGORIES[0]));
+  const [note, setNote] = useState(expense?.note ?? "");
+  const [date, setDate] = useState(() => expense?.date ?? todayIso());
+  const [from, setFrom] = useState(expense?.project ?? project ?? "");
   return (
+    <>
     <Form
       submit="שמירת ההוצאה"
       onSubmit={async () => {
-        const item = { id: newId(), amount: Number(amount), date, category, note: note.trim(), project: from || undefined };
+        const item: Expense = { id: expense?.id ?? newId(), amount: Number(amount), date, category, note: note.trim(), project: from || undefined };
         await vaad.save([change("expense", item)]);
-        done(`נרשמה הוצאה של ${money(item.amount)}`);
+        done(expense ? "ההוצאה עודכנה" : `נרשמה הוצאה של ${money(item.amount)}`);
       }}
     >
       <Amount label="סכום בשקלים" value={amount} onChange={setAmount} />
@@ -372,6 +399,10 @@ function ExpenseForm({ vaad, books, done, project }: SheetProps & { project?: st
         <Pick label="מאיפה שולם" value={from} onChange={setFrom} options={[["", "קופת הוועד"], ...books.projects.map((item): [string, string] => [item.id, item.name])]} />
       )}
     </Form>
+    {expense && (
+      <button type="button" className="s-text-button v-delete" onClick={() => void vaad.save([change("expense", expense, true)]).then(() => done("ההוצאה נמחקה", () => void vaad.save([change("expense", expense)])))}>מחיקת ההוצאה</button>
+    )}
+    </>
   );
 }
 
@@ -412,7 +443,7 @@ function ProjectView({ vaad, books, go, done, id }: SheetProps & { id: string })
       <button type="button" className="s-secondary-button v-plain" onClick={() => go({ type: "expense", project: id })}>רישום הוצאה מהגבייה</button>
       <section>
         {status.rows.map((row) => (
-          <button key={row.unit} type="button" className="v-line" onClick={() => go({ type: "project-pay", id, unit: row.unit })}>
+          <button key={row.unit} type="button" className="v-line v-go" onClick={() => go({ type: "project-pay", id, unit: row.unit })}>
             <span>דירה {row.num}, {row.name}</span>
             <b data-tone={row.missing ? "out" : "in"}>{row.exempt ? EXEMPT : row.missing ? `חסר ${money(row.missing)}` : "שולם"}</b>
           </button>
@@ -421,7 +452,7 @@ function ProjectView({ vaad, books, go, done, id }: SheetProps & { id: string })
       {status.collected === 0 && spending.length === 0 && (
         <button
           type="button"
-          className="s-text-button"
+          className="s-text-button v-delete"
           onClick={() => {
             if (!window.confirm("למחוק את הגבייה?")) return;
             const exempt = books.projectPayments.filter((item) => item.project === id);
@@ -452,7 +483,7 @@ function ProjectPay({ vaad, books, go, id, unit }: SheetProps & { id: string; un
         <div key={payment.id} className="v-line">
           <span>{day(payment.date)}<small>{payment.how}</small></span>
           <b>{money(payment.amount)}</b>
-          <button type="button" className="s-text-button" aria-label={`מחיקת הרישום מ־${day(payment.date)}`} onClick={() => {
+          <button type="button" className="s-text-button v-remove" aria-label={`מחיקת הרישום מ־${day(payment.date)}`} onClick={() => {
             if (window.confirm("למחוק את הרישום?")) void vaad.save([change("project_payment", payment, true)]).then(back);
           }}>מחיקה</button>
         </div>
@@ -479,11 +510,12 @@ function FaultForm({ vaad, books, done, fault }: SheetProps & { fault?: Fault })
   const [status, setStatus] = useState<string>(fault?.status ?? "open");
   return (
     <>
+    {fault && <FaultPhoto fault={fault} />}
     {fault && <FaultNotes books={books} fault={fault} by="הוועד" save={vaad.save} />}
     <Form
       submit="שמירה"
       onSubmit={async () => {
-        const item: Fault = { reporter: fault?.reporter, id: fault?.id ?? newId(), date: fault?.date ?? todayIso(), title: title.trim(), handler: handler.trim(), urgent: urgent === "yes", status: status as Fault["status"] };
+        const item: Fault = { ...fault, id: fault?.id ?? newId(), date: fault?.date ?? todayIso(), title: title.trim(), handler: handler.trim(), urgent: urgent === "yes", status: status as Fault["status"] };
         await vaad.save([change("fault", item)]);
         done(fault ? "התקלה עודכנה" : "התקלה נרשמה");
       }}
@@ -493,6 +525,9 @@ function FaultForm({ vaad, books, done, fault }: SheetProps & { fault?: Fault })
       <Pick label="דחיפות" value={urgent} onChange={setUrgent} options={[["no", "רגיל"], ["yes", "דחוף"]]} />
       <Pick label="מצב" value={status} onChange={setStatus} options={[["open", "פתוחה"], ["working", "בטיפול"], ["done", "טופלה"]]} />
     </Form>
+    {fault && (
+      <button type="button" className="s-text-button v-delete" onClick={() => void vaad.save([change("fault", fault, true)]).then(() => done("התקלה נמחקה", () => void vaad.save([change("fault", fault)])))}>מחיקת התקלה</button>
+    )}
     </>
   );
 }
@@ -597,7 +632,7 @@ function CopyText({ text, note, done }: SheetProps & { text: string; note?: stri
   );
 }
 
-function Notice({ books, month, done }: SheetProps) {
+function Notice({ books, month, late, done }: SheetProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [title, setTitle] = useState("הודעה מוועד הבית");
   const [names, setNames] = useState("no");
@@ -606,8 +641,8 @@ function Notice({ books, month, done }: SheetProps) {
   const options = { title, names: names === "yes", message };
 
   useEffect(() => {
-    if (canvasRef.current) drawNotice(canvasRef.current, books, month, { title, names: names === "yes", message });
-  }, [books, month, title, names, message]);
+    if (canvasRef.current) drawNotice(canvasRef.current, books, month, { title, names: names === "yes", message }, late);
+  }, [books, month, late, title, names, message]);
 
   function save() {
     setError("");
@@ -631,10 +666,10 @@ function Notice({ books, month, done }: SheetProps) {
 
   return (
     <div className="s-form">
-      <canvas ref={canvasRef} className="v-notice" role="img" aria-label={noticeText(books, month, options)} />
+      <canvas ref={canvasRef} className="v-notice" role="img" aria-label={noticeText(books, month, options, late)} />
       <button type="button" className="s-primary" onClick={save}>שמירה או שיתוף של הדף</button>
       {error && <p role="alert" className="s-msg-err">{error}</p>}
-      <button type="button" className="s-secondary-button v-plain" onClick={() => navigator.clipboard.writeText(noticeText(books, month, options)).then(() => done("הטקסט הועתק"), () => setError("ההעתקה לא הצליחה."))}>העתקת הטקסט</button>
+      <button type="button" className="s-secondary-button v-plain" onClick={() => navigator.clipboard.writeText(noticeText(books, month, options, late)).then(() => done("הטקסט הועתק"), () => setError("ההעתקה לא הצליחה."))}>העתקת הטקסט</button>
       <Pick label="פירוט" value={names} onChange={setNames} options={[["no", "סכום כולל, בלי שמות"], ["yes", "עם שמות ודירות"]]} hint={names === "yes" ? "שימו לב: כל מי שעובר בלובי יראה מי חייב וכמה." : undefined} />
       <Text label="כותרת" value={title} onChange={setTitle} maxLength={40} />
       <Field label="הודעה">
@@ -653,13 +688,14 @@ function BuildingForm({ vaad, books, month, done }: SheetProps) {
   const [opening, setOpening] = useState(String(building.opening));
   const [payInfo, setPayInfo] = useState(building.payInfo);
   const [perFloor, setPerFloor] = useState(String(building.perFloor));
+  const [dueDay, setDueDay] = useState(String(building.dueDay));
   const months = [0, 1, 2, 3].map((step) => monthOf(monthIndex(month) + step));
   return (
     <Form
       submit="שמירה"
       onSubmit={async () => {
         await vaad.saveBuilding({
-          ...building, name: name.trim(), opening: Number(opening) || 0, payInfo: payInfo.trim(), perFloor: Number(perFloor),
+          ...building, name: name.trim(), opening: Number(opening) || 0, payInfo: payInfo.trim(), perFloor: Number(perFloor), dueDay: Number(dueDay),
           fees: Number(fee) === before ? building.fees : withRate(building.fees, { from, amount: Number(fee) }),
         });
         done("פרטי הבניין נשמרו");
@@ -668,7 +704,8 @@ function BuildingForm({ vaad, books, month, done }: SheetProps) {
       <Text label="כתובת או שם הבניין" value={name} onChange={setName} required />
       <Amount label="ועד חודשי לדירה" value={fee} onChange={setFee} min={0} hint="שינוי מחיר לא משנה חודשים שעברו." />
       {Number(fee) !== before && <Pick label="המחיר החדש חל מ" value={from} onChange={setFrom} options={months.map((item) => [item, monthName(item)])} />}
-      <Text label="איך משלמים" value={payInfo} onChange={setPayInfo} hint="מופיע בתזכורות ובדף ללוח המודעות" />
+      <Text label="איך משלמים" value={payInfo} onChange={setPayInfo} hint="מופיע אצל השכנים, בתזכורות ובדף ללוח המודעות" />
+      <Pick label="לשלם עד ה־ בחודש" value={dueDay} onChange={setDueDay} options={["1", "5", "10", "15", "20", "28"].map((item) => [item, item])} hint="רק אחרי התאריך הזה חודש שלא שולם נחשב חוב." />
       <Amount label="כסף שהיה בקופה בתחילת הרישום" value={opening} onChange={setOpening} min={-1000000} required={false} />
       <Pick label="דירות בקומה" value={perFloor} onChange={setPerFloor} options={["1", "2", "3", "4", "5", "6"].map((item) => [item, item])} />
     </Form>

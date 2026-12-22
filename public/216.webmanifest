@@ -1,0 +1,24 @@
+{
+  "id": "/216",
+  "name": "ה־216, ועד הבית",
+  "short_name": "ה־216",
+  "start_url": "/216",
+  "scope": "/216",
+  "display": "standalone",
+  "lang": "he",
+  "dir": "rtl",
+  "background_color": "#f5f4f0",
+  "theme_color": "#1f2340",
+  "icons": [
+    {
+      "src": "/216-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/216-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

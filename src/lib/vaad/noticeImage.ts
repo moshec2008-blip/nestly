@@ -6,8 +6,8 @@ const W = 1240;
 const H = 1754;
 const EDGE = 110;
 
-export function drawNotice(canvas: HTMLCanvasElement, books: Books, month: string, options: NoticeOptions) {
-  const page = noticeContent(books, month, options);
+export function drawNotice(canvas: HTMLCanvasElement, books: Books, month: string, options: NoticeOptions, late = month) {
+  const page = noticeContent(books, month, options, late);
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext("2d");

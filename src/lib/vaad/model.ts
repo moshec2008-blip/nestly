@@ -14,6 +14,8 @@ export type Building = {
   fees: Rate[];
   opening: number;
   payInfo: string;
+  /** The month is open until this day; only then is it a debt. */
+  dueDay: number;
   /** What neighbours see besides the updates and their own account. */
   share: Share;
 };
@@ -65,9 +67,11 @@ export type Payment = { id: string; account: string; amount: number; date: strin
 export type Expense = { id: string; amount: number; date: string; category: string; note: string; project?: string; by?: string };
 export type Project = { id: string; name: string; amount: number; date: string; payer: "landlord" | "resident" };
 export type ProjectPayment = { id: string; project: string; unit: string; amount: number; date: string; how: string; by?: string };
-export type Fault = { id: string; title: string; date: string; urgent: boolean; handler: string; status: "open" | "working" | "done"; reporter?: string };
+export type Fault = { id: string; title: string; date: string; urgent: boolean; handler: string; status: "open" | "working" | "done"; reporter?: string; photo?: string; seen?: boolean };
 /** A remark on a fault, by a neighbour ("דירה 4") or the committee. */
-export type FaultNote = { id: string; fault: string; by: string; text: string; date: string };
+export type FaultNote = { id: string; fault: string; by: string; text: string; date: string; seen?: boolean };
+/** "I paid", from a resident: counts only once the committee approves it. */
+export type Claim = { id: string; account: string; amount: number; date: string; how: string };
 /** Between one resident and the committee. Kept by account, so a newcomer never sees the former resident's. */
 export type Message = { id: string; account: string; from: "committee" | "resident"; text: string; at: string; seen?: boolean };
 export type Update = { id: string; title: string; text: string; date: string };
@@ -83,9 +87,11 @@ export type Books = {
   faultNotes: FaultNote[];
   updates: Update[];
   messages: Message[];
+  claims: Claim[];
 };
 
 export const EXEMPT = "פטור";
+export const COMMITTEE = "הוועד";
 const HALF = 0.5;
 
 export const monthIndex = (month: string) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1;
@@ -101,6 +107,12 @@ function rateAt<T extends { from: string }>(rates: T[] | undefined, month: strin
 
 export function buildingFee(building: Building, month: string): number {
   return (rateAt(building.fees, month) ?? building.fees[0])?.amount ?? 0;
+}
+
+/** The last month that counts as a debt on this day: the current one joins after its due day. */
+export function lateMonth(building: Building, today: string): string {
+  const month = today.slice(0, 7);
+  return Number(today.slice(8, 10)) > building.dueDay ? month : monthOf(monthIndex(month) - 1);
 }
 
 export function feeFor(account: Account, building: Building, month: string): number {
@@ -158,21 +170,25 @@ export function dueThrough(books: Books, account: Account, month: string): numbe
   return round2(cover.openingDebt + total(cover.months, (item) => item.fee - item.paid));
 }
 
-/** How the whole building stands this month. */
-export function overview(books: Books, month: string) {
+/** How the whole building stands this month. `late` is the last month whose due day has passed. */
+export function overview(books: Books, month: string, late: string) {
   const current = books.accounts.filter(isCurrent);
   const due = total(current, (account) => feeFor(account, books.building, month));
   const missing = total(current, (account) => coverage(books, account, month).months.filter((item) => item.month === month).reduce((sum, item) => sum + item.fee - item.paid, 0));
   return {
     apartments: current.length,
-    clear: current.filter((account) => !owes(balance(books, account, month))).length,
+    clear: current.filter((account) => !owes(balance(books, account, late))).length,
     due: round2(due),
     covered: round2(due - missing),
-    debt: round2(total(debtors(books, month), (item) => item.amount)),
+    debt: round2(total(debtors(books, late), (item) => item.amount)),
   };
 }
 
 export const unread = (books: Books, side: Message["from"]) => books.messages.filter((item) => item.from === side && !item.seen && books.accounts.some((account) => account.id === item.account));
+
+/** Faults with something from a neighbour that the committee has not opened yet. */
+export const freshFaults = (books: Books) =>
+  books.faults.filter((fault) => (fault.reporter && !fault.seen) || books.faultNotes.some((note) => note.fault === fault.id && !note.seen && note.by !== COMMITTEE));
 
 export type Debtor = { account: Account; amount: number; months: string[] };
 
@@ -192,6 +208,9 @@ export function fund(books: Books) {
   );
   return { collected: round2(collected), spent: round2(spent), left: round2(books.building.opening + collected - spent) };
 }
+
+/** Without expenses or an opening sum, "what is in the fund" would only be what was collected. */
+export const fundKnown = (books: Books) => books.building.opening !== 0 || books.expenses.length > 0;
 
 export const collectedIn = (books: Books, month: string) =>
   round2(total(books.payments.filter((payment) => payment.date.startsWith(month)), (payment) => payment.amount));
@@ -293,6 +312,20 @@ export function undoChange(books: Books, account: Account): { reopened: Account;
   }
   const reopened: Account = { ...rest, ...(Object.keys(kept).length ? { part: kept } : {}) };
   return { reopened, moved: paymentsOf(books, account.id).map((payment) => ({ ...payment, account: former.id })) };
+}
+
+/**
+ * Apartments by floor, top floor first. A number that is missing (no apartment 10) keeps its place empty,
+ * so the drawing matches the building. Other numbering is simply laid out in order.
+ */
+export function floors(accounts: Account[], perFloor: number): Array<Array<Account | null>> {
+  const numbers = accounts.map((account) => Number(account.num));
+  const last = Math.max(0, ...numbers);
+  const real = numbers.every((num) => Number.isInteger(num) && num > 0) && new Set(numbers).size === numbers.length && last <= accounts.length + perFloor;
+  const places: Array<Account | null> = real ? Array.from({ length: last }, (_, i) => accounts[numbers.indexOf(i + 1)] ?? null) : accounts;
+  const rows: Array<Array<Account | null>> = [];
+  for (let i = 0; i < places.length; i += perFloor) rows.unshift(places.slice(i, i + perFloor));
+  return rows;
 }
 
 /* ---- Pasted residents: "number, name, phone, earlier debt" ---- */

@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { todayIso } from "@/components/simple/format";
 import { Sheet } from "@/components/simple/ui";
-import { Field, Form, newId, Text } from "@/components/vaad/forms";
+import { Amount, Day, Field, Form, HOW, newId, Pick, Text } from "@/components/vaad/forms";
 import House from "@/components/vaad/House";
-import { balance, collectedIn, coverage, fund, isCurrent, overview, owes, paymentsOf, projectStatus, total, unread, type Account, type Books, type Fault, type Message } from "@/lib/vaad/model";
-import { day, money, monthName } from "@/lib/vaad/texts";
+import { balance, collectedIn, coverage, fund, fundKnown, isCurrent, overview, owes, paymentsOf, projectStatus, total, unread, type Account, type Books, type Fault, type Message } from "@/lib/vaad/model";
+import { day, dueDate, money, monthName } from "@/lib/vaad/texts";
 import { change, type Vaad } from "@/lib/vaad/useVaad";
 
 export const STATUS = { open: "פתוחה", working: "בטיפול", done: "טופלה" };
@@ -77,10 +77,10 @@ export function Thread({ books, account, side, save }: { books: Books; account: 
 }
 
 /** One resident's view: updates, their own account and what the committee opened. Never other people's names or debts. */
-export default function Neighbour({ books, month, save }: { books: Books; month: string; save: Vaad["save"] }) {
+export default function Neighbour({ books, month, late, save, done }: { books: Books; month: string; late: string; save: Vaad["save"]; done: (text: string, undo?: () => void) => void }) {
   const current = books.accounts.filter(isCurrent);
   // The demo's neighbour: somebody with something to pay, so the account is worth looking at.
-  const [num, setNum] = useState(() => (current.find((item) => owes(balance(books, item, month))) ?? current[0])?.num);
+  const [num, setNum] = useState(() => (current.find((item) => owes(balance(books, item, month)) && !books.claims.some((claim) => claim.account === item.id)) ?? current[0])?.num);
   const account = current.find((item) => item.num === num) ?? current[0];
   const [sheet, setSheet] = useState<string | null>(null);
   if (!account) return <p className="v-note">עוד אין דירות בבניין.</p>;
@@ -89,7 +89,7 @@ export default function Neighbour({ books, month, save }: { books: Books; month:
 
   const picker = (
     <label className="v-as">
-      מציג כמו שרואים ב
+      כך זה נראה אצל
       <select value={account.num} onChange={(event) => setNum(event.target.value)}>
         {current.map((item) => <option key={item.id} value={item.num}>דירה {item.num}</option>)}
       </select>
@@ -99,7 +99,7 @@ export default function Neighbour({ books, month, save }: { books: Books; month:
   const messages = (
     <section className="s-card">
       <button type="button" className="s-row s-row-button" onClick={() => setSheet("thread")}>
-        <span className="s-row-main"><span className="s-row-title">הודעות עם הוועד</span><span className="s-row-sub">{fresh ? `${fresh} חדשות` : "לשאול, לבקש או לעדכן"}</span></span>
+        <span className="s-row-main"><span className="s-row-title">הודעות עם הוועד</span><span className="s-row-sub">{fresh ? (fresh === 1 ? "הודעה חדשה" : `${fresh} הודעות חדשות`) : "לשאול, לבקש או לעדכן"}</span></span>
         {fresh > 0 && <b data-tone="out">חדש</b>}
       </button>
     </section>
@@ -107,7 +107,7 @@ export default function Neighbour({ books, month, save }: { books: Books; month:
   const thread = <Thread books={books} account={account} side="resident" save={save} />;
 
   if (!account.access) {
-    return <div className="s-stack">{picker}<section className="s-card v-summary"><strong className="v-small">הגישה לא פתוחה</strong><p>הוועד עוד לא פתח את האזור הזה ל{me}. פותחים בתצוגת הוועד, בלשונית שכנים, תחת משתמשים.</p></section></div>;
+    return <div className="s-stack">{picker}<section className="s-card v-summary"><strong className="v-small">הגישה עוד לא פתוחה</strong><p>אפשר לבקש מהוועד לפתוח את האפליקציה ל{me}.</p></section></div>;
   }
   if (!share.open) {
     return (
@@ -120,10 +120,13 @@ export default function Neighbour({ books, month, save }: { books: Books; month:
     );
   }
 
-  const state = overview(books, month);
+  const state = overview(books, month, late);
 
   const left = balance(books, account, month);
   const unpaid = coverage(books, account, month).months.filter((item) => owes(item.fee - item.paid));
+  const overdue = owes(balance(books, account, late));
+  const claim = books.claims.find((item) => item.account === account.id);
+  const cash = share.cash && fundKnown(books);
   const sum = fund(books);
   const projectIds = new Set(books.projects.map((item) => item.id));
   const spent = total(books.expenses.filter((item) => item.date.startsWith(month) && !(item.project && projectIds.has(item.project))), (item) => item.amount);
@@ -134,10 +137,18 @@ export default function Neighbour({ books, month, save }: { books: Books; month:
       {picker}
       <section className="s-card v-summary">
         <p>{me}, {account.name}</p>
-        <strong data-tone={owes(left) ? "out" : "in"}>{owes(left) ? money(left) : "אין חוב"}</strong>
-        {owes(left) && <p>לתשלום: {unpaid.map((item) => monthName(item.month)).join(", ") || "חוב קודם"}</p>}
+        <strong data-tone={owes(left) ? (overdue ? "out" : undefined) : "in"}>{owes(left) ? money(left) : "אין חוב"}</strong>
+        {owes(left) && <p>{overdue ? "חוב עבור" : "לתשלום עבור"} {unpaid.length > 2 ? `${unpaid.length} חודשים, מ${monthName(unpaid[0].month)}` : unpaid.map((item) => monthName(item.month)).join(", ") || "חוב קודם"}{!overdue && `, עד ${dueDate(books, month)}`}</p>}
         {owes(-left) && <p>יתרת זכות: {money(-left)}</p>}
-        {books.building.payInfo && <p>איך משלמים: {books.building.payInfo}</p>}
+        {owes(left) && <p>איך משלמים: {books.building.payInfo || "כדאי לשאול את הוועד בהודעה"}</p>}
+        {claim ? (
+          <p className="v-check">
+            דיווחת על תשלום של {money(claim.amount)}. ממתין לאישור הוועד.
+            <button type="button" className="s-text-button" onClick={() => void save([change("claim", claim, true)])}>ביטול הדיווח</button>
+          </p>
+        ) : owes(left) && (
+          <button type="button" className="s-primary v-pay v-plain" onClick={() => setSheet("claim")}>שילמתי</button>
+        )}
         <button type="button" className="s-text-button" onClick={() => setSheet("payments")}>התשלומים שלי</button>
       </section>
 
@@ -152,7 +163,7 @@ export default function Neighbour({ books, month, save }: { books: Books; month:
           </div>
         </section>
       )}
-      {share.overview === "apartments" && <House books={books} month={month} />}
+      {share.overview === "apartments" && <House books={books} month={month} late={late} />}
       {messages}
 
       <section className="s-card">
@@ -181,9 +192,9 @@ export default function Neighbour({ books, month, save }: { books: Books; month:
         </section>
       )}
 
-      {(share.cash || (share.projects && books.projects.length > 0)) && (
+      {(cash || (share.projects && books.projects.length > 0)) && (
         <section className="s-card v-house">
-          {share.cash && (
+          {cash && (
             <div className="v-preview">
               <p><span>בקופת הוועד</span><b>{money(sum.left)}</b></p>
               <p><span>נגבה ב{monthName(month)}</span><b>{money(collectedIn(books, month))}</b></p>
@@ -197,15 +208,17 @@ export default function Neighbour({ books, month, save }: { books: Books; month:
         </section>
       )}
 
-      <Sheet open={sheet !== null} title={sheet === "report" ? "דיווח על ליקוי" : sheet === "payments" ? "התשלומים שלי" : sheet === "thread" ? "הודעות עם הוועד" : fault?.title ?? ""} onClose={() => setSheet(null)}>
+      <Sheet open={sheet !== null} title={sheet === "report" ? "דיווח על ליקוי" : sheet === "payments" ? "התשלומים שלי" : sheet === "claim" ? "דיווח על תשלום" : sheet === "thread" ? "הודעות עם הוועד" : fault?.title ?? ""} onClose={() => setSheet(null)}>
         {sheet === "thread" && thread}
-        {sheet === "report" && <Report me={me} save={save} onDone={() => setSheet(null)} />}
+        {sheet === "report" && <Report me={me} save={save} onDone={() => { setSheet(null); done("הדיווח נשלח לוועד"); }} />}
+        {sheet === "claim" && <ClaimForm account={account.id} amount={left} save={save} onDone={() => { setSheet(null); done("הדיווח נשלח. הוועד יאשר שהתשלום התקבל"); }} />}
         {sheet === "payments" && (paymentsOf(books, account.id).length === 0
           ? <p className="s-detail">עדיין לא נרשמו תשלומים.</p>
           : paymentsOf(books, account.id).map((item) => <div key={item.id} className="v-line"><span>{day(item.date)}<small>{item.how}</small></span><b>{money(item.amount)}</b></div>))}
         {fault && (
           <>
             <p className="s-detail">{[STATUS[fault.status], fault.handler && `מטפל: ${fault.handler}`, `נרשם ב־${day(fault.date)}`].filter(Boolean).join(" · ")}</p>
+            <FaultPhoto fault={fault} />
             <FaultNotes books={books} fault={fault} by={me} save={save} />
           </>
         )}
@@ -214,16 +227,48 @@ export default function Neighbour({ books, month, save }: { books: Books; month:
   );
 }
 
+function ClaimForm({ account, amount: owed, save, onDone }: { account: string; amount: number; save: Vaad["save"]; onDone: () => void }) {
+  const [amount, setAmount] = useState(String(owed));
+  const [date, setDate] = useState(todayIso);
+  const [how, setHow] = useState(HOW[1]);
+  return (
+    <Form submit="שליחה לוועד" onSubmit={async () => { await save([change("claim", { id: newId(), account, amount: Number(amount), date, how })]); onDone(); }}>
+      <p className="s-detail">הדיווח לא מעביר כסף. הוא מודיע לוועד ששילמת, והחוב יירד אחרי אישור.</p>
+      <Amount label="כמה שילמת" value={amount} onChange={setAmount} />
+      <Pick label="איך שילמת" value={how} onChange={setHow} options={HOW.map((item) => [item, item])} />
+      <Day label="מתי" value={date} onChange={setDate} max={todayIso()} />
+    </Form>
+  );
+}
+
+export function FaultPhoto({ fault }: { fault: Fault }) {
+  // eslint-disable-next-line @next/next/no-img-element -- a picture taken here, held in the page
+  return fault.photo ? <img className="v-photo" src={fault.photo} alt={`תמונה של ${fault.title}`} /> : null;
+}
+
+/** A phone picture is several megabytes; this is enough to see a broken door. */
+async function shrink(file: File): Promise<string> {
+  const picture = await createImageBitmap(file);
+  const scale = Math.min(1, 1000 / Math.max(picture.width, picture.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(picture.width * scale);
+  canvas.height = Math.round(picture.height * scale);
+  canvas.getContext("2d")?.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.72);
+}
+
 function Report({ me, save, onDone }: { me: string; save: Vaad["save"]; onDone: () => void }) {
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
+  const [photo, setPhoto] = useState<string>();
+  const [badPhoto, setBadPhoto] = useState(false);
   return (
     <Form
       submit="שליחה לוועד"
       onSubmit={async () => {
         const id = newId();
         const date = todayIso();
-        const fault: Fault = { id, title: title.trim(), date, urgent: false, handler: "", status: "open", reporter: me };
+        const fault: Fault = { id, title: title.trim(), date, urgent: false, handler: "", status: "open", reporter: me, photo };
         await save([change("fault", fault), ...(text.trim() ? [change("fault_note", { id: newId(), fault: id, by: me, text: text.trim(), date })] : [])]);
         onDone();
       }}
@@ -232,6 +277,22 @@ function Report({ me, save, onDone }: { me: string; save: Vaad["save"]; onDone: 
       <Field label="פרטים">
         <textarea className="s-input v-area" rows={3} maxLength={300} value={text} onChange={(event) => setText(event.target.value)} />
       </Field>
+      <label className="s-secondary-button v-file">
+        {photo ? "החלפת התמונה" : "הוספת תמונה"}
+        <input
+          type="file"
+          accept="image/*"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            setBadPhoto(false);
+            shrink(file).then(setPhoto, () => setBadPhoto(true));
+          }}
+        />
+      </label>
+      {/* eslint-disable-next-line @next/next/no-img-element -- a picture taken here, held in the page */}
+      {photo && <img className="v-photo" src={photo} alt="התמונה שצירפת" />}
+      {badPhoto && <p role="alert" className="s-msg-err">את התמונה הזו אי אפשר לפתוח. נסו תמונה אחרת.</p>}
     </Form>
   );
 }

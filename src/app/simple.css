@@ -4156,3 +4156,72 @@ p.v-preview { margin: 0; font-size: 16px; }
 .v-h2 { margin: 0; font-size: 19px; font-weight: 800; }
 .v-window { align-content: start; }
 .v-window em { max-width: 100%; font-style: normal; font-size: 14px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.v-app .s-text-button { color: var(--s-accent); }
+.v-app .v-delete { display: block; margin: 10px auto 0; color: var(--s-out); }
+.v-modes { width: 100%; }
+.v-modes > button { flex: 1; min-width: 0; padding: 0 6px; }
+.v-claims { border: 2px solid var(--s-in); }
+.v-claim { display: flex; align-items: center; gap: 10px; padding: 8px 18px 14px; }
+.v-claim p { flex: 1; margin: 0; }
+.v-claim > div { display: grid; justify-items: center; }
+.v-done { padding: 0 8px; color: var(--s-in); font-weight: 800; white-space: nowrap; }
+.v-table .v-missing[data-pending] { background: var(--s-fill); color: var(--s-ink); }
+.v-extra summary { min-height: 56px; padding: 15px 18px; font-weight: 700; cursor: pointer; }
+.v-photo { display: block; width: 100%; max-height: 320px; margin-bottom: 12px; border-radius: 16px; object-fit: cover; }
+.v-summary .s-primary { margin-top: 12px; }
+.v-summary .v-check { margin-top: 10px; color: var(--s-ink); }
+.v-app .s-tab > span { position: relative; white-space: nowrap; }
+.v-app .s-tab .v-badge { position: absolute; bottom: 24px; inset-inline-start: 50%; margin: 0; line-height: 18px; }
+
+/*
+ * ה־216: one meaning per colour, so a button is recognised before it is read.
+ *   blue  = can be pressed (filled: the main step; outlined: another option; with an arrow: opens a screen)
+ *   green = money that came in
+ *   red   = owed, waiting or deleting
+ * A state is never drawn as a button, and no meaning rests on colour alone: there is always a word or a sign.
+ */
+.v-app {
+  --s-primary: #2747b0;
+  --s-on-primary: #ffffff;
+  --s-accent: #2747b0;
+  --s-accent-soft: #e6ebfb;
+  --v-on-in: #ffffff;
+  --v-edge: #747b8a;
+}
+@media (prefers-color-scheme: dark) {
+  .v-app {
+    --s-primary: #aebfff;
+    --s-on-primary: #11182f;
+    --s-accent: #aebfff;
+    --s-accent-soft: rgba(174, 191, 255, 0.16);
+    --v-on-in: #0c2119;
+    --v-edge: #858b99;
+  }
+}
+.v-app .v-demo { background: linear-gradient(var(--s-warn-soft), var(--s-warn-soft)), var(--s-canvas); color: var(--s-ink); }
+.v-app .v-pay, .v-app .v-paid-button { border: 0; background: var(--s-in); color: var(--v-on-in) !important; }
+.v-app .s-secondary-button, .v-app .s-chip, .v-app .s-whatsapp-button { border: 1.5px solid var(--s-accent); background: var(--s-surface); color: var(--s-accent) !important; font-weight: 700; }
+.v-app .s-text-button { color: var(--s-accent) !important; text-decoration: underline; text-underline-offset: 4px; }
+.v-app .v-delete { display: grid; place-items: center; width: 100%; min-height: 52px; margin-top: 14px; border: 1.5px solid var(--s-out); border-radius: 16px; background: transparent; }
+.v-app .v-delete, .v-app .v-remove { color: var(--s-out) !important; }
+.v-app .v-delete { text-decoration: none; }
+.v-app .s-row-button::after, .v-app .v-go::after { content: "›"; flex: none; margin-inline-start: 2px; color: var(--s-accent); font-size: 24px; line-height: 1; }
+.v-app .s-segmented > button { color: var(--s-ink); }
+.v-app .s-segmented > button[data-active="true"] { background: var(--s-surface); color: var(--s-accent); box-shadow: inset 0 0 0 2px var(--s-accent); }
+.v-app .s-tab { color: var(--s-ink-soft); }
+.v-app .s-tab[aria-current="page"] { color: var(--s-accent); box-shadow: inset 0 3px 0 var(--s-accent); }
+.v-app .s-input, .v-app .v-as select { border: 1.5px solid var(--v-edge); }
+.v-app button.v-window > b, .v-app .v-table th button { color: var(--s-accent); }
+.v-app .v-table .v-missing { border: 1.5px solid var(--s-out); }
+.v-app .v-table .v-missing[data-pending] { border-color: var(--v-edge); }
+.v-app .v-toast { background: var(--s-ink); color: var(--s-canvas); }
+.v-app .v-toast button { color: inherit; }
+.v-app :is(button, a, summary, .v-file):active { filter: brightness(0.92); }
+.v-app :is(button, a, summary, input, select, textarea):focus-visible { outline: 3px solid var(--s-accent); outline-offset: 2px; }
+.v-app .s-icon-button { border: 1.5px solid var(--v-edge); }
+.v-app .s-topbar { background: var(--s-canvas); }
+/* "›" is mirrored in right-to-left text, so it points the way forward, to the left. */
+.v-app .s-primary, .v-app .v-pay { font-weight: 800; }
+/* No room for an arrow beside the paid button: here the name itself is blue. */
+.v-app .v-debtor > .s-row-button::after { content: none; }
+.v-app .v-debtor .s-row-title { color: var(--s-accent); }

@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Backend, BuildingRow, Change, VaadRecord } from "@/lib/vaad/backend";
-import { sortAccounts, type Account, type Books, type Building, type Expense, type Fault, type FaultNote, type Message, type Payment, type Project, type ProjectPayment, type Update, SHARE_ALL } from "@/lib/vaad/model";
+import { sortAccounts, type Account, type Books, type Building, type Claim, type Expense, type Fault, type FaultNote, type Message, type Payment, type Project, type ProjectPayment, type Update, SHARE_ALL } from "@/lib/vaad/model";
 import { todayIso } from "@/components/simple/format";
 
 function toBuilding(row: BuildingRow): Building {
   const month = todayIso().slice(0, 7);
-  const { perFloor = 4, start = month, fees, opening = 0, payInfo = "", share } = row.data;
-  return { id: row.id, name: row.name, perFloor, start, fees: fees?.length ? fees : [{ from: start, amount: 0 }], opening, payInfo, share: { ...SHARE_ALL, ...share } };
+  const { perFloor = 4, start = month, fees, opening = 0, payInfo = "", dueDay = 10, share } = row.data;
+  return { id: row.id, name: row.name, perFloor, start, fees: fees?.length ? fees : [{ from: start, amount: 0 }], opening, payInfo, dueDay, share: { ...SHARE_ALL, ...share } };
 }
 
 function toBooks(building: Building, records: VaadRecord[]): Books {
@@ -25,6 +25,7 @@ function toBooks(building: Building, records: VaadRecord[]): Books {
     faults: pick<Fault>("fault").sort(newest),
     faultNotes: pick<FaultNote>("fault_note"),
     updates: pick<Update>("update").sort(newest),
+    claims: pick<Claim>("claim"),
     messages: pick<Message>("message").sort((a, b) => a.at.localeCompare(b.at)),
   };
 }

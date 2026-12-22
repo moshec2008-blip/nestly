@@ -1,6 +1,6 @@
 // Everything the committee copies, sends or hangs in the lobby.
 import {
-  balance, buildingFee, collectedIn, coverage, debtors, fund, isCurrent, owes, paymentsOf, projectStatus, total,
+  fundKnown, balance, buildingFee, collectedIn, coverage, debtors, fund, isCurrent, owes, paymentsOf, projectStatus, total,
   type Account, type Books, type Debtor,
 } from "@/lib/vaad/model";
 
@@ -14,6 +14,10 @@ export const monthName = (month: string) =>
   new Intl.DateTimeFormat("he-IL", { month: "long", year: "numeric" }).format(new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 1));
 export const monthShort = (month: string) =>
   new Intl.DateTimeFormat("he-IL", { month: "short" }).format(new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 1));
+
+/** "10 בינואר" */
+export const dueDate = (books: Books, month: string) =>
+  new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long" }).format(new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, books.building.dueDay));
 
 export const stay = (account: Account) =>
   [account.movedIn ? `מ־${day(account.movedIn)}` : "", account.movedOut ? `עד ${day(account.movedOut)}` : ""].filter(Boolean).join(" ");
@@ -64,12 +68,12 @@ export function statement(books: Books, account: Account, month: string) {
 }
 
 /** For all residents: sums only, no names. */
-export function report(books: Books, month: string) {
+export function report(books: Books, month: string, late = month) {
   const projects = new Set(books.projects.map((project) => project.id));
   const spent = books.expenses.filter((expense) => expense.date.startsWith(month) && !(expense.project && projects.has(expense.project)));
   const byCategory = new Map<string, number>();
   for (const expense of spent) byCategory.set(expense.category, (byCategory.get(expense.category) ?? 0) + expense.amount);
-  const open = debtors(books, month);
+  const open = debtors(books, late);
   return [
     `דוח ועד בית, ${books.building.name}`,
     monthName(month),
@@ -78,7 +82,7 @@ export function report(books: Books, month: string) {
     `הוצאות החודש: ${money(total(spent, (expense) => expense.amount))}`,
     ...[...byCategory].map(([category, amount]) => `- ${category}: ${money(amount)}`),
     "",
-    `יתרה בקופה: ${money(fund(books).left)}`,
+    ...(fundKnown(books) ? [`יתרה בקופה: ${money(fund(books).left)}`] : []),
     `סך חובות פתוחים: ${money(total(open, (item) => item.amount))}, מ־${open.length} דיירים`,
     ...books.projects.flatMap((project) => {
       const status = projectStatus(books, project);
@@ -91,8 +95,8 @@ export type NoticeOptions = { title: string; names: boolean; message: string };
 export const DEFAULT_NOTICE = "שכנים יקרים,\nנא להסדיר את התשלומים בהקדם האפשרי.\nבתודה מראש, ועד הבית.";
 
 /** The lobby page. Former residents are never on it. */
-export function noticeContent(books: Books, month: string, options: NoticeOptions) {
-  const open = debtors(books, month).filter((item) => isCurrent(item.account));
+export function noticeContent(books: Books, month: string, options: NoticeOptions, late = month) {
+  const open = debtors(books, late).filter((item) => isCurrent(item.account));
   return {
     title: options.title,
     month: monthName(month),
@@ -107,8 +111,8 @@ export function noticeContent(books: Books, month: string, options: NoticeOption
   };
 }
 
-export function noticeText(books: Books, month: string, options: NoticeOptions) {
-  const page = noticeContent(books, month, options);
+export function noticeText(books: Books, month: string, options: NoticeOptions, late = month) {
+  const page = noticeContent(books, month, options, late);
   const from = page.count === 1 ? "מדירה אחת" : `מ־${page.count} דירות`;
   return [
     page.title,

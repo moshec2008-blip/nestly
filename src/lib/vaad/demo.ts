@@ -67,13 +67,15 @@ export function createDemoBackend(): Backend {
   put("demo", { kind: "fault", id: "f1", data: { title: "נורה שרופה בלובי", date: `${monthOf(now)}-01`, urgent: false, handler: "", status: "open" } });
   put("demo", { kind: "fault", id: "f2", data: { title: "המעלית נעצרת בקומה 2", date: `${monthOf(now)}-01`, urgent: true, handler: "חברת המעליות", status: "working" } });
 
-  put("demo", { kind: "fault_note", id: "n1", data: { fault: "f2", by: "דירה 6", text: "קרה גם הבוקר, בערך בשמונה.", date: todayIso() } });
+  put("demo", { kind: "fault_note", id: "n1", data: { fault: "f2", by: "דירה 6", text: "קרה גם הבוקר, בערך בשמונה.", seen: true, date: todayIso() } });
   put("demo", { kind: "fault_note", id: "n2", data: { fault: "f2", by: "הוועד", text: "הטכנאי הוזמן.", date: todayIso() } });
   put("demo", { kind: "update", id: "u1", data: { title: "ניקיון יסודי", text: "ביום חמישי ינקו את חדר המדרגות. נא לפנות עגלות ואופניים.", date: todayIso() } });
   put("demo", { kind: "update", id: "u2", data: { title: "איטום הגג", text: "העבודה מתחילה אחרי שכל הדירות ישלמו.", date: `${monthOf(now)}-01` } });
 
   put("demo", { kind: "message", id: "m1", data: { account: "a4", from: "resident", text: "שלום, אשלם את דצמבר ביום ראשון. בסדר?", at: `${addDays(todayIso(), -1)}T08:10` } });
   put("demo", { kind: "message", id: "m2", data: { account: "a7", from: "committee", text: "שלום, נשמח להסדיר את החודשים הפתוחים.", at: `${addDays(todayIso(), -1)}T08:30`, seen: true } });
+
+  put("demo", { kind: "claim", id: "c1", data: { account: "a9", amount: 250, date: todayIso(), how: "העברה" } });
 
   return memoryBackend(buildings, store);
 }
