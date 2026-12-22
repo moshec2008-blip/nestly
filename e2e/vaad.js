@@ -51,6 +51,10 @@ async function run(b, name, opts) {
     await p.locator('.v-missing').first().click(); say('cell opens payment', await dlg.getByLabel(/סכום/).inputValue() === '250');
     await p.keyboard.press('Escape'); await closed();
     await p.getByRole('button', { name: 'הבניין', exact: true }).first().click();
+    // two apartments made one: the other number is drawn, and not counted
+    await p.locator('.v-window').filter({ hasText: 'שקד' }).click(); await dlg.getByRole('button', { name: 'עריכת פרטים' }).click(); await dlg.getByLabel(/חוברה לדירה/).fill('9'); await dlg.getByRole('button', { name: 'שמירה' }).click(); say('taken number refused', (await dlg.innerText()).includes('כבר רשום')); await dlg.getByLabel(/חוברה לדירה/).fill('14'); await dlg.getByRole('button', { name: 'שמירה' }).click(); await closed();
+    say('joined window', await p.locator('.v-window').count() === 13 && (await p.locator('.v-window').filter({ hasText: 'מחובר ל־12' }).count()) === 1 && /מתוך 12/.test(await main())); await wide('joined'); await shot('joined');
+    await p.locator('.v-window').filter({ hasText: 'מחובר ל־12' }).click(); await dlg.getByRole('button', { name: 'עריכת פרטים' }).click(); await dlg.getByLabel(/חוברה לדירה/).fill(''); await dlg.getByRole('button', { name: 'שמירה' }).click(); await closed();
     // changeover
     await p.locator('.v-window').nth(0).click(); await dlg.getByRole('button', { name: 'החלפת דיירים' }).click();
     await dlg.getByLabel('שם הדייר החדש').fill('משפחת חדשה');

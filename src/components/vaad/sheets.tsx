@@ -283,14 +283,18 @@ function EditAccount({ vaad, books, month, done, account }: AccountProps) {
   const [tenure, setTenure] = useState<string>(account.tenure ?? "");
   const [landlord, setLandlord] = useState(account.landlord ?? "");
   const [opening, setOpening] = useState(String(account.opening ?? 0));
+  const [joined, setJoined] = useState(account.joined ?? "");
+  const [taken, setTaken] = useState(false);
   const before = feeFor(account, books.building, month);
   const [fee, setFee] = useState(String(before));
   return (
     <Form
       submit="שמירה"
       onSubmit={async () => {
+        const other = joined.trim();
+        if (other && books.accounts.some((item) => isCurrent(item) && (item.num === other || (item.id !== account.id && item.joined === other)))) return setTaken(true);
         const [first, ...more] = numbersOf(account);
-        const next: Account = { ...withNumbers(account, [{ ...first, phone }, ...more]), name: name.trim(), tenure: tenure as Tenure, landlord: tenure === "renter" ? trimmed(landlord) : undefined, landlordPhone: tenure === "renter" ? account.landlordPhone : undefined, opening: Number(opening) || 0 };
+        const next: Account = { ...withNumbers(account, [{ ...first, phone }, ...more]), name: name.trim(), joined: other || undefined, tenure: tenure as Tenure, landlord: tenure === "renter" ? trimmed(landlord) : undefined, landlordPhone: tenure === "renter" ? account.landlordPhone : undefined, opening: Number(opening) || 0 };
         if (Number(fee) !== before) {
           next.fees = withRate(account.fees, { from: month, amount: Number(fee) === buildingFee(books.building, month) ? null : Number(fee) });
         }
@@ -303,6 +307,8 @@ function EditAccount({ vaad, books, month, done, account }: AccountProps) {
       <Pick label="מי גר בדירה" value={tenure} onChange={setTenure} options={TENURES} />
       {tenure === "renter" && <Text label="שם בעל הדירה" value={landlord} onChange={setLandlord} />}
       {isCurrent(account) && <Amount label="ועד חודשי לדירה הזו" value={fee} onChange={setFee} min={0} hint="שינוי חל מהחודש והלאה, לא על חודשים שעברו." />}
+      <Text label="חוברה לדירה מספר" value={joined} onChange={(value) => { setJoined(value); setTaken(false); }} maxLength={4} hint="רק אם שתי דירות הפכו לאחת. בלי חיוב נוסף." />
+      {taken && <p role="alert" className="s-msg-err">המספר הזה כבר רשום כדירה נפרדת.</p>}
       <Amount label="חוב מלפני תחילת הרישום" value={opening} onChange={setOpening} min={-1000000} required={false} />
     </Form>
   );
@@ -385,7 +391,7 @@ function AddAccounts({ vaad, books, month, done }: SheetProps) {
     <Form
       submit="הוספה"
       onSubmit={async () => {
-        const taken = new Set(books.accounts.map((item) => item.num));
+        const taken = new Set(books.accounts.flatMap((item) => [item.num, item.joined ?? item.num]));
         const rows = parseResidents(text).filter((row) => !taken.has(row.num));
         if (!rows.length) {
           setError("לא נמצאה דירה חדשה ברשימה.");

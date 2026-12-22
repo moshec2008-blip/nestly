@@ -42,6 +42,8 @@ export type Account = {
   id: string;
   unit: string;
   num: string;
+  /** The number of another apartment that was made one with this: drawn, but not charged or counted. */
+  joined?: string;
   name: string;
   /** The first number, also used for reminders. More of them in `phones`; read all with `numbersOf`. */
   phone?: string;
@@ -195,7 +197,7 @@ export function overview(books: Books, month: string, late: string) {
 
 /** What a neighbour may know about the others, by what the committee opened. Names and amounts only with "names". */
 export type Summary = {
-  overview: (ReturnType<typeof overview> & { house: Array<{ num: string; state: "debt" | "open" | "paid"; name?: string; /** Owed, or credit when negative. */ amount?: number }> | null }) | null;
+  overview: (ReturnType<typeof overview> & { house: Array<{ num: string; state: "debt" | "open" | "paid"; joined?: string; name?: string; /** Owed, or credit when negative. */ amount?: number }> | null }) | null;
   cash: { left: number; collected: number; spent: number } | null;
   projects: Array<{ id: string; name: string; collected: number; goal: number }> | null;
 };
@@ -211,6 +213,7 @@ export function neighbourSummary(books: Books, month: string, late: string): Sum
       ...overview(books, month, late),
       house: share.overview !== "apartments" && share.overview !== "names" ? null : books.accounts.filter(isCurrent).map((account) => ({
         num: account.num,
+        ...(account.joined ? { joined: account.joined } : {}),
         state: owes(balance(books, account, late)) ? "debt" as const : owes(balance(books, account, month)) ? "open" as const : "paid" as const,
         ...(share.overview === "names" ? { name: account.name, amount: balance(books, account, month) } : {}),
       })),
@@ -311,6 +314,7 @@ export function changeResidents(books: Books, account: Account, change: Changeov
     id: `${account.unit}~${change.date}`,
     unit: account.unit,
     num: account.num,
+    ...(account.joined ? { joined: account.joined } : {}),
     start: mode === "leaver" ? monthOf(monthIndex(month) + 1) : month,
     movedIn: change.date,
     ...(account.fees ? { fees: account.fees } : {}),
@@ -352,6 +356,10 @@ export function undoChange(books: Books, account: Account): { reopened: Account;
   const reopened: Account = { ...rest, ...(Object.keys(kept).length ? { part: kept } : {}) };
   return { reopened, moved: paymentsOf(books, account.id).map((payment) => ({ ...payment, account: former.id })) };
 }
+
+/** One window for each number: a joined apartment has two, and `main` says which is the other. */
+export const windows = <T extends { num: string; joined?: string }>(items: T[]): Array<T & { main?: string }> =>
+  items.flatMap((item) => (item.joined ? [item, { ...item, num: item.joined, main: item.num }] : [item]));
 
 /**
  * Apartments by floor, top floor first. A number that is missing (no apartment 10) keeps its place empty,

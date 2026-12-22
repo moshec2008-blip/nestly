@@ -184,7 +184,7 @@ describe.skipIf(!DB)("vaad database", () => {
         const start = rnd(12) - 1;
         records.push(account(n, {
           start: ago(start), opening: rnd(3) ? 0 : rnd(900) - 300, unit: `u${rnd(3) ? n : 1}`,
-          ...(rnd(4) ? {} : { end: ago(rnd(start + 2)) }), ...(rnd(4) ? {} : { fees: [{ from: ago(6), amount: 100 + rnd(300) }, ...(rnd(2) ? [{ from: ago(2), amount: null }] : [])] }),
+          ...(rnd(4) ? {} : { end: ago(rnd(start + 2)) }), ...(rnd(5) ? {} : { joined: String(n + 20) }), ...(rnd(4) ? {} : { fees: [{ from: ago(6), amount: 100 + rnd(300) }, ...(rnd(2) ? [{ from: ago(2), amount: null }] : [])] }),
           ...(rnd(4) ? {} : { part: { [ago(rnd(3))]: rnd(250) } }),
         }));
         for (let p = 0; p < rnd(8); p += 1) records.push({ kind: "payment", id: `p${n}-${p}`, data: { account: `a${n}`, amount: rnd(3) ? 250 : rnd(50000) / 100, date: date(8), how: "מזומן", ...(rnd(4) ? {} : { old: true }) } });
