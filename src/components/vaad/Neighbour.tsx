@@ -5,8 +5,8 @@ import { todayIso } from "@/components/simple/format";
 import { Sheet } from "@/components/simple/ui";
 import { Amount, Day, Field, Form, HOW, newId, Pick, Text } from "@/components/vaad/forms";
 import Directory from "@/components/vaad/Directory";
-import House from "@/components/vaad/House";
-import { balance, collectedIn, coverage, fund, fundKnown, isCurrent, overview, owes, paymentsOf, projectStatus, total, unread, type Account, type Books, type Fault, type Message } from "@/lib/vaad/model";
+import { NeighbourHouse } from "@/components/vaad/House";
+import { balance, coverage, isCurrent, neighbourSummary, owes, paymentsOf, unread, type Account, type Books, type Fault, type Message, type Summary } from "@/lib/vaad/model";
 import { day, dueDate, money, monthName } from "@/lib/vaad/texts";
 import { change, type Vaad } from "@/lib/vaad/useVaad";
 
@@ -78,17 +78,17 @@ export function Thread({ books, account, side, save }: { books: Books; account: 
 }
 
 /** One resident's view: updates, their own account and what the committee opened. Never other people's names or debts. */
-export default function Neighbour({ books, month, late, save, done }: { books: Books; month: string; late: string; save: Vaad["save"]; done: (text: string, undo?: () => void) => void }) {
+export default function Neighbour({ books, month, late, save, done, me: mine, summary }: { books: Books; month: string; late: string; /** By personal link: whose page this is. The demo lets you choose. */ me?: string; summary?: Summary; save: Vaad["save"]; done: (text: string, undo?: () => void) => void }) {
   const current = books.accounts.filter(isCurrent);
   // The demo's neighbour: somebody with something to pay, so the account is worth looking at.
-  const [num, setNum] = useState(() => (current.find((item) => owes(balance(books, item, month)) && !books.claims.some((claim) => claim.account === item.id)) ?? current[0])?.num);
-  const account = current.find((item) => item.num === num) ?? current[0];
+  const [num, setNum] = useState(() => (!mine && current.find((item) => owes(balance(books, item, month)) && !books.claims.some((claim) => claim.account === item.id)) || current[0])?.num);
+  const account = mine ? current.find((item) => item.id === mine) : current.find((item) => item.num === num) ?? current[0];
   const [sheet, setSheet] = useState<string | null>(null);
   if (!account) return <p className="v-note">עוד אין דירות בבניין.</p>;
   const { share } = books.building;
   const me = `דירה ${account.num}`;
 
-  const picker = (
+  const picker = !mine && (
     <label className="v-as">
       כך זה נראה אצל
       <select value={account.num} onChange={(event) => setNum(event.target.value)}>
@@ -107,7 +107,7 @@ export default function Neighbour({ books, month, late, save, done }: { books: B
   );
   const thread = <Thread books={books} account={account} side="resident" save={save} />;
 
-  if (!account.access) {
+  if (!account.access && !account.committee) {
     return <div className="s-stack">{picker}<section className="s-card v-summary"><strong className="v-small">הגישה עוד לא פתוחה</strong><p>אפשר לבקש מהוועד לפתוח את האפליקציה ל{me}.</p></section></div>;
   }
   if (!share.open) {
@@ -121,16 +121,11 @@ export default function Neighbour({ books, month, late, save, done }: { books: B
     );
   }
 
-  const state = overview(books, month, late);
-
+  const { overview: state, cash, projects } = summary ?? neighbourSummary(books, month, late);
   const left = balance(books, account, month);
   const unpaid = coverage(books, account, month).months.filter((item) => owes(item.fee - item.paid));
   const overdue = owes(balance(books, account, late));
   const claim = books.claims.find((item) => item.account === account.id);
-  const cash = share.cash && fundKnown(books);
-  const sum = fund(books);
-  const projectIds = new Set(books.projects.map((item) => item.id));
-  const spent = total(books.expenses.filter((item) => item.date.startsWith(month) && !(item.project && projectIds.has(item.project))), (item) => item.amount);
   const fault = books.faults.find((item) => item.id === sheet);
 
   return (
@@ -153,7 +148,13 @@ export default function Neighbour({ books, month, late, save, done }: { books: B
         <button type="button" className="s-text-button" onClick={() => setSheet("payments")}>התשלומים שלי</button>
       </section>
 
-      {share.overview !== "none" && (
+      <section className="s-card">
+        <button type="button" className="s-row s-row-button" onClick={() => setSheet("directory")}>
+          <span className="s-row-main"><span className="s-row-title">אלפון דיירים</span><span className="s-row-sub">טלפונים של שכנים שהסכימו</span></span>
+        </button>
+      </section>
+
+      {state && (
         <section className="s-card v-house">
           <h2 className="v-h2">מצב הבניין</h2>
           <div className="v-preview">
@@ -164,13 +165,8 @@ export default function Neighbour({ books, month, late, save, done }: { books: B
           </div>
         </section>
       )}
-      {share.overview === "apartments" && <House books={books} month={month} late={late} />}
+      {state?.house && <NeighbourHouse house={state.house} perFloor={books.building.perFloor} />}
       {messages}
-      <section className="s-card">
-        <button type="button" className="s-row s-row-button" onClick={() => setSheet("directory")}>
-          <span className="s-row-main"><span className="s-row-title">אלפון דיירים</span><span className="s-row-sub">טלפונים של שכנים שהסכימו</span></span>
-        </button>
-      </section>
 
       <section className="s-card">
         <div className="s-card-header"><h2>עדכונים מהוועד</h2></div>
@@ -198,19 +194,18 @@ export default function Neighbour({ books, month, late, save, done }: { books: B
         </section>
       )}
 
-      {(cash || (share.projects && books.projects.length > 0)) && (
+      {(cash || Boolean(projects?.length)) && (
         <section className="s-card v-house">
           {cash && (
             <div className="v-preview">
-              <p><span>בקופת הוועד</span><b>{money(sum.left)}</b></p>
-              <p><span>נגבה ב{monthName(month)}</span><b>{money(collectedIn(books, month))}</b></p>
-              <p><span>הוצאות החודש</span><b>{money(spent)}</b></p>
+              <p><span>בקופת הוועד</span><b>{money(cash.left)}</b></p>
+              <p><span>נגבה ב{monthName(month)}</span><b>{money(cash.collected)}</b></p>
+              <p><span>הוצאות החודש</span><b>{money(cash.spent)}</b></p>
             </div>
           )}
-          {share.projects && books.projects.map((item) => {
-            const status = projectStatus(books, item);
-            return <div key={item.id} className="v-preview"><p><span>{item.name}</span><b>{money(status.collected)} מתוך {money(status.goal)}</b></p></div>;
-          })}
+          {projects?.map((item) => (
+            <div key={item.id} className="v-preview"><p><span>{item.name}</span><b>{money(item.collected)} מתוך {money(item.goal)}</b></p></div>
+          ))}
         </section>
       )}
 

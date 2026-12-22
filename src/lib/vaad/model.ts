@@ -186,6 +186,35 @@ export function overview(books: Books, month: string, late: string) {
   };
 }
 
+/** What a neighbour may know about the others: sums, by what the committee opened. Never names or anybody's amount. */
+export type Summary = {
+  overview: (ReturnType<typeof overview> & { house: Array<{ num: string; state: "debt" | "open" | "paid" }> | null }) | null;
+  cash: { left: number; collected: number; spent: number } | null;
+  projects: Array<{ id: string; name: string; collected: number; goal: number }> | null;
+};
+
+/** By link the database works this out itself (vaad_summary), with the same rules. */
+export function neighbourSummary(books: Books, month: string, late: string): Summary {
+  const { share } = books.building;
+  if (!share.open) return { overview: null, cash: null, projects: null };
+  const projects = new Set(books.projects.map((project) => project.id));
+  const spent = books.expenses.filter((item) => item.date.startsWith(month) && !(item.project && projects.has(item.project)));
+  return {
+    overview: share.overview === "none" ? null : {
+      ...overview(books, month, late),
+      house: share.overview !== "apartments" ? null : books.accounts.filter(isCurrent).map((account) => ({
+        num: account.num,
+        state: owes(balance(books, account, late)) ? "debt" : owes(balance(books, account, month)) ? "open" : "paid",
+      })),
+    },
+    cash: share.cash && fundKnown(books) ? { left: fund(books).left, collected: collectedIn(books, month), spent: round2(total(spent, (item) => item.amount)) } : null,
+    projects: share.projects ? books.projects.map((project) => {
+      const { collected, goal } = projectStatus(books, project);
+      return { id: project.id, name: project.name, collected, goal };
+    }) : null,
+  };
+}
+
 export const unread = (books: Books, side: Message["from"]) => books.messages.filter((item) => item.from === side && !item.seen && books.accounts.some((account) => account.id === item.account));
 
 /** Faults with something from a neighbour that the committee has not opened yet. */
@@ -320,12 +349,12 @@ export function undoChange(books: Books, account: Account): { reopened: Account;
  * Apartments by floor, top floor first. A number that is missing (no apartment 10) keeps its place empty,
  * so the drawing matches the building. Other numbering is simply laid out in order.
  */
-export function floors(accounts: Account[], perFloor: number): Array<Array<Account | null>> {
+export function floors<T extends { num: string }>(accounts: T[], perFloor: number): Array<Array<T | null>> {
   const numbers = accounts.map((account) => Number(account.num));
   const last = Math.max(0, ...numbers);
   const real = numbers.every((num) => Number.isInteger(num) && num > 0) && new Set(numbers).size === numbers.length && last <= accounts.length + perFloor;
-  const places: Array<Account | null> = real ? Array.from({ length: last }, (_, i) => accounts[numbers.indexOf(i + 1)] ?? null) : accounts;
-  const rows: Array<Array<Account | null>> = [];
+  const places: Array<T | null> = real ? Array.from({ length: last }, (_, i) => accounts[numbers.indexOf(i + 1)] ?? null) : accounts;
+  const rows: Array<Array<T | null>> = [];
   for (let i = 0; i < places.length; i += perFloor) rows.unshift(places.slice(i, i + perFloor));
   return rows;
 }

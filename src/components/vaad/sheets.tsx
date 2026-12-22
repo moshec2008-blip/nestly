@@ -12,6 +12,7 @@ import {
 } from "@/lib/vaad/model";
 import { drawNotice } from "@/lib/vaad/noticeImage";
 import { day, DEFAULT_NOTICE, dueDate, isMadeUp, money, monthName, noticeText, reminder, report, statement, stay, whatsappNumber } from "@/lib/vaad/texts";
+import { personalLink } from "@/lib/vaad/pageBackend";
 import { change, type Vaad } from "@/lib/vaad/useVaad";
 
 export type View =
@@ -34,6 +35,7 @@ export type View =
   | { type: "update" }
   | { type: "access" }
   | { type: "users" }
+  | { type: "link"; id: string }
   | { type: "directory" }
   | { type: "phone"; id: string }
   | { type: "thread"; id: string };
@@ -66,6 +68,7 @@ export function viewTitle(view: View, books: Books): string {
     case "update": return "עדכון לשכנים";
     case "access": return "מה השכנים רואים";
     case "users": return "משתמשים והרשאות";
+    case "link": return `קישור אישי, ${at}`;
     case "directory": return "אלפון דיירים";
     case "phone": return `טלפון, ${at}`;
     case "thread": return `הודעות עם ${at}`;
@@ -94,6 +97,7 @@ export function SheetContent({ view, ...props }: SheetProps & { view: View }) {
     case "update": return <UpdateForm {...props} />;
     case "access": return <Access {...props} />;
     case "users": return <Users {...props} />;
+    case "link": return account ? <PersonalLink {...props} account={account} /> : null;
     case "directory": return <Directory books={props.books} save={props.vaad.save} onEdit={(id) => props.go({ type: "phone", id })} />;
     case "phone": return account ? <PhoneForm account={account} save={props.vaad.save} onDone={() => props.go({ type: "directory" })} /> : null;
     case "thread": return account ? <Thread books={props.books} account={account} side="committee" save={props.vaad.save} /> : null;
@@ -173,7 +177,7 @@ function AccountView({ vaad, books, month, late, go, done, account }: AccountPro
                 if (!window.confirm("לבטל את ההחלפה? החשבון החדש יימחק, והתשלומים שלו יחזרו לדייר הקודם.")) return;
                 void vaad
                   .save([change("account", undo.reopened), change("account", account, true), ...undo.moved.map((item) => change("payment", item))])
-                  .then(() => done("ההחלפה בוטלה"));
+                  .then(() => done("ההחלפה בוטלה"), () => {});
               }}
             >
               ביטול ההחלפה האחרונה
@@ -407,7 +411,7 @@ function ExpenseForm({ vaad, books, done, project, expense }: SheetProps & { pro
       )}
     </Form>
     {expense && (
-      <button type="button" className="s-text-button v-delete" onClick={() => void vaad.save([change("expense", expense, true)]).then(() => done("ההוצאה נמחקה", () => void vaad.save([change("expense", expense)])))}>מחיקת ההוצאה</button>
+      <button type="button" className="s-text-button v-delete" onClick={() => void vaad.save([change("expense", expense, true)]).then(() => done("ההוצאה נמחקה", () => void vaad.save([change("expense", expense)])), () => {})}>מחיקת ההוצאה</button>
     )}
     </>
   );
@@ -463,7 +467,7 @@ function ProjectView({ vaad, books, go, done, id }: SheetProps & { id: string })
           onClick={() => {
             if (!window.confirm("למחוק את הגבייה?")) return;
             const exempt = books.projectPayments.filter((item) => item.project === id);
-            void vaad.save([change("project", project, true), ...exempt.map((item) => change("project_payment", item, true))]).then(() => done("הגבייה נמחקה"));
+            void vaad.save([change("project", project, true), ...exempt.map((item) => change("project_payment", item, true))]).then(() => done("הגבייה נמחקה"), () => {});
           }}
         >
           מחיקת הגבייה
@@ -533,7 +537,7 @@ function FaultForm({ vaad, books, done, fault }: SheetProps & { fault?: Fault })
       <Pick label="מצב" value={status} onChange={setStatus} options={[["open", "פתוחה"], ["working", "בטיפול"], ["done", "טופלה"]]} />
     </Form>
     {fault && (
-      <button type="button" className="s-text-button v-delete" onClick={() => void vaad.save([change("fault", fault, true)]).then(() => done("התקלה נמחקה", () => void vaad.save([change("fault", fault)])))}>מחיקת התקלה</button>
+      <button type="button" className="s-text-button v-delete" onClick={() => void vaad.save([change("fault", fault, true)]).then(() => done("התקלה נמחקה", () => void vaad.save([change("fault", fault)])), () => {})}>מחיקת התקלה</button>
     )}
     </>
   );
@@ -594,7 +598,7 @@ function Access({ vaad, books }: SheetProps) {
   );
 }
 
-function Users({ vaad, books }: SheetProps) {
+function Users({ vaad, books, go }: SheetProps) {
   const current = books.accounts.filter(isCurrent);
   const closed = current.filter((account) => !account.access && !account.committee);
   return (
@@ -607,8 +611,8 @@ function Users({ vaad, books }: SheetProps) {
       )}
       <section>
         {current.map((account) => (
-          <label key={account.id} className="v-line">
-            <span>{account.name}<small>דירה {account.num}</small></span>
+          <div key={account.id} className="v-line v-user">
+            <span>{account.name}<small>דירה {account.num}{vaad.opened?.links && ` · ${linkState(vaad, account)}`}</small></span>
             <select
               className="s-input v-role"
               aria-label={`הרשאה, דירה ${account.num}`}
@@ -619,9 +623,61 @@ function Users({ vaad, books }: SheetProps) {
               <option value="neighbour">שכן</option>
               <option value="blocked">חסום</option>
             </select>
-          </label>
+            <button type="button" className="s-chip" aria-label={`קישור אישי, דירה ${account.num}`} onClick={() => go({ type: "link", id: account.id })}>קישור</button>
+          </div>
         ))}
       </section>
+    </div>
+  );
+}
+
+const linkState = (vaad: Vaad, account: Account) => {
+  const link = vaad.opened?.links?.[account.id];
+  return !link ? "אין קישור" : link.used ? `נכנס ב־${day(link.used.slice(0, 10))}` : "עוד לא נכנס";
+};
+
+/** The resident's way in: a link instead of a password. The code is shown once, when it is made. */
+function PersonalLink({ vaad, account }: AccountProps) {
+  const [url, setUrl] = useState("");
+  const [copied, setCopied] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const has = Boolean(vaad.opened?.links?.[account.id]);
+  const mine = vaad.opened?.me === account.id;
+  const allowed = account.access || account.committee;
+  const phone = isMadeUp(account.phone ?? "") ? "" : whatsappNumber(account.phone);
+  const text = `שלום ${account.name},\nזה הקישור האישי שלך לאפליקציה של הבניין. רואים בו את התשלומים, העדכונים והתקלות, ואפשר לכתוב לוועד.\nהוא מיועד רק לדירה ${account.num}, אז לא להעביר אותו הלאה.\n${url}`;
+  if (!vaad.link) {
+    return <p className="s-detail">כאן יוצרים לכל דירה קישור אישי במקום סיסמה, ושולחים אותו בוואטסאפ. בהדגמה לא נוצר קישור אמיתי.</p>;
+  }
+  async function make() {
+    if (has && !window.confirm(mine ? "ליצור לך קישור חדש? הקישור הקודם יפסיק לעבוד, גם במסך הבית." : "ליצור קישור חדש? הקישור הקודם יפסיק לעבוד.")) return;
+    setBusy(true);
+    try {
+      if (!allowed) await vaad.save([change("account", { ...account, access: true })]);
+      setUrl(personalLink(await vaad.link!(account.id)));
+    } catch { /* already said */ }
+    setBusy(false);
+  }
+  return (
+    <div className="s-form">
+      <p className="s-detail">{account.name}{account.committee ? ". חבר ועד: הקישור פותח את כל הניהול." : ""}</p>
+      {url ? (
+        <>
+          <p className="v-check">הקישור מוצג רק עכשיו. שולחים אותו לדייר, או מעתיקים.</p>
+          <pre className="v-text" dir="ltr">{url}</pre>
+          <a className="s-primary v-plain v-send" target="_blank" rel="noopener noreferrer" href={`https://wa.me/${phone}?text=${encodeURIComponent(text)}`}>שליחה בוואטסאפ</a>
+          <button type="button" className="s-secondary-button v-plain" onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => setCopied(false))}>העתקת ההודעה עם הקישור</button>
+          {copied !== null && <p role="status" className={copied ? "s-msg-ok" : "s-msg-err"}>{copied ? "ההודעה הועתקה" : "ההעתקה לא הצליחה. אפשר לסמן את הקישור ולהעתיק."}</p>}
+        </>
+      ) : (
+        <>
+          <p className="s-detail">{!allowed ? "הדירה חסומה כרגע. יצירת קישור תפתח לה גישה." : has ? `יש קישור פעיל, ${linkState(vaad, account)}.` : "עוד לא נוצר קישור לדירה הזו."}</p>
+          <button type="button" className="s-primary" disabled={busy} onClick={() => void make()}>{has ? "החלפה בקישור חדש" : allowed ? "יצירת קישור" : "פתיחת גישה ויצירת קישור"}</button>
+        </>
+      )}
+      {has && !mine && (
+        <button type="button" className="s-text-button v-delete" onClick={() => { if (window.confirm(`לבטל את הקישור של דירה ${account.num}? מי שמחזיק בו לא יוכל להיכנס.`)) void vaad.unlink!(account.id).then(() => setUrl(""), () => {}); }}>ביטול הקישור</button>
+      )}
     </div>
   );
 }

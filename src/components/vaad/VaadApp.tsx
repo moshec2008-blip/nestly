@@ -8,7 +8,7 @@ import { approveClaim, markPaid, SheetContent, viewTitle, type View } from "@/co
 import House from "@/components/vaad/House";
 import Neighbour, { notesCount, STATUS } from "@/components/vaad/Neighbour";
 import { newId } from "@/components/vaad/forms";
-import { createPageBackend, secretCode } from "@/lib/vaad/pageBackend";
+import { createPageBackend, personalCode, secretCode } from "@/lib/vaad/pageBackend";
 import {
   balance, collectedIn, coverage, debtors, fund, isCurrent, monthIndex, monthOf, owes, projectStatus, total, unread, freshFaults, fundKnown, lateMonth, COMMITTEE,
   type Account, type Books, type Claim,
@@ -28,14 +28,16 @@ const TABS: Array<{ id: Tab; label: string; icon: IconName }> = [
 type ScreenProps = { books: Books; month: string; late: string; open: (view: View) => void };
 
 export default function VaadApp() {
-  const vaad = useVaad(createPageBackend);
+  const [message, setMessage] = useState<{ text: string; undo?: () => void } | null>(null);
+  const vaad = useVaad(createPageBackend, (text) => setMessage({ text }));
   const [tab, setTab] = useState<Tab>("dues");
   const [view, setView] = useState<View | null>(null);
-  const [message, setMessage] = useState<{ text: string; undo?: () => void } | null>(null);
-  // The demo shows both sides: the committee, and one apartment as its resident sees it.
-  const [asNeighbour, setAsNeighbour] = useState(false);
+  // The demo shows both sides. By personal link a neighbour has one, and a committee member also has an apartment.
+  const [other, setOther] = useState(false);
   const [mode, setMode] = useState<DuesMode>("building");
-  const { books } = vaad;
+  const { books, opened } = vaad;
+  const role = opened?.role;
+  const asNeighbour = role === "neighbour" || other;
 
   useEffect(() => {
     if (!message) return;
@@ -45,7 +47,7 @@ export default function VaadApp() {
 
   // Saved to the home screen, a secret link must keep its code: the app manifest would drop it.
   useEffect(() => {
-    if (secretCode()) document.querySelector('link[rel="manifest"]')?.remove();
+    if (secretCode() || personalCode()) document.querySelector('link[rel="manifest"]')?.remove();
   }, []);
 
   const today = todayIso();
@@ -74,19 +76,19 @@ export default function VaadApp() {
   return (
     <div className="s-app v-app" dir="rtl" lang="he">
       <header className="s-topbar">
-        <p className="v-demo">
-          {!books ? "\u00a0" : secretCode() ? "נתוני אמת, לא להעביר הלאה. שינויים לא נשמרים." : "הדגמה, נתונים בדויים. שום דבר לא נשמר."}
-        </p>
+        {opened && !vaad.live && <p className="v-demo">
+          {secretCode() ? "נתוני אמת, לא להעביר הלאה. שינויים לא נשמרים." : "הדגמה, נתונים בדויים. שום דבר לא נשמר."}
+        </p>}
         <div className="s-topbar-inner">
           <div className="s-title-wrap">
             <h1 className="s-title">ה־216</h1>
-            <p className="s-tagline">{books ? `ועד הבית${books.building.name === "ה־216" ? "" : ` · ${books.building.name}`}` : vaad.failed ? "" : "טוען…"}</p>
+            <p className="s-tagline">{books ? `ועד הבית${books.building.name === "ה־216" ? "" : ` · ${books.building.name}`}` : vaad.failed || role ? "" : "טוען…"}</p>
           </div>
-          <div className="s-segmented v-segmented" role="group" aria-label="תצוגה">
+          {opened && (!vaad.live || role === "committee") && <div className="s-segmented v-segmented" role="group" aria-label="תצוגה">
             {[false, true].map((value) => (
-              <button key={String(value)} type="button" aria-pressed={asNeighbour === value} data-active={asNeighbour === value} onClick={() => { setAsNeighbour(value); window.scrollTo(0, 0); }}>{value ? "שכן" : "ועד"}</button>
+              <button key={String(value)} type="button" aria-pressed={asNeighbour === value} data-active={asNeighbour === value} onClick={() => { setOther(value); window.scrollTo(0, 0); }}>{!value ? "ועד" : vaad.live ? "הדירה שלי" : "שכן"}</button>
             ))}
-          </div>
+          </div>}
         </div>
       </header>
 
@@ -94,11 +96,14 @@ export default function VaadApp() {
         {!books && vaad.failed && (
           <section className="s-card v-summary" role="alert">
             <strong className="v-small">הקישור לא נפתח</strong>
-            <p>אולי פג התוקף שלו, או שאין כרגע חיבור לאינטרנט.</p>
+            <p>{vaad.live ? "אולי הוועד החליף אותו בקישור חדש, או שאין כרגע חיבור לאינטרנט." : "אולי פג התוקף שלו, או שאין כרגע חיבור לאינטרנט."}</p>
             <button type="button" className="s-text-button" onClick={() => window.location.reload()}>לנסות שוב</button>
           </section>
         )}
-        {books && asNeighbour && <Neighbour books={books} month={month} late={late} save={vaad.save} done={done} />}
+        {role === "blocked" && (
+          <section className="s-card v-summary"><strong className="v-small">הגישה עוד לא פתוחה</strong><p>אפשר לבקש מהוועד לפתוח את האפליקציה לדירה {opened?.num}.</p></section>
+        )}
+        {books && asNeighbour && <Neighbour books={books} month={month} late={late} save={vaad.save} done={done} me={opened?.me} summary={opened?.summary} />}
         {books && !asNeighbour && (
           <div className="s-stack">
             {tab === "dues" && (
@@ -113,13 +118,13 @@ export default function VaadApp() {
             {tab === "faults" && <Faults books={books} month={month} late={late} open={openView} />}
             {tab === "neighbours" && <Neighbours books={books} month={month} late={late} open={openView} save={vaad.save} saveBuilding={vaad.saveBuilding} />}
             {tab === "more" && (
-              <More books={books} month={month} late={late} open={openView} buildings={vaad.buildings} onSwitch={(id) => void vaad.refresh(id).then(() => setTab("dues"))} />
+              <More books={books} month={month} late={late} open={openView} canCreate={Boolean(opened?.canCreate)} buildings={vaad.buildings} onSwitch={(id) => void vaad.refresh(id).then(() => setTab("dues"))} />
             )}
           </div>
         )}
       </main>
 
-      {!asNeighbour && <nav className="s-tabbar" aria-label="ניווט ראשי">
+      {books && !asNeighbour && <nav className="s-tabbar" aria-label="ניווט ראשי">
         <div className="s-tabbar-inner v-tabs">
           {TABS.map((item) => (
             <button key={item.id} type="button" className="s-tab" aria-current={tab === item.id ? "page" : undefined} onClick={() => { setTab(item.id); window.scrollTo(0, 0); }}>
@@ -168,7 +173,7 @@ function Dues({ books, month, late, open, mode, setMode, paid, approve, reject }
   const once = (key: string, action: () => Promise<void>) => {
     if (busy.current.has(key)) return;
     busy.current.add(key);
-    void action().finally(() => window.setTimeout(() => busy.current.delete(key), 600));
+    void action().catch(() => {}).finally(() => window.setTimeout(() => busy.current.delete(key), 600));
   };
   const overdue = debtors(books, late);
   const lateIds = new Set(overdue.map((item) => item.account.id));
@@ -185,7 +190,8 @@ function Dues({ books, month, late, open, mode, setMode, paid, approve, reject }
 
   return (
     <>
-      <section className="s-card v-summary">
+      <section className="s-card v-summary v-with-chip">
+        <button type="button" className="s-chip" onClick={() => open({ type: "directory" })}>אלפון דיירים</button>
         <p>נשאר לגבות</p>
         <strong>{money(debt)}</strong>
         <p>{clear} מתוך {current.length} דירות בלי חוב</p>
@@ -441,7 +447,7 @@ function Neighbours({ books, open, save, saveBuilding }: ScreenProps & Pick<Vaad
   );
 }
 
-function More({ books, open, buildings, onSwitch }: ScreenProps & { buildings: Array<{ id: string; name: string }>; onSwitch: (id: string) => void }) {
+function More({ books, open, canCreate, buildings, onSwitch }: ScreenProps & { canCreate: boolean; buildings: Array<{ id: string; name: string }>; onSwitch: (id: string) => void }) {
   const row = (label: string, sub: string, view: View) => (
     <li>
       <button type="button" className="s-row s-row-button" onClick={() => open(view)}>
@@ -465,13 +471,13 @@ function More({ books, open, buildings, onSwitch }: ScreenProps & { buildings: A
           {row("הוספת דירות", "אחת, או רשימה שלמה בהדבקה", { type: "add" })}
         </ul>
       </section>
-      <details className="s-card v-extra">
+      {canCreate && <details className="s-card v-extra">
         <summary>לבניין נוסף</summary>
         <ul className="s-list">
           {row("ייבוא מקובץ עם AI", "צילום, PDF או אקסל של טבלת התשלומים", { type: "import" })}
           {row("הקלדה ידנית", "חשבונות נפרדים לגמרי", { type: "new-building" })}
         </ul>
-      </details>
+      </details>}
       {buildings.length > 1 && (
         <section className="s-card">
           <div className="s-card-header"><h2>מעבר בין בניינים</h2></div>

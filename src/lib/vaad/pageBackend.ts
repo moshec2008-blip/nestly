@@ -1,14 +1,21 @@
-// What /vaad opens: the fictional demo, or a real building when the link carries a secret code (#k=...).
+// What /216 opens: the fictional demo, a resident's real building by personal link (#d=...),
+// or a read-only look at real books by a shared secret link (#k=...).
 // The part after # is never sent with the page request, so the code stays out of the server's logs.
 import { getSupabase } from "@/lib/supabase/client";
 import type { Backend, BuildingRow, VaadRecord } from "@/lib/vaad/backend";
 import { createDemoBackend, memoryBackend } from "@/lib/vaad/demo";
+import { createLinkBackend, type Rpc } from "@/lib/vaad/linkBackend";
 
 type Preview = { building: Omit<BuildingRow, "id">; records: VaadRecord[] };
 
-export const secretCode = () => new URLSearchParams(window.location.hash.slice(1)).get("k");
+const inHash = (key: string) => new URLSearchParams(window.location.hash.slice(1)).get(key);
+export const secretCode = () => inHash("k");
+export const personalCode = () => inHash("d");
+export const personalLink = (code: string) => `${window.location.origin}/216#d=${code}`;
 
 export function createPageBackend(): Backend {
+  const mine = typeof window === "undefined" ? null : personalCode();
+  if (mine) return createLinkBackend(((name, args) => getSupabase().rpc(name, args)) as Rpc, mine, (code) => window.history.replaceState(null, "", personalLink(code)));
   let ready: Promise<Backend> | null = null;
   async function start(): Promise<Backend> {
     const code = secretCode();

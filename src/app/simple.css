@@ -4233,3 +4233,11 @@ p.v-preview { margin: 0; font-size: 16px; }
 .v-contact { display: flex; gap: 8px; }
 .v-contact .s-chip { display: grid; place-items: center; text-decoration: none; }
 .v-landlord { display: grid; flex: 1 0 100%; gap: 6px; padding: 10px 12px; border-radius: 14px; background: var(--s-surface); }
+.v-with-chip { position: relative; }
+.v-with-chip > .s-chip { position: absolute; top: 14px; inset-inline-end: 16px; }
+.v-user { flex-wrap: wrap; gap: 8px; }
+.v-user > span { flex: 1 1 100%; }
+.v-user > .v-role { flex: 1; width: auto; }
+.v-send { display: grid; place-items: center; min-height: 56px; border-radius: 18px; text-decoration: none; }
+.v-app .s-topbar .v-segmented { flex: none; }
+.v-text[dir="ltr"] { overflow-wrap: anywhere; font-size: 15px; }
