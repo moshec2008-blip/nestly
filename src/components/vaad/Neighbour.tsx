@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { todayIso } from "@/components/simple/format";
 import { Sheet } from "@/components/simple/ui";
 import { Amount, Day, Field, Form, HOW, newId, Pick, Text } from "@/components/vaad/forms";
+import Directory from "@/components/vaad/Directory";
 import House from "@/components/vaad/House";
 import { balance, collectedIn, coverage, fund, fundKnown, isCurrent, overview, owes, paymentsOf, projectStatus, total, unread, type Account, type Books, type Fault, type Message } from "@/lib/vaad/model";
 import { day, dueDate, money, monthName } from "@/lib/vaad/texts";
@@ -165,6 +166,11 @@ export default function Neighbour({ books, month, late, save, done }: { books: B
       )}
       {share.overview === "apartments" && <House books={books} month={month} late={late} />}
       {messages}
+      <section className="s-card">
+        <button type="button" className="s-row s-row-button" onClick={() => setSheet("directory")}>
+          <span className="s-row-main"><span className="s-row-title">אלפון דיירים</span><span className="s-row-sub">טלפונים של שכנים שהסכימו</span></span>
+        </button>
+      </section>
 
       <section className="s-card">
         <div className="s-card-header"><h2>עדכונים מהוועד</h2></div>
@@ -208,8 +214,9 @@ export default function Neighbour({ books, month, late, save, done }: { books: B
         </section>
       )}
 
-      <Sheet open={sheet !== null} title={sheet === "report" ? "דיווח על ליקוי" : sheet === "payments" ? "התשלומים שלי" : sheet === "claim" ? "דיווח על תשלום" : sheet === "thread" ? "הודעות עם הוועד" : fault?.title ?? ""} onClose={() => setSheet(null)}>
+      <Sheet open={sheet !== null} title={sheet === "report" ? "דיווח על ליקוי" : sheet === "payments" ? "התשלומים שלי" : sheet === "claim" ? "דיווח על תשלום" : sheet === "directory" ? "אלפון דיירים" : sheet === "thread" ? "הודעות עם הוועד" : fault?.title ?? ""} onClose={() => setSheet(null)}>
         {sheet === "thread" && thread}
+        {sheet === "directory" && <Directory books={books} me={account} save={save} />}
         {sheet === "report" && <Report me={me} save={save} onDone={() => { setSheet(null); done("הדיווח נשלח לוועד"); }} />}
         {sheet === "claim" && <ClaimForm account={account.id} amount={left} save={save} onDone={() => { setSheet(null); done("הדיווח נשלח. הוועד יאשר שהתשלום התקבל"); }} />}
         {sheet === "payments" && (paymentsOf(books, account.id).length === 0

@@ -61,6 +61,8 @@ export type Account = {
   access?: boolean;
   /** This resident is on the committee too. */
   committee?: boolean;
+  /** Agreed that the neighbours see their name and phone. */
+  listed?: boolean;
 };
 
 export type Payment = { id: string; account: string; amount: number; date: string; how: string; by?: string };
@@ -326,6 +328,13 @@ export function floors(accounts: Account[], perFloor: number): Array<Array<Accou
   const rows: Array<Array<Account | null>> = [];
   for (let i = 0; i < places.length; i += perFloor) rows.unshift(places.slice(i, i + perFloor));
   return rows;
+}
+
+/** By part of a name, or by an exact apartment number. */
+export function findResidents(accounts: Account[], query: string): Account[] {
+  const text = query.trim().replace(/^דירה\s+/, "");
+  if (!text) return accounts;
+  return accounts.filter((account) => (/^\d+$/.test(text) ? account.num === text : account.name.includes(text) || account.num === text));
 }
 
 /* ---- Pasted residents: "number, name, phone, earlier debt" ---- */

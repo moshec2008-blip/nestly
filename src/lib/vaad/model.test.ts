@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  balance, changeResidents, coverage, debtors, dueThrough, floors, fund, fundKnown, lateMonth, overview, parseResidents, projectStatus, SHARE_ALL, total, undoChange, withRate,
+  balance, changeResidents, coverage, debtors, dueThrough, findResidents, floors, fund, fundKnown, lateMonth, overview, parseResidents, projectStatus, SHARE_ALL, total, undoChange, withRate,
   type Account, type Books, type Payment,
 } from "@/lib/vaad/model";
 import { readingBalance, readingChanges, sampleReading } from "@/lib/vaad/importFile";
-import { noticeText, report, statement, whatsappNumber } from "@/lib/vaad/texts";
+import { dialNumber, isMadeUp, isMobile, noticeText, report, statement, whatsappNumber } from "@/lib/vaad/texts";
 
 const NOW = "2026-12";
 const account = (num: string, extra: Partial<Account> = {}): Account => ({ id: `u${num}`, unit: `u${num}`, num, name: `דייר ${num}`, start: "2026-07", ...extra });
@@ -147,6 +147,20 @@ describe("vaad books", () => {
     b.building.opening = 0;
     expect(fundKnown(b)).toBe(false);
     expect(report(b, NOW)).not.toContain("יתרה בקופה");
+  });
+
+  it("finds a resident and knows which number can do what", () => {
+    const list = [account("1", { name: "משפחת אלון" }), account("11", { name: "משפחת ברוש" })];
+    expect([findResidents(list, "1"), findResidents(list, "דירה 11"), findResidents(list, "ברו"), findResidents(list, " ")].map((r) => r.map((a) => a.num).join())).toEqual(["1", "11", "11", "1,11"]);
+    expect([isMobile("052-1234567"), isMobile("02-1234567"), isMobile("+1 212 555 0100")]).toEqual([true, false, true]);
+    expect([dialNumber("02-123 4567"), dialNumber("+972 52-1234567")]).toEqual(["021234567", "+972521234567"]);
+    expect([isMadeUp("050-000-0011"), isMadeUp("050-1234567")]).toEqual([true, false]);
+  });
+
+  it("does not hand a phone consent over to the newcomer", () => {
+    const a = account("1", { phone: "x", listed: true });
+    const r = changeResidents(books([a], []), a, { date: "2026-10-05", newcomer: { name: "חדש", tenure: "owner" }, sharedMonth: "days", movePayments: true }, "2026-12-21");
+    expect("opened" in r && [r.opened.listed, r.opened.phone]).toEqual([undefined, undefined]);
   });
 
   it("reads pasted residents and phone numbers", () => {

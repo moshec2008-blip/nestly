@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { todayIso } from "@/components/simple/format";
 import { FaultNotes, FaultPhoto, Thread } from "@/components/vaad/Neighbour";
+import Directory, { PhoneForm } from "@/components/vaad/Directory";
 import ImportFile from "@/components/vaad/ImportFile";
 import { Amount, Day, Field, Form, HOW, newId, Pick, Text } from "@/components/vaad/forms";
 import {
@@ -10,7 +11,7 @@ import {
   paymentsOf, projectStatus, undoChange, withRate, type Account, type Books, type Changeover, type Claim, type Expense, type Fault, type Project, type Tenure,
 } from "@/lib/vaad/model";
 import { drawNotice } from "@/lib/vaad/noticeImage";
-import { day, DEFAULT_NOTICE, dueDate, money, monthName, noticeText, reminder, report, statement, stay, whatsappNumber } from "@/lib/vaad/texts";
+import { day, DEFAULT_NOTICE, dueDate, isMadeUp, money, monthName, noticeText, reminder, report, statement, stay, whatsappNumber } from "@/lib/vaad/texts";
 import { change, type Vaad } from "@/lib/vaad/useVaad";
 
 export type View =
@@ -33,6 +34,8 @@ export type View =
   | { type: "update" }
   | { type: "access" }
   | { type: "users" }
+  | { type: "directory" }
+  | { type: "phone"; id: string }
   | { type: "thread"; id: string };
 
 export type SheetProps = { vaad: Vaad; books: Books; month: string; late: string; go: (view: View) => void; done: (message: string, undo?: () => void) => void };
@@ -63,6 +66,8 @@ export function viewTitle(view: View, books: Books): string {
     case "update": return "עדכון לשכנים";
     case "access": return "מה השכנים רואים";
     case "users": return "משתמשים והרשאות";
+    case "directory": return "אלפון דיירים";
+    case "phone": return `טלפון, ${at}`;
     case "thread": return `הודעות עם ${at}`;
   }
 }
@@ -89,6 +94,8 @@ export function SheetContent({ view, ...props }: SheetProps & { view: View }) {
     case "update": return <UpdateForm {...props} />;
     case "access": return <Access {...props} />;
     case "users": return <Users {...props} />;
+    case "directory": return <Directory books={props.books} save={props.vaad.save} onEdit={(id) => props.go({ type: "phone", id })} />;
+    case "phone": return account ? <PhoneForm account={account} save={props.vaad.save} onDone={() => props.go({ type: "directory" })} /> : null;
     case "thread": return account ? <Thread books={props.books} account={account} side="committee" save={props.vaad.save} /> : null;
   }
 }
@@ -121,7 +128,7 @@ function AccountView({ vaad, books, month, late, go, done, account }: AccountPro
   const payments = paymentsOf(books, account.id);
   const others = books.accounts.filter((item) => item.unit === account.unit && item.id !== account.id);
   const undo = undoChange(books, account);
-  const phone = whatsappNumber(account.phone);
+  const phone = isMadeUp(account.phone ?? "") ? "" : whatsappNumber(account.phone);
 
   return (
     <div className="s-form">
@@ -247,7 +254,7 @@ function EditAccount({ vaad, books, month, done, account }: AccountProps) {
     <Form
       submit="שמירה"
       onSubmit={async () => {
-        const next: Account = { ...account, name: name.trim(), phone: trimmed(phone), tenure: tenure as Tenure, landlord: tenure === "renter" ? trimmed(landlord) : undefined, opening: Number(opening) || 0 };
+        const next: Account = { ...account, name: name.trim(), phone: trimmed(phone), listed: Boolean(trimmed(phone)) && account.listed, tenure: tenure as Tenure, landlord: tenure === "renter" ? trimmed(landlord) : undefined, landlordPhone: tenure === "renter" ? account.landlordPhone : undefined, opening: Number(opening) || 0 };
         if (Number(fee) !== before) {
           next.fees = withRate(account.fees, { from: month, amount: Number(fee) === buildingFee(books.building, month) ? null : Number(fee) });
         }

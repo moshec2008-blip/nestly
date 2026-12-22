@@ -47,6 +47,13 @@ export function whatsappNumber(phone?: string) {
   return digits.length >= 11 && digits.length <= 15 ? digits : "";
 }
 
+/** For a tel: link: digits, and a leading plus when there was one. */
+export const dialNumber = (phone: string) => phone.trim().replace(/(?!^\+)\D/g, "");
+/** WhatsApp is offered on mobiles; a foreign number may be one. */
+export const isMobile = (phone: string) => /^(9725|(?!972)\d)/.test(whatsappNumber(phone));
+/** The demo's numbers, 050-000-00XX, belong to nobody. */
+export const isMadeUp = (phone: string) => /^05000000\d\d$/.test(phone.replace(/\D/g, ""));
+
 export function statement(books: Books, account: Account, month: string) {
   const cover = coverage(books, account, month);
   const left = balance(books, account, month);

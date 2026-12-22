@@ -4225,3 +4225,11 @@ p.v-preview { margin: 0; font-size: 16px; }
 /* No room for an arrow beside the paid button: here the name itself is blue. */
 .v-app .v-debtor > .s-row-button::after { content: none; }
 .v-app .v-debtor .s-row-title { color: var(--s-accent); }
+.v-directory { margin: 0; padding: 0; list-style: none; }
+.v-directory > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 2px; border-bottom: 1px solid var(--s-line); }
+.v-person { display: flex; flex: 1 0 100%; align-items: center; gap: 12px; }
+.v-person > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.v-directory small { display: block; font-size: 15px; color: var(--s-ink-soft); }
+.v-contact { display: flex; gap: 8px; }
+.v-contact .s-chip { display: grid; place-items: center; text-decoration: none; }
+.v-landlord { display: grid; flex: 1 0 100%; gap: 6px; padding: 10px 12px; border-radius: 14px; background: var(--s-surface); }

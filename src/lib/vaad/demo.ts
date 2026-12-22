@@ -42,14 +42,14 @@ export function createDemoBackend(): Backend {
   const store: Store = new Map([["demo", new Map()]]);
   const put = (building: string, change: Change) => putRecord(store, building, change);
 
-  // How many of the six months each apartment paid. No phone numbers: a made-up one could be somebody's.
+  // How many of the six months each apartment paid. The phones are 050-000-00XX, which nobody has, and are never dialled.
   const paidMonths = [6, 6, 6, 5, 6, 6, 2, 6, 5, 6, 6, 6];
   NAMES.forEach((name, i) => {
     const renter = i === 5;
     put("demo", {
       kind: "account",
       id: `a${i + 1}`,
-      data: { unit: `a${i + 1}`, num: String(i + 1), name: `משפחת ${name}`, access: i !== 9, ...(i === 0 ? { committee: true } : {}), tenure: renter ? "renter" : "owner", ...(renter ? { landlord: "בעל הדירה" } : {}), start },
+      data: { unit: `a${i + 1}`, num: String(i + 1), name: `משפחת ${name}`, access: i !== 9, ...(i === 0 ? { committee: true } : {}), ...([7, 10].includes(i) ? {} : { phone: `050-000-00${String(i + 11)}`, listed: [0, 1, 4, 5, 8, 11].includes(i) }), tenure: renter ? "renter" : "owner", ...(renter ? { landlord: "בעל הדירה", landlordPhone: "050-000-0099" } : {}), start },
     });
     for (let m = 0; m < paidMonths[i]; m += 1) {
       put("demo", { kind: "payment", id: `p${i + 1}-${m}`, data: { account: `a${i + 1}`, amount: 250, date: `${monthOf(now - 5 + m)}-01`, how: i % 3 ? "הוראת קבע" : "מזומן" } });

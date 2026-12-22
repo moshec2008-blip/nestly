@@ -393,8 +393,14 @@ function Neighbours({ books, open, save, saveBuilding }: ScreenProps & Pick<Vaad
     .sort((a, b) => b.last!.at.localeCompare(a.last!.at));
   const fresh = new Set(unread(books, "resident").map((item) => item.account));
   const count = (role: "committee" | "access") => current.filter((account) => (role === "committee" ? account.committee : account.access && !account.committee)).length;
+  const phones = current.filter((account) => account.phone).length;
   return (
     <>
+      <section className="s-card">
+        <button type="button" className="s-row s-row-button" onClick={() => open({ type: "directory" })}>
+          <span className="s-row-main"><span className="s-row-title">אלפון דיירים</span><span className="s-row-sub">{phones ? `טלפונים ל־${phones} מתוך ${current.length} דירות` : "עוד לא נרשמו טלפונים"}</span></span>
+        </button>
+      </section>
       <section className="s-card">
         <label className="v-line v-switch v-master">
           <span>הנתונים פתוחים לשכנים<small>{building.share.open ? "כל שכן רואה את מה שבחרתם לפתוח" : "הכול מוסתר מהשכנים"}</small></span>
@@ -426,7 +432,7 @@ function Neighbours({ books, open, save, saveBuilding }: ScreenProps & Pick<Vaad
           {books.updates.map((item) => (
             <li key={item.id} className="s-row">
               <span className="s-row-main"><span className="s-row-title">{item.title}</span><span className="s-row-sub">{day(item.date)}{item.text && ` · ${item.text}`}</span></span>
-              <button type="button" className="s-text-button" aria-label={`מחיקת העדכון ${item.title}`} onClick={() => { if (window.confirm("למחוק את העדכון?")) void save([change("update", item, true)]); }}>מחיקה</button>
+              <button type="button" className="s-text-button v-remove" aria-label={`מחיקת העדכון ${item.title}`} onClick={() => { if (window.confirm("למחוק את העדכון?")) void save([change("update", item, true)]); }}>מחיקה</button>
             </li>
           ))}
         </ul>
