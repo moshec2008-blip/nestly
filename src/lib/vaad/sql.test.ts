@@ -196,7 +196,7 @@ describe.skipIf(!DB)("vaad database", () => {
       for (let e = 0; e < rnd(5); e += 1) records.push({ kind: "expense", id: `e${e}`, data: { amount: rnd(200000) / 100, date: date(4), category: "x", note: "", ...(rnd(3) ? {} : { project: `j${rnd(3)}` }) } });
       const data = {
         start: ago(11), opening: rnd(2) ? 0 : rnd(5000), dueDay: 1 + rnd(28), fees: [{ from: ago(11), amount: 250 }, ...(rnd(2) ? [{ from: ago(rnd(5)), amount: 275.5 }] : [])],
-        share: { overview: ["none", "totals", "apartments"][rnd(3)], cash: rnd(4) > 0, projects: rnd(4) > 0 },
+        share: { overview: ["none", "totals", "apartments", "names"][rnd(4)], cash: rnd(4) > 0, projects: rnd(4) > 0 },
       };
       const row = building(data, records);
       const books = toBooks(toBuilding({ id: row, name: "x", data: data as never }), records);

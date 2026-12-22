@@ -616,8 +616,8 @@ function Access({ vaad, books }: SheetProps) {
             label="המצב הכללי של הבניין"
             value={share.overview}
             onChange={(overview) => set({ overview: overview as typeof share.overview })}
-            options={[["none", "לא מוצג"], ["totals", "סיכום בלבד"], ["apartments", "סיכום, ואילו דירות שילמו"]]}
-            hint={share.overview === "apartments" ? "כל שכן יראה לאילו דירות יש חוב, בלי שמות וסכומים. כדאי להסכים על זה באסיפת דיירים." : "שמות וסכומים של אחרים לא מוצגים לשכנים אף פעם."}
+            options={[["none", "לא מוצג"], ["totals", "סיכום בלבד"], ["apartments", "סיכום, ואילו דירות שילמו"], ["names", "הכול, עם שמות וסכומים"]]}
+            hint={share.overview === "names" ? "כל שכן יראה את שם המשפחה של כל דירה וכמה היא חייבת. כדאי להסכים על זה באסיפת דיירים." : share.overview === "apartments" ? "כל שכן יראה לאילו דירות יש חוב, בלי שמות וסכומים. כדאי להסכים על זה באסיפת דיירים." : "שמות וסכומים של אחרים לא מוצגים לשכנים."}
           />
           <section>
             <Switch label="קופת הוועד" sub="יתרה והוצאות החודש" checked={share.cash} onChange={(cash) => set({ cash })} />

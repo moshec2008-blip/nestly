@@ -17,6 +17,9 @@ function Front<T extends { num: string }>({ apartments, perFloor, legend, childr
 
 const Window = ({ height }: { height: number }) => <i aria-hidden="true"><i style={{ height: `${height}%` }} /></i>;
 
+const family = (name: string) => name.replace(/^משפחת /, "");
+const paid = (left = 0) => (owes(-left) ? `זכות ${money(-left)}` : "שולם");
+
 /** The building's front, for the committee: a lit window paid, a lowered shutter is late. */
 export default function House({ books, month, late, onOpen }: { books: Books; month: string; late: string; onOpen: (id: string) => void }) {
   return (
@@ -28,8 +31,8 @@ export default function House({ books, month, late, onOpen }: { books: Books; mo
           <button key={account.id} type="button" className="v-window" data-debt={debt ? "true" : undefined} onClick={() => onOpen(account.id)}>
             <Window height={debt ? Math.min(100, 30 + unpaidMonths(books, account, late).length * 14) : 0} />
             <b>{account.num}</b>
-            <em>{account.name.replace(/^משפחת /, "")}</em>
-            <span>{debt ? money(left) : owes(left) ? "טרם שולם" : "שולם"}</span>
+            <em>{family(account.name)}</em>
+            <span>{debt ? money(left) : owes(left) ? "טרם שולם" : paid(left)}</span>
           </button>
         );
       }}
@@ -39,7 +42,7 @@ export default function House({ books, month, late, onOpen }: { books: Books; mo
 
 const STATE = { debt: "פתוח", open: "טרם שולם", paid: "שולם" };
 
-/** For neighbours: no names or amounts, and one height for every debt. How many months is between the apartment and the committee. */
+/** For neighbours: names and amounts only if the committee opened them, and one height for every debt. */
 export function NeighbourHouse({ house, perFloor }: { house: NonNullable<NonNullable<Summary["overview"]>["house"]>; perFloor: number }) {
   const apartments = [...house].sort((a, b) => a.num.localeCompare(b.num, "he", { numeric: true }));
   return (
@@ -48,7 +51,8 @@ export function NeighbourHouse({ house, perFloor }: { house: NonNullable<NonNull
         <div key={item.num} className="v-window" data-debt={item.state === "debt" ? "true" : undefined}>
           <Window height={item.state === "debt" ? 60 : 0} />
           <b>{item.num}</b>
-          <span>{STATE[item.state]}</span>
+          {item.name && <em>{family(item.name)}</em>}
+          <span>{item.state === "debt" && item.amount !== undefined ? money(item.amount) : item.state === "paid" ? paid(item.amount) : STATE[item.state]}</span>
         </div>
       )}
     </Front>

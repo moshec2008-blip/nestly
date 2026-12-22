@@ -24,7 +24,7 @@ export type Share = {
   /** The master switch: closed, neighbours see no data at all, only their messages. */
   open: boolean;
   /** How the building stands: nothing, totals only, or which apartments paid (never names or amounts). */
-  overview: "none" | "totals" | "apartments";
+  overview: "none" | "totals" | "apartments" | "names";
   cash: boolean;
   projects: boolean;
   faults: boolean;
@@ -193,9 +193,9 @@ export function overview(books: Books, month: string, late: string) {
   };
 }
 
-/** What a neighbour may know about the others: sums, by what the committee opened. Never names or anybody's amount. */
+/** What a neighbour may know about the others, by what the committee opened. Names and amounts only with "names". */
 export type Summary = {
-  overview: (ReturnType<typeof overview> & { house: Array<{ num: string; state: "debt" | "open" | "paid" }> | null }) | null;
+  overview: (ReturnType<typeof overview> & { house: Array<{ num: string; state: "debt" | "open" | "paid"; name?: string; /** Owed, or credit when negative. */ amount?: number }> | null }) | null;
   cash: { left: number; collected: number; spent: number } | null;
   projects: Array<{ id: string; name: string; collected: number; goal: number }> | null;
 };
@@ -209,9 +209,10 @@ export function neighbourSummary(books: Books, month: string, late: string): Sum
   return {
     overview: share.overview === "none" ? null : {
       ...overview(books, month, late),
-      house: share.overview !== "apartments" ? null : books.accounts.filter(isCurrent).map((account) => ({
+      house: share.overview !== "apartments" && share.overview !== "names" ? null : books.accounts.filter(isCurrent).map((account) => ({
         num: account.num,
-        state: owes(balance(books, account, late)) ? "debt" : owes(balance(books, account, month)) ? "open" : "paid",
+        state: owes(balance(books, account, late)) ? "debt" as const : owes(balance(books, account, month)) ? "open" as const : "paid" as const,
+        ...(share.overview === "names" ? { name: account.name, amount: balance(books, account, month) } : {}),
       })),
     },
     cash: share.cash && fundKnown(books) ? { left: fund(books).left, collected: collectedIn(books, month), spent: round2(total(spent, (item) => item.amount)) } : null,
