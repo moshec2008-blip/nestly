@@ -172,6 +172,23 @@ export function balance(books: Books, account: Account, month: string): number {
 
 export const owes = (value: number) => value > HALF;
 
+/** The debt from before the first month, and months. `part`: the rest of a month that was partly paid, or only some of it. */
+export type Parts = { old: number; months: Array<{ month: string; amount: number; part?: "rest" | "some" }> };
+/** What is still open. */
+export function openParts(books: Books, account: Account, month: string): Parts {
+  const { openingDebt, months } = coverage(books, account, month);
+  const left = months.map((item) => ({ month: item.month, amount: round2(item.fee - item.paid), part: item.paid > 0 ? "rest" as const : undefined }));
+  return { old: openingDebt > HALF ? openingDebt : 0, months: left.filter((item) => item.amount > HALF) };
+}
+
+/** What a payment would go to, if it were recorded now. */
+export function paymentParts(books: Books, account: Account, month: string, draft: Pick<Payment, "amount" | "date" | "how" | "old">): Parts {
+  const before = coverage(books, account, month);
+  const after = coverage({ ...books, payments: [...books.payments, { ...draft, id: "draft", account: account.id }] }, account, month);
+  const months = after.months.map((item, i) => ({ month: item.month, amount: round2(item.paid - before.months[i].paid), part: item.paid < item.fee - HALF ? "some" as const : before.months[i].paid > 0 ? "rest" as const : undefined }));
+  return { old: round2(before.openingDebt - after.openingDebt), months: months.filter((item) => item.amount > 0) };
+}
+
 export function unpaidMonths(books: Books, account: Account, month: string): string[] {
   return coverage(books, account, month).months.filter((item) => item.paid < item.fee - HALF).map((item) => item.month);
 }

@@ -35,7 +35,7 @@ export default function VaadApp() {
   const [view, setView] = useState<View | null>(null);
   // The demo shows both sides. By personal link a neighbour has one, and a committee member also has an apartment.
   const [other, setOther] = useState(false);
-  const [mode, setMode] = useState<DuesMode>("building");
+  const [mode, setMode] = useState<DuesMode>("list");
   const { books, opened } = vaad;
   const role = opened?.role;
   const asNeighbour = role === "neighbour" || other;
@@ -117,7 +117,7 @@ export default function VaadApp() {
             )}
             {tab === "cash" && <Cash books={books} month={month} late={late} open={openView} />}
             {tab === "faults" && <Faults books={books} month={month} late={late} open={openView} />}
-            {tab === "neighbours" && <Neighbours books={books} month={month} late={late} open={openView} save={vaad.save} saveBuilding={vaad.saveBuilding} />}
+            {tab === "neighbours" && <Neighbours books={books} month={month} late={late} open={openView} save={vaad.save} />}
             {tab === "more" && (
               <More books={books} month={month} late={late} open={openView} canCreate={Boolean(opened?.canCreate)} buildings={vaad.buildings} onSwitch={(id) => void vaad.refresh(id).then(() => setTab("dues"))} />
             )}
@@ -193,10 +193,10 @@ function Dues({ books, month, late, open, mode, setMode, paid, approve, reject }
     <>
       <section className="s-card v-summary v-with-chip">
         <DirectoryChip onClick={() => open({ type: "directory" })} />
-        <p>נשאר לגבות</p>
+        <p>סך החובות, כולל חודשים קודמים</p>
         <strong>{money(debt)}</strong>
         <p>{clear} מתוך {current.length} דירות בלי חוב</p>
-        <p>נגבה ב{monthName(month)}: {money(collectedIn(books, month))}</p>
+        <p>התקבל ב{monthName(month)}: {money(collectedIn(books, month))}</p>
         {owes(pending) && <p>עוד {money(pending)} לתשלום עד {dueDate(books, month)}</p>}
       </section>
 
@@ -216,7 +216,7 @@ function Dues({ books, month, late, open, mode, setMode, paid, approve, reject }
       )}
 
       <div className="s-segmented v-segmented v-modes" role="group" aria-label="איך להציג">
-        {([["building", "הבניין"], ["list", `לתשלום (${byId.size})`], ["table", "טבלה"]] as Array<[DuesMode, string]>).map(([id, label]) => (
+        {([["list", `לתשלום (${byId.size})`], ["building", "הבניין"], ["table", "טבלה"]] as Array<[DuesMode, string]>).map(([id, label]) => (
           <button key={id} type="button" aria-pressed={mode === id} data-active={mode === id} onClick={() => setMode(id)}>{label}</button>
         ))}
       </div>
@@ -245,7 +245,7 @@ function Dues({ books, month, late, open, mode, setMode, paid, approve, reject }
                       {item && <b data-tone={lateIds.has(account.id) ? "out" : undefined}>{money(item.amount)}</b>}
                     </button>
                     {item ? (
-                      <button type="button" className="v-paid-button" aria-label={`דירה ${account.num} שילמה ${money(item.amount)}`} onClick={() => { setMarked((before) => [...before, account.id]); once(account.id, () => paid(account)); }}>שולם</button>
+                      <button type="button" className="v-paid-button" aria-label={`סימון כשולם, דירה ${account.num}, ${money(item.amount)}`} onClick={() => { setMarked((before) => [...before, account.id]); once(account.id, () => paid(account)); }}>סימון כשולם</button>
                     ) : (
                       <span className="v-done">✓ שולם</span>
                     )}
@@ -268,6 +268,7 @@ function Table({ books, month, late, open }: ScreenProps) {
   const withOld = books.accounts.some((account) => (account.opening ?? 0) > 0);
   return (
     <section className="s-card">
+      <button type="button" className="s-secondary-button v-plain v-over-table" onClick={() => open({ type: "old-debts" })}>חובות מלפני {monthName(books.building.start)}</button>
       <div className="v-scroll" tabIndex={0} role="region" aria-label="טבלה חודשית">
         <table className="v-table">
           <thead>
@@ -309,8 +310,7 @@ function Table({ books, month, late, open }: ScreenProps) {
           </tbody>
         </table>
       </div>
-      <p className="v-legend">לחיצה על סכום חסר פותחת רישום תשלום עד אותו חודש.</p>
-      <button type="button" className="s-secondary-button v-plain v-under-table" onClick={() => open({ type: "old-debts" })}>חובות מלפני {monthName(books.building.start)}</button>
+      <p className="v-legend">לחיצה על סכום פותחת תשלום עד אותו חודש, כולל מה שחסר לפניו.</p>
     </section>
   );
 }
@@ -402,29 +402,17 @@ function Faults({ books, open }: ScreenProps) {
   );
 }
 
-function Neighbours({ books, open, save, saveBuilding }: ScreenProps & Pick<Vaad, "save" | "saveBuilding">) {
+function Neighbours({ books, open, save }: ScreenProps & Pick<Vaad, "save">) {
   const current = books.accounts.filter(isCurrent);
-  const { building } = books;
   const threads = books.accounts
     .map((account) => ({ account, last: books.messages.filter((item) => item.account === account.id).at(-1) }))
     .filter((item) => item.last)
     .sort((a, b) => b.last!.at.localeCompare(a.last!.at));
   const fresh = new Set(unread(books, "resident").map((item) => item.account));
-  const count = (role: "committee" | "access") => current.filter((account) => (role === "committee" ? account.committee : account.access && !account.committee)).length;
   const phones = current.filter((account) => account.phone).length;
   return (
     <>
       <DirectoryRow sub={phones ? `טלפונים ל־${phones} מתוך ${current.length} דירות` : "עוד לא נרשמו טלפונים"} onClick={() => open({ type: "directory" })} />
-      <section className="s-card">
-        <label className="v-line v-switch v-master">
-          <span>הנתונים פתוחים לשכנים<small>{building.share.open ? "כל שכן רואה את מה שבחרתם לפתוח" : "הכול מוסתר מהשכנים"}</small></span>
-          <input type="checkbox" role="switch" checked={building.share.open} onChange={(event) => void saveBuilding({ ...building, share: { ...building.share, open: event.target.checked } })} />
-        </label>
-        <ul className="s-list">
-          <li><button type="button" className="s-row s-row-button" onClick={() => open({ type: "access" })}><span className="s-row-main"><span className="s-row-title">מה השכנים רואים</span><span className="s-row-sub">מצב כללי, קופה, גביות ותקלות</span></span></button></li>
-          <li><button type="button" className="s-row s-row-button" onClick={() => open({ type: "users" })}><span className="s-row-main"><span className="s-row-title">משתמשים והרשאות</span><span className="s-row-sub">חברי ועד: {count("committee")} · שכנים: {count("access")} · חסומים: {current.length - count("committee") - count("access")}</span></span></button></li>
-        </ul>
-      </section>
       <section className="s-card">
         <div className="s-card-header"><h2>הודעות</h2>{fresh.size > 0 && <span className="s-count">{fresh.size} חדשות</span>}</div>
         {threads.length === 0 && <p className="v-note">אין הודעות. לכתיבה לשכן: לוחצים על הדירה שלו ואז ״הודעה פנימית״.</p>}
@@ -456,6 +444,9 @@ function Neighbours({ books, open, save, saveBuilding }: ScreenProps & Pick<Vaad
 }
 
 function More({ books, open, canCreate, buildings, onSwitch }: ScreenProps & { canCreate: boolean; buildings: Array<{ id: string; name: string }>; onSwitch: (id: string) => void }) {
+  const current = books.accounts.filter(isCurrent);
+  const committee = current.filter((account) => account.committee).length;
+  const allowed = current.filter((account) => account.access && !account.committee).length;
   const row = (label: string, sub: string, view: View) => (
     <li>
       <button type="button" className="s-row s-row-button" onClick={() => open(view)}>
@@ -477,6 +468,8 @@ function More({ books, open, canCreate, buildings, onSwitch }: ScreenProps & { c
         <ul className="s-list">
           {row("פרטי הבניין", "מחיר חודשי, עד מתי ואיך משלמים", { type: "building" })}
           {row("הוספת דירות", "אחת, או רשימה שלמה בהדבקה", { type: "add" })}
+          {row("מה השכנים רואים", books.building.share.open ? "הנתונים פתוחים לשכנים" : "הכול מוסתר מהשכנים", { type: "access" })}
+          {row("משתמשים והרשאות", `חברי ועד: ${committee} · שכנים: ${allowed} · חסומים: ${current.length - committee - allowed}`, { type: "users" })}
         </ul>
       </section>
       {canCreate && <details className="s-card v-extra">

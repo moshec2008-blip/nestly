@@ -20,32 +20,36 @@ async function run(b, name, opts) {
   const tab = t => p.getByRole('navigation').getByRole('button', { name: t }).click();
   const closed = () => dlg.waitFor({ state: 'detached' });
   try {
-    await p.goto(BASE + '/216'); await p.getByText('נשאר לגבות').waitFor();
+    await p.goto(BASE + '/216'); await p.getByText('סך החובות, כולל חודשים קודמים').waitFor();
     const body = await p.locator('body').innerText();
     say('opens without sign-in', !/Google|סיסמה|התחבר/.test(body)); say('marked as demo', body.includes('נתונים בדויים'));
-    say('names in windows', /9\s*אורן/.test(await p.locator('.v-window').first().innerText())); say('start debt 1500', (await main()).includes('1,500')); await wide('dues'); await shot('dues');
+    say('opens on who has to pay', await p.locator('.v-debtor').count() > 0); await shot('first'); await p.getByRole('button', { name: 'הבניין', exact: true }).first().click(); say('names in windows', /9\s*אורן/.test(await p.locator('.v-window').first().innerText())); say('start debt 1500', (await main()).includes('1,500')); await wide('dues'); await shot('dues');
+    // a month in the table also takes what is missing before it, and says so
+    await p.getByRole('button', { name: 'טבלה', exact: true }).click(); await p.locator('.v-table tr').filter({ hasText: 'חרוב' }).locator('.v-missing').nth(1).click(); await p.waitForTimeout(300); await shot('pay-month');
+    say('earlier months are named', /\S+–\S+/.test(await dlg.locator('.v-paying').innerText()) && /750 ₪[^]*3 חודשים/.test(await dlg.locator('.v-paying').innerText()), await dlg.locator('.v-paying').innerText());
+    await dlg.getByLabel(/סכום/).fill('300'); say('a smaller sum is told apart', /חלק מ[^]*50 ₪/.test(await dlg.locator('.v-paying').innerText())); await shot('pay-part'); await p.keyboard.press('Escape'); await closed(); await p.getByRole('button', { name: 'הבניין', exact: true }).first().click();
     // payment
     await p.locator('.v-window').filter({ hasText: '1,000' }).click(); await shot('account');
     say('whatsapp has no number', /wa\.me\/\?text=/.test(await dlg.locator('a.s-whatsapp-button').getAttribute('href')));
     await dlg.getByRole('button', { name: 'תשלום בסכום אחר' }).click();
-    say('suggests the debt', await dlg.getByLabel(/סכום/).inputValue() === '1000'); await shot('pay');
+    say('suggests the debt', await dlg.getByLabel(/סכום/).inputValue() === '1000'); say('says what is paid', /תשלום[^]*1,000 ₪/.test(await dlg.locator('.v-paying').innerText()), await dlg.locator('.v-paying').innerText()); say('one date format', /^\d\d\.\d\d\.\d{4}$/.test(await dlg.locator('.v-day > span').innerText())); await shot('pay');
     await dlg.getByRole('button', { name: 'שמירת התשלום' }).click(); await closed();
-    say('debt falls to 500', /נשאר לגבות\s*500/.test(await main()));
+    say('debt falls to 500', /סך החובות, כולל חודשים קודמים\s*500/.test(await main()));
     // one tap, and back; a double tap must not reach the next neighbour
     await p.getByRole('button', { name: /^לתשלום/ }).click(); await wide('list'); await shot('list');
-    await p.getByRole('button', { name: /דירה 4 שילמה/ }).evaluate(e => e.scrollIntoView({ block: 'center' })); const spot = await p.getByRole('button', { name: /דירה 4 שילמה/ }).boundingBox(); await p.mouse.dblclick(spot.x + 20, spot.y + 20); await p.waitForTimeout(300);
-    say('double tap pays one', /נשאר לגבות\s*250/.test(await main()) && (await p.locator('.v-done').count()) === 1, (await main()).split('\n')[2]);
+    await p.getByRole('button', { name: /^סימון כשולם, דירה 4,/ }).evaluate(e => e.scrollIntoView({ block: 'center' })); const spot = await p.getByRole('button', { name: /^סימון כשולם, דירה 4,/ }).boundingBox(); await p.mouse.dblclick(spot.x + 20, spot.y + 20); await p.waitForTimeout(300);
+    say('double tap pays one', /סך החובות, כולל חודשים קודמים\s*250/.test(await main()) && (await p.locator('.v-done').count()) === 1, (await main()).split('\n')[2]);
     await p.getByRole('button', { name: 'ביטול', exact: true }).click(); await p.waitForTimeout(700);
-    await p.getByRole('button', { name: /דירה 4 שילמה/ }).click(); await p.getByRole('button', { name: 'ביטול', exact: true }).waitFor(); say('one tap pays', /נשאר לגבות\s*250/.test(await main())); await shot('paid');
-    await p.getByRole('button', { name: 'ביטול', exact: true }).click(); await p.getByText('נשאר לגבות').waitFor(); await p.waitForTimeout(700); say('undo brings it back', /נשאר לגבות\s*500/.test(await main()));
+    await p.getByRole('button', { name: /^סימון כשולם, דירה 4,/ }).click(); await p.getByRole('button', { name: 'ביטול', exact: true }).waitFor(); say('one tap pays', /סך החובות, כולל חודשים קודמים\s*250/.test(await main())); await shot('paid');
+    await p.getByRole('button', { name: 'ביטול', exact: true }).click(); await p.getByText('סך החובות, כולל חודשים קודמים').waitFor(); await p.waitForTimeout(700); say('undo brings it back', /סך החובות, כולל חודשים קודמים\s*500/.test(await main()));
     // a neighbour's "I paid" waits for the committee
-    say('nav badge is small', await p.locator('.v-badge').first().evaluate(e => e.offsetHeight < 30)); say('claim is waiting', (await main()).includes('שכנים דיווחו ששילמו')); await p.getByRole('button', { name: 'התקבל', exact: true }).click(); await p.waitForTimeout(200); say('approved claim lowers the debt', /נשאר לגבות\s*250/.test(await main()) && !(await main()).includes('שכנים דיווחו'));
-    await p.getByRole('button', { name: 'ביטול', exact: true }).click(); await p.waitForTimeout(200); say('approval undone', /נשאר לגבות\s*500/.test(await main()));
+    say('nav badge is small', await p.locator('.v-badge').first().evaluate(e => e.offsetHeight < 30)); say('claim is waiting', (await main()).includes('שכנים דיווחו ששילמו')); await p.getByRole('button', { name: 'התקבל', exact: true }).click(); await p.waitForTimeout(200); say('approved claim lowers the debt', /סך החובות, כולל חודשים קודמים\s*250/.test(await main()) && !(await main()).includes('שכנים דיווחו'));
+    await p.getByRole('button', { name: 'ביטול', exact: true }).click(); await p.waitForTimeout(200); say('approval undone', /סך החובות, כולל חודשים קודמים\s*500/.test(await main()));
     // a slipped zero is said before saving
     await p.getByRole('button', { name: /^דירה 4, / }).click(); await dlg.getByRole('button', { name: 'תשלום בסכום אחר' }).click(); await dlg.getByLabel(/סכום/).fill('2500'); say('says what the extra means', (await dlg.innerText()).includes('9 חודשים')); await shot('extra'); await p.keyboard.press('Escape'); await closed();
     // table
     await p.getByRole('button', { name: 'טבלה', exact: true }).click(); await wide('table'); await shot('table');
-    await p.getByRole('button', { name: /^חובות מלפני/ }).click(); await dlg.getByLabel('חוב ישן, דירה 1', { exact: true }).fill('600'); await dlg.getByLabel('חוב ישן, דירה 2', { exact: true }).fill('100'); await shot('old-debts'); await dlg.getByRole('button', { name: 'שמירה' }).click(); await closed();
+    await p.getByRole('button', { name: /^חובות מלפני/ }).click(); await dlg.getByLabel('חוב ישן, דירה 1', { exact: true }).fill('600'); await dlg.getByLabel('חוב ישן, דירה 2', { exact: true }).fill('100'); await p.waitForTimeout(300); say('total and save stay in view', await dlg.getByRole('button', { name: 'שמירה' }).evaluate(e => e.getBoundingClientRect().bottom <= innerHeight) && await dlg.locator('.v-form-foot').innerText().then(t => t.includes('700'))); await shot('old-debts'); await dlg.getByRole('button', { name: 'שמירה' }).click(); await closed();
     await p.getByRole('button', { name: /דירה 1, חוב קודם: חסר 600/ }).click(); await dlg.getByLabel(/סכום/).fill('400'); await dlg.getByRole('button', { name: 'שמירת התשלום' }).click(); await closed(); say('old debt goes down, months untouched', await p.getByRole('button', { name: /דירה 1, חוב קודם: חסר 200/ }).count() === 1 && await p.getByRole('button', { name: /^דירה 1, .*: חסר/ }).count() === 1); await wide('old column'); await shot('table-old'); await p.locator('.v-table th button').first().click(); await dlg.getByText('על חשבון חוב קודם').waitFor(); await dlg.locator('.v-line').filter({ hasText: 'על חשבון חוב קודם' }).getByRole('button').click(); await dlg.getByText('על חשבון חוב קודם').waitFor({ state: 'detached' }); await p.keyboard.press('Escape'); await closed();
     await p.getByRole('button', { name: /^חובות מלפני/ }).click(); await dlg.getByLabel('חוב ישן, דירה 1', { exact: true }).fill(''); await dlg.getByLabel('חוב ישן, דירה 2', { exact: true }).fill(''); await dlg.getByRole('button', { name: 'שמירה' }).click(); await closed(); say('column goes when nothing is owed', await p.locator('.v-table thead').innerText().then(t => !t.includes('קודם')));
     await p.locator('.v-missing').first().click(); say('cell opens payment', await dlg.getByLabel(/סכום/).inputValue() === '250');
@@ -62,8 +66,8 @@ async function run(b, name, opts) {
     await dlg.getByLabel('יום הכניסה').fill(iso); await shot('move');
     await dlg.getByRole('button', { name: 'פתיחת חשבון' }).click(); await dlg.getByText('דיירים אחרים בדירה').waitFor(); await shot('moved');
     say('newcomer account open', (await dlg.innerText()).includes('משפחת חדשה'));
-    say('total debt kept', /נשאר לגבות\s*(500|625)/.test(await main()), (await main()).split('\n')[1]);
-    await dlg.getByRole('button', { name: 'ביטול ההחלפה' }).click(); await closed(); say('undo restores 500', /נשאר לגבות\s*500/.test(await main()));
+    say('total debt kept', /סך החובות, כולל חודשים קודמים\s*(500|625)/.test(await main()), (await main()).split('\n')[1]);
+    await dlg.getByRole('button', { name: 'ביטול ההחלפה' }).click(); await closed(); say('undo restores 500', /סך החובות, כולל חודשים קודמים\s*500/.test(await main()));
     // cash + project
     await tab('קופה'); await wide('cash'); await shot('cash'); const before = await main();
     await p.getByRole('button', { name: 'הוצאה חדשה' }).click(); await dlg.getByLabel('סכום בשקלים').fill('100'); await dlg.getByRole('button', { name: 'שמירת ההוצאה' }).click(); await closed();
@@ -84,10 +88,10 @@ async function run(b, name, opts) {
     const mine = await main(); say('neighbour sees only their own name', (mine.match(/משפחת/g) || []).length === 1 && !mine.includes('חייבים')); say('general state shown', /דירות בלי חוב\s*10 מתוך 12/.test(mine));
     await p.getByRole('button', { name: 'דיווח חדש' }).click(); await dlg.getByLabel('מה לא תקין').fill('מעקה רופף'); await dlg.getByLabel('פרטים').fill('בקומה 3'); await dlg.locator('input[type=file]').setInputFiles('public/icon-192.png'); await dlg.locator('.v-photo').waitFor(); await shot('report-photo'); await dlg.getByRole('button', { name: 'שליחה לוועד' }).click(); await closed(); say('told it was sent', (await p.locator('.v-toast').innerText()).includes('נשלח לוועד'));
     await p.getByRole('button', { name: /המעלית/ }).click(); await dlg.getByLabel('הערה חדשה').fill('שוב נתקעה'); await dlg.getByRole('button', { name: 'הוספת הערה' }).click(); await dlg.getByText('שוב נתקעה').waitFor(); await p.waitForTimeout(200); await shot('neighbour-fault'); await p.getByRole('button', { name: 'סגירה', exact: true }).click(); await closed();
-    await p.getByRole('button', { name: 'שילמתי' }).click(); await shot('claim'); await dlg.getByRole('button', { name: 'שליחה לוועד' }).click(); await closed(); say('neighbour says paid', (await main()).includes('ממתין לאישור הוועד')); await shot('claimed'); await p.getByRole('button', { name: 'ביטול הדיווח' }).click(); await p.waitForTimeout(150); say('and can take it back', await p.getByRole('button', { name: 'שילמתי' }).count() === 1);
+    await p.getByRole('button', { name: 'דיווח על תשלום', exact: true }).click(); await shot('claim'); await dlg.getByRole('button', { name: 'שליחה לוועד' }).click(); await closed(); say('neighbour says paid', (await main()).includes('ממתין לאישור הוועד')); await shot('claimed'); await p.getByRole('button', { name: 'ביטול הדיווח' }).click(); await p.waitForTimeout(150); say('and can take it back', await p.getByRole('button', { name: 'דיווח על תשלום', exact: true }).count() === 1);
     await as('ועד'); say('new fault is signalled', /תקלות\s*, ממתינים:\s*2/.test(await p.getByRole('navigation').innerText()), JSON.stringify(await p.getByRole('navigation').innerText())); await tab('תקלות'); say('committee sees the report', /מעקה רופף\s*.*דירה 4.*הערה אחת/.test(await main())); 
-    await p.getByRole('button', { name: /מעקה/ }).click(); say('and the remark', (await dlg.innerText()).includes('בקומה 3')); say('and the picture', await dlg.locator('.v-photo').count() === 1); await p.keyboard.press('Escape'); await closed();
-    await tab('שכנים'); await p.getByRole('button', { name: 'מה השכנים רואים' }).click(); await dlg.getByLabel(/קופת הוועד/).uncheck(); await dlg.getByLabel('המצב הכללי').selectOption('apartments'); await p.waitForTimeout(200); await shot('access');
+    await p.getByRole('button', { name: /מעקה/ }).click(); say('and the remark', (await dlg.innerText()).includes('בקומה 3')); say('and the picture', await dlg.locator('.v-photo').count() === 1); await dlg.getByLabel(/^מצב/).selectOption('working'); await dlg.getByLabel(/^הערה חדשה/).fill('הוזמן מסגר'); await p.waitForTimeout(300); await shot('fault-edit'); await dlg.getByRole('button', { name: 'שמירת העדכון' }).click(); await closed(); say('status and remark in one save', /מעקה רופף\s*.*בטיפול.*2 הערות/.test(await main()), await main());
+    await tab('הבניין'); await shot('manage'); await p.getByRole('button', { name: 'מה השכנים רואים' }).click(); await dlg.getByLabel(/קופת הוועד/).uncheck(); await dlg.getByLabel('המצב הכללי').selectOption('apartments'); await p.waitForTimeout(200); await shot('access');
     await p.keyboard.press('Escape'); await p.waitForTimeout(200); await as('שכן'); say('closed cash is hidden', !(await main()).includes('בקופת הוועד')); say('apartments without amounts', await p.locator('main .v-window').count() === 12 && !/₪/.test(await p.locator('main .v-floor').first().innerText())); await wide('neighbour house'); await p.locator('main .v-floor').first().scrollIntoViewIfNeeded(); await shot('neighbour-house'); await as('ועד');
     await p.getByRole('button', { name: 'מה השכנים רואים' }).click(); await dlg.getByLabel('המצב הכללי').selectOption('names'); await p.keyboard.press('Escape'); await closed(); await as('שכן'); const front = await p.getByRole('region', { name: 'הדירות בבניין' }).innerText(); say('names and amounts when opened', /דקל\s*250 ₪/.test(front) && /ברוש\s*שולם/.test(front)); await wide('names'); await p.locator('main .v-floor').first().scrollIntoViewIfNeeded(); await shot('neighbour-names'); await as('ועד');
     // phone directory: the committee sees all, a neighbour only who agreed
@@ -104,8 +108,8 @@ async function run(b, name, opts) {
     await as('שכן'); say('neighbour gets it', (await main()).includes('הודעה חדשה')); await p.getByRole('button', { name: /הודעות עם הוועד/ }).click(); await dlg.getByText('בסדר גמור').waitFor(); await p.waitForTimeout(150); await p.keyboard.press('Escape'); await closed(); say('then it is read', !(await main()).includes('הודעה חדשה'));
     await p.locator('.v-as select').selectOption('6'); say('another apartment does not see it', (await main()).includes('משפחת זית')); await p.getByRole('button', { name: /הודעות עם הוועד/ }).click(); say('its own box is empty', (await dlg.innerText()).includes('עוד אין הודעות')); await p.keyboard.press('Escape'); await closed(); await p.locator('.v-as select').selectOption('4');
     // hide everything
-    await as('ועד'); await tab('שכנים'); await p.waitForTimeout(100); await shot('neighbours'); await wide('neighbours tab'); await p.getByRole('switch').uncheck(); await as('שכן'); say('hidden: no data', !/₪|תקלות|עדכונים/.test(await main())); await shot('hidden'); await as('ועד'); await p.getByRole('switch').check();
-    await tab('שכנים'); await p.getByRole('button', { name: /משתמשים והרשאות/ }).click(); await p.waitForTimeout(200); await shot('users'); await dlg.getByLabel('הרשאה, דירה 4', { exact: true }).selectOption('blocked'); await p.keyboard.press('Escape'); await p.waitForTimeout(200); await as('שכן'); say('no access, nothing shown', (await main()).includes('הגישה עוד לא פתוחה') && !(await main()).includes('הפסקת מים')); await as('ועד');
+    await as('ועד'); await tab('שכנים'); await p.waitForTimeout(100); await shot('neighbours'); await wide('neighbours tab'); const master = async on => { await tab('הבניין'); await p.getByRole('button', { name: 'מה השכנים רואים' }).click(); await dlg.getByRole('switch', { name: /פתוחים לשכנים/ }).setChecked(on); await p.keyboard.press('Escape'); await closed(); }; await master(false); say('state is written on the row', (await main()).includes('הכול מוסתר')); await as('שכן'); say('hidden: no data', !/₪|תקלות|עדכונים/.test(await main())); await shot('hidden'); await as('ועד'); await master(true);
+    await p.getByRole('button', { name: /משתמשים והרשאות/ }).click(); await p.waitForTimeout(200); await shot('users'); await dlg.getByLabel('הרשאה, דירה 4', { exact: true }).selectOption('blocked'); await p.keyboard.press('Escape'); await p.waitForTimeout(200); await as('שכן'); say('no access, nothing shown', (await main()).includes('הגישה עוד לא פתוחה') && !(await main()).includes('הפסקת מים')); await as('ועד');
     // notice, report, import
     await tab('הבניין'); await wide('more'); await shot('more');
     await p.getByRole('button', { name: /לוח המודעות/ }).click(); await p.waitForTimeout(200); await shot('notice');
@@ -114,15 +118,10 @@ async function run(b, name, opts) {
     await dlg.getByLabel('פירוט').selectOption('yes'); await p.waitForTimeout(150); await dlg.locator('canvas').scrollIntoViewIfNeeded(); await shot('notice-names');
     await p.getByRole('button', { name: 'סגירה', exact: true }).click(); await closed();
     await p.getByRole('button', { name: /דוח חודשי/ }).click(); say('report without names', !(await dlg.locator('pre').innerText()).includes('משפחת')); await shot('report'); await p.keyboard.press('Escape'); await closed();
-    await p.getByText('לבניין נוסף').click(); await p.getByRole('button', { name: /ייבוא מקובץ/ }).click(); await shot('import1');
-    await dlg.locator('input[type=file]').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('x') });
-    await dlg.getByText('סך החובות').waitFor(); await shot('import2'); say('import debt 950', (await dlg.innerText()).includes('950'));
-    await dlg.getByRole('button', { name: /אישור ופתיחת/ }).click(); await closed(); say('new building opened', (await p.locator('header').innerText()).includes('רחוב לדוגמה 7')); 
-    await tab('גבייה'); say('imported debt shown', /נשאר לגבות\s*950/.test(await main())); await wide('imported');
-    await tab('הבניין'); await p.getByRole('button', { name: /רחוב הדוגמה 1/ }).click(); await p.getByText('נשאר לגבות').waitFor(); say('switch back', /נשאר לגבות\s*500/.test(await main()));
+    say('one building only', !(await main()).includes('לבניין נוסף'));
     say('no page errors', !errs.length, errs.join('|')); say('nothing sent outside', !calls.length, [...new Set(calls)].join(' '));
     // the rest of the app still asks to sign in
-    await p.goto(BASE + '/finance'); await p.waitForTimeout(800); say('other pages still need sign-in', /התחבר|סיסמה|כניסה/.test(await p.locator('body').innerText()));
+    await p.waitForTimeout(400); await p.goto(BASE + '/finance'); await p.waitForTimeout(800); say('other pages still need sign-in', /התחבר|סיסמה|כניסה/.test(await p.locator('body').innerText()));
   } catch (e) { say('flow', false, e.message.split('\n').slice(0, 3).join(' ')); await shot('error'); }
   await ctx.close(); return out;
 }

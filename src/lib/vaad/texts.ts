@@ -1,7 +1,7 @@
 // Everything the committee copies, sends or hangs in the lobby.
 import {
-  fundKnown, balance, buildingFee, collectedIn, coverage, debtors, fund, isCurrent, owes, paymentsOf, projectStatus, total,
-  type Account, type Books, type Debtor,
+  fundKnown, balance, buildingFee, collectedIn, coverage, debtors, fund, isCurrent, monthIndex, owes, paymentsOf, projectStatus, total,
+  type Account, type Books, type Debtor, type Parts,
 } from "@/lib/vaad/model";
 
 export const money = (value: number) => {
@@ -21,6 +21,27 @@ export const dueDate = (books: Books, month: string) =>
 
 export const stay = (account: Account) =>
   [account.movedIn ? `מ־${day(account.movedIn)}` : "", account.movedOut ? `עד ${day(account.movedOut)}` : ""].filter(Boolean).join(" ");
+
+/** The parts of a debt or a payment, a line each. Neighbouring months of the same sum are one line; `late` keeps a month that is not due yet apart. */
+export function partLines({ old, months }: Parts, start: string, late = "9999-12"): Array<{ label: string; detail?: string; amount: number; pending: boolean }> {
+  const groups: Array<{ first: string; last: string; count: number; each: number; part: Parts["months"][number]["part"] }> = [];
+  for (const { month, amount, part } of months) {
+    const last = groups.at(-1);
+    if (last && !part && !last.part && last.each === amount && monthIndex(month) === monthIndex(last.last) + 1 && (month > late) === (last.last > late)) {
+      last.last = month;
+      last.count += 1;
+    } else groups.push({ first: month, last: month, count: 1, each: amount, part });
+  }
+  return [
+    ...(old ? [{ label: `חוב מלפני ${monthName(start)}`, amount: old, pending: false }] : []),
+    ...groups.map(({ first, last, count, each, part }) => ({
+      label: first === last ? `${part === "rest" ? "יתרת " : part ? "חלק מ" : ""}${monthName(first)}` : `${first.slice(0, 4) === last.slice(0, 4) ? monthName(first).replace(/ \d+$/, "") : monthName(first)}–${monthName(last)}`,
+      ...(count > 1 ? { detail: `${count} חודשים, ${money(each)} כל חודש` } : {}),
+      amount: Math.round(each * count * 100) / 100,
+      pending: first > late,
+    })),
+  ];
+}
 
 export function debtSpan({ months, old }: Pick<Debtor, "months" | "old">) {
   if (!months.length) return "חוב קודם";

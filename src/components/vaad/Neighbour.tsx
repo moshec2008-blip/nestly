@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { todayIso } from "@/components/simple/format";
 import { Sheet } from "@/components/simple/ui";
 import { Amount, Day, Field, Form, HOW, newId, Pick, Text } from "@/components/vaad/forms";
 import Directory from "@/components/vaad/Directory";
 import { DirectoryChip } from "@/components/vaad/icons";
 import { NeighbourHouse } from "@/components/vaad/House";
-import { balance, coverage, isCurrent, neighbourSummary, owes, paymentsOf, unread, type Account, type Books, type Fault, type Message, type Summary } from "@/lib/vaad/model";
-import { debtSpan, day, dueDate, money, monthName } from "@/lib/vaad/texts";
+import { balance, isCurrent, neighbourSummary, openParts, owes, paymentsOf, unread, type Account, type Books, type Fault, type Message, type Summary } from "@/lib/vaad/model";
+import { day, dueDate, money, monthName, partLines } from "@/lib/vaad/texts";
 import { change, type Vaad } from "@/lib/vaad/useVaad";
 
 export const STATUS = { open: "פתוחה", working: "בטיפול", done: "טופלה" };
@@ -18,14 +18,22 @@ export function notesCount(books: Books, fault: string) {
   return count === 0 ? "" : count === 1 ? "הערה אחת" : `${count} הערות`;
 }
 
-export function FaultNotes({ books, fault, by, save }: { books: Books; fault: Fault; by: string; save: Vaad["save"] }) {
-  const [text, setText] = useState("");
+/** `children` is where the next remark is written. */
+export function FaultNotes({ books, fault, children }: { books: Books; fault: Fault; children?: ReactNode }) {
   const notes = books.faultNotes.filter((note) => note.fault === fault.id);
   return (
     <section className="v-notes">
       <p className="s-label">הערות</p>
       {notes.length === 0 && <p className="s-hint">עוד אין הערות.</p>}
       {notes.map((note) => <p key={note.id} className="v-note-item"><b>{note.by}</b> {note.text}<small>{day(note.date)}</small></p>)}
+      {children}
+    </section>
+  );
+}
+
+function NoteForm({ fault, by, save }: { fault: Fault; by: string; save: Vaad["save"] }) {
+  const [text, setText] = useState("");
+  return (
       <Form
         submit="הוספת הערה"
         onSubmit={async () => {
@@ -35,7 +43,6 @@ export function FaultNotes({ books, fault, by, save }: { books: Books; fault: Fa
       >
         <Text label="הערה חדשה" value={text} onChange={setText} required maxLength={300} />
       </Form>
-    </section>
   );
 }
 
@@ -124,8 +131,7 @@ export default function Neighbour({ books, month, late, save, done, me: mine, su
 
   const { overview: state, cash, projects } = summary ?? neighbourSummary(books, month, late);
   const left = balance(books, account, month);
-  const cover = coverage(books, account, month);
-  const span = debtSpan({ months: cover.months.filter((item) => owes(item.fee - item.paid)).map((item) => item.month), old: owes(cover.openingDebt) });
+  const lines = partLines(openParts(books, account, month), books.building.start, late);
   const overdue = owes(balance(books, account, late));
   const claim = books.claims.find((item) => item.account === account.id);
   const fault = books.faults.find((item) => item.id === sheet);
@@ -137,7 +143,11 @@ export default function Neighbour({ books, month, late, save, done, me: mine, su
         <DirectoryChip onClick={() => setSheet("directory")} />
         <p>{me}, {account.name}</p>
         <strong data-tone={owes(left) ? (overdue ? "out" : undefined) : "in"}>{owes(left) ? money(left) : "אין חוב"}</strong>
-        {owes(left) && <p>{overdue ? "חוב עבור" : "לתשלום עבור"} {span}{!overdue && `, עד ${dueDate(books, month)}`}</p>}
+        {owes(left) && (
+          <ul className="v-parts" aria-label="ממה מורכב הסכום">
+            {lines.map((line) => <li key={line.label}><span>{line.label}{(line.detail || line.pending) && <small>{line.pending ? `לתשלום עד ${dueDate(books, month)}` : line.detail}</small>}</span><b>{money(line.amount)}</b></li>)}
+          </ul>
+        )}
         {owes(-left) && <p>יתרת זכות: {money(-left)}</p>}
         {owes(left) && <p>איך משלמים: {books.building.payInfo || "כדאי לשאול את הוועד בהודעה"}</p>}
         {claim ? (
@@ -146,7 +156,7 @@ export default function Neighbour({ books, month, late, save, done, me: mine, su
             <button type="button" className="s-text-button" onClick={() => void save([change("claim", claim, true)])}>ביטול הדיווח</button>
           </p>
         ) : owes(left) && (
-          <button type="button" className="s-primary v-pay v-plain" onClick={() => setSheet("claim")}>שילמתי</button>
+          <button type="button" className="s-primary v-pay v-plain" onClick={() => setSheet("claim")}>דיווח על תשלום</button>
         )}
         <button type="button" className="s-text-button" onClick={() => setSheet("payments")}>התשלומים שלי</button>
       </section>
@@ -219,7 +229,7 @@ export default function Neighbour({ books, month, late, save, done, me: mine, su
           <>
             <p className="s-detail">{[STATUS[fault.status], fault.handler && `מטפל: ${fault.handler}`, `נרשם ב־${day(fault.date)}`].filter(Boolean).join(" · ")}</p>
             <FaultPhoto fault={fault} />
-            <FaultNotes books={books} fault={fault} by={me} save={save} />
+            <FaultNotes books={books} fault={fault}><NoteForm fault={fault} by={me} save={save} /></FaultNotes>
           </>
         )}
       </Sheet>

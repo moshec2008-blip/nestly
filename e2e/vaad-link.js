@@ -12,13 +12,13 @@ const BASE = process.env.BASE || 'http://localhost:3100', { CODE, DEBT, SHOT } =
   }
   const p = await ctx.newPage(); p.setDefaultTimeout(9000); const errs = []; p.on('pageerror', e => errs.push(e.message));
   const main = () => p.locator('main').innerText(); const dlg = p.getByRole('dialog');
-  await p.goto(`${BASE}/216#k=${CODE}`); await p.getByText('נשאר לגבות').waitFor();
+  await p.goto(`${BASE}/216#k=${CODE}`); await p.getByText('סך החובות, כולל חודשים קודמים').waitFor();
   ok('real debt', (await main()).includes(DEBT)); ok('marked real', (await p.locator('header').innerText()).includes('נתוני אמת')); if (SHOT) await p.screenshot({ path: SHOT });
-  await p.locator('.v-window[data-debt]').first().click(); await dlg.getByRole('button', { name: 'שולם הכול' }).click(); await dlg.waitFor({ state: 'detached' });
+  await p.getByRole('button', { name: 'הבניין', exact: true }).first().click(); await p.locator('.v-window[data-debt]').first().click(); await dlg.getByRole('button', { name: /סימון הכול כשולם/ }).click(); await dlg.waitFor({ state: 'detached' });
   ok('a payment changes the debt', !(await main()).includes(DEBT)); ok('code stays in the address', p.url().endsWith(CODE));
   await p.getByRole('button', { name: 'שכן', exact: true }).click(); await p.getByText('עדכונים מהוועד').waitFor(); ok('neighbour view', true);
-  await p.reload(); await p.getByText('נשאר לגבות').waitFor(); ok('reload restores', (await main()).includes(DEBT));
+  await p.reload(); await p.getByText('סך החובות, כולל חודשים קודמים').waitFor(); ok('reload restores', (await main()).includes(DEBT));
   const q = await ctx.newPage(); await q.goto(`${BASE}/216#k=${'x'.repeat(43)}`); await q.getByText('הקישור לא נפתח').waitFor({ timeout: 9000 }); ok('wrong code shows nothing', !/משפחת|דירה \d/.test(await q.locator('body').innerText()));
-  const r = await ctx.newPage(); await r.goto(`${BASE}/216`); await r.getByText('נשאר לגבות').waitFor(); ok('plain link stays fictional', (await r.locator('body').innerText()).includes('נתונים בדויים'));
+  const r = await ctx.newPage(); await r.goto(`${BASE}/216`); await r.getByText('סך החובות, כולל חודשים קודמים').waitFor(); ok('plain link stays fictional', (await r.locator('body').innerText()).includes('נתונים בדויים'));
   ok('no page errors', !errs.length); await b.close(); console.log(bad ? 'FAILED' : 'ALL OK');
 })().catch(e => { console.log('FAILED', e.message.slice(0, 300)); process.exit(1); });

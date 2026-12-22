@@ -8,10 +8,10 @@ import ImportFile from "@/components/vaad/ImportFile";
 import { Amount, Day, Field, Form, HOW, newId, Pick, Text } from "@/components/vaad/forms";
 import {
   balance, buildingFee, changeResidents, coverage, dueThrough, EXEMPT, feeFor, isCurrent, monthIndex, monthOf, numbersOf, owes, parseResidents,
-  paymentsOf, projectStatus, undoChange, withNumbers, withRate, type Account, type Books, type Changeover, type Claim, type Expense, type Fault, type Project, type Tenure,
+  paymentParts, paymentsOf, projectStatus, undoChange, withNumbers, withRate, type Account, type Books, type Changeover, type Claim, type Expense, type Fault, type Project, type Tenure,
 } from "@/lib/vaad/model";
 import { drawNotice } from "@/lib/vaad/noticeImage";
-import { day, DEFAULT_NOTICE, dueDate, isMadeUp, money, monthName, noticeText, reminder, report, statement, stay, whatsappNumber } from "@/lib/vaad/texts";
+import { day, DEFAULT_NOTICE, dueDate, isMadeUp, money, monthName, noticeText, partLines, reminder, report, statement, stay, whatsappNumber } from "@/lib/vaad/texts";
 import { personalLink } from "@/lib/vaad/pageBackend";
 import { change, type Vaad } from "@/lib/vaad/useVaad";
 
@@ -149,7 +149,7 @@ function AccountView({ vaad, books, month, late, go, done, account }: AccountPro
       </p>
       {owes(left) && !overdue && <p className="s-hint">אפשר לשלם עד {dueDate(books, month)}.</p>}
       {owes(left) && (
-        <button type="button" className="s-primary v-pay" onClick={(event) => { event.currentTarget.disabled = true; void markPaid({ vaad, books, month, done }, account); }}>שולם הכול, {money(left)}</button>
+        <button type="button" className="s-primary v-pay" onClick={(event) => { event.currentTarget.disabled = true; void markPaid({ vaad, books, month, done }, account); }}>סימון הכול כשולם, {money(left)}</button>
       )}
       <button type="button" className="s-secondary-button v-plain" onClick={() => go({ type: "pay", id: account.id })}>{owes(left) ? "תשלום בסכום אחר" : "רישום תשלום"}</button>
       <div className="s-row-2">
@@ -231,6 +231,7 @@ function PayForm({ vaad, books, month, done, account, through, old }: AccountPro
   const extra = Math.round((Number(amount) - open) * 100) / 100;
   const fee = feeFor(account, books.building, month);
   const ahead = fee > 0 ? Math.floor(extra / fee) : 0;
+  const lines = partLines(paymentParts(books, account, month, { amount: Math.max(0, Number(amount) || 0), date, how, ...(old ? { old } : {}) }), books.building.start);
   return (
     <Form
       submit="שמירת התשלום"
@@ -241,6 +242,11 @@ function PayForm({ vaad, books, month, done, account, through, old }: AccountPro
       }}
     >
       <p className="s-detail">{account.name}</p>
+      <div className="v-preview v-paying" role="status">
+        <p><b>{lines.length === 1 ? `תשלום עבור ${lines[0].label}` : lines.length ? "תשלום עבור כמה תקופות" : "תשלום מראש"}</b><b>{money(Number(amount))}</b></p>
+        {lines.length > 1 && lines.map((line) => <p key={line.label}><span>{line.label}{line.detail && <small>{line.detail}</small>}</span><span>{money(line.amount)}</span></p>)}
+        {lines.length === 1 && lines[0].detail && <small>{lines[0].detail}</small>}
+      </div>
       <Amount label="סכום בשקלים" value={amount} onChange={setAmount} hint={due > 0 ? `${old ? "נשאר מהחוב הקודם" : through ? `חסר עד ${monthName(through)}` : "סך החוב"}: ${money(due)}` : "אין חוב. התשלום יירשם כזכות."} />
       {due > 0 && extra > 0.5 && <p className="v-check" role="status">{money(extra)} מעל החוב. ההפרש יירשם כזכות{ahead > 0 ? `, כ־${ahead === 1 ? "חודש אחד" : `${ahead} חודשים`} קדימה` : ""}.</p>}
       <Day label="תאריך התשלום" value={date} onChange={setDate} max={todayIso()} />
@@ -257,6 +263,7 @@ function OldDebts({ vaad, books, done }: SheetProps) {
   return (
     <Form
       submit="שמירה"
+      foot={<p className="v-line"><span>סך הכול</span><b>{money(sum)}</b></p>}
       onSubmit={async () => {
         const changed = accounts.filter((account) => (Number(sums[account.id]) || 0) !== (account.opening ?? 0));
         if (changed.length) await vaad.save(changed.map((account) => change("account", { ...account, opening: Number(sums[account.id]) || 0 })));
@@ -272,7 +279,6 @@ function OldDebts({ vaad, books, done }: SheetProps) {
           </label>
         ))}
       </div>
-      <p className="v-line"><span>סך הכול</span><b>{money(sum)}</b></p>
     </Form>
   );
 }
@@ -557,15 +563,16 @@ function FaultForm({ vaad, books, done, fault }: SheetProps & { fault?: Fault })
   const [handler, setHandler] = useState(fault?.handler ?? "");
   const [urgent, setUrgent] = useState(fault?.urgent ? "yes" : "no");
   const [status, setStatus] = useState<string>(fault?.status ?? "open");
+  const [note, setNote] = useState("");
   return (
     <>
     {fault && <FaultPhoto fault={fault} />}
-    {fault && <FaultNotes books={books} fault={fault} by="הוועד" save={vaad.save} />}
     <Form
-      submit="שמירה"
+      submit={fault ? "שמירת העדכון" : "שמירה"}
       onSubmit={async () => {
         const item: Fault = { ...fault, id: fault?.id ?? newId(), date: fault?.date ?? todayIso(), title: title.trim(), handler: handler.trim(), urgent: urgent === "yes", status: status as Fault["status"] };
-        await vaad.save([change("fault", item)]);
+        const remark = note.trim();
+        await vaad.save([change("fault", item), ...(remark ? [change("fault_note", { id: newId(), fault: item.id, by: "הוועד", text: remark, date: todayIso() })] : [])]);
         done(fault ? "התקלה עודכנה" : "התקלה נרשמה");
       }}
     >
@@ -573,6 +580,7 @@ function FaultForm({ vaad, books, done, fault }: SheetProps & { fault?: Fault })
       <Text label="מי מטפל" value={handler} onChange={setHandler} />
       <Pick label="דחיפות" value={urgent} onChange={setUrgent} options={[["no", "רגיל"], ["yes", "דחוף"]]} />
       <Pick label="מצב" value={status} onChange={setStatus} options={[["open", "פתוחה"], ["working", "בטיפול"], ["done", "טופלה"]]} />
+      {fault && <FaultNotes books={books} fault={fault}><Text label="הערה חדשה" hint="אפשר להשאיר ריק. השכנים רואים את ההערות." value={note} onChange={setNote} maxLength={300} /></FaultNotes>}
     </Form>
     {fault && (
       <button type="button" className="s-text-button v-delete" onClick={() => void vaad.save([change("fault", fault, true)]).then(() => done("התקלה נמחקה", () => void vaad.save([change("fault", fault)])), () => {})}>מחיקת התקלה</button>

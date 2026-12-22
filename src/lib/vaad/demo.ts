@@ -18,7 +18,7 @@ function putRecord(store: Store, building: string, change: Change) {
 /** Works like the real thing until the page is reloaded. */
 export function memoryBackend(buildings: BuildingRow[], store: Store): Backend {
   return {
-    open: async () => ({ canCreate: true, buildings: buildings.map((item) => ({ ...item })) }),
+    open: async () => ({ canCreate: false, buildings: buildings.map((item) => ({ ...item })) }),
     load: async (id) => [...store.get(id)!.values()],
     write: async (id, changes) => changes.forEach((change) => putRecord(store, id, change)),
     createBuilding: async (name, data) => {

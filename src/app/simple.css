@@ -4145,7 +4145,6 @@ p.v-preview { margin: 0; font-size: 16px; }
 .v-debtor > .s-row { flex: 1; min-width: 0; border-top: 0 !important; }
 .v-debtor > .s-row > b { white-space: nowrap; }
 .v-app .v-paid-button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--s-in-soft); color: var(--s-in); font-weight: 800; }
-.v-app .v-master { padding: 12px 18px; }
 .v-role { width: 124px; min-height: 46px; padding: 0 10px; font-size: 16px; }
 .v-thread { display: flex; flex-direction: column; gap: 8px; }
 .v-thread p { align-self: flex-end; max-width: 85%; margin: 0; padding: 10px 14px; border-radius: 16px; background: var(--s-surface); overflow-wrap: anywhere; }
@@ -4199,7 +4198,8 @@ p.v-preview { margin: 0; font-size: 16px; }
   }
 }
 .v-app .v-demo { background: linear-gradient(var(--s-warn-soft), var(--s-warn-soft)), var(--s-canvas); color: var(--s-ink); }
-.v-app .v-pay, .v-app .v-paid-button { border: 0; background: var(--s-in); color: var(--v-on-in) !important; }
+/* Marking and reporting a payment are actions, so blue. Green is only money that was received. */
+.v-app .v-pay, .v-app .v-paid-button { border: 0; background: var(--s-primary); color: var(--s-on-primary) !important; }
 .v-app .s-secondary-button, .v-app .s-chip, .v-app .s-whatsapp-button { border: 1.5px solid var(--s-accent); background: var(--s-surface); color: var(--s-accent) !important; font-weight: 700; }
 .v-app .s-text-button { color: var(--s-accent) !important; text-decoration: underline; text-underline-offset: 4px; }
 .v-app .v-delete { display: grid; place-items: center; width: 100%; min-height: 52px; margin-top: 14px; border: 1.5px solid var(--s-out); border-radius: 16px; background: transparent; }
@@ -4251,7 +4251,30 @@ p.v-preview { margin: 0; font-size: 16px; }
 .v-app .v-whatsapp, .v-whatsapp { border-color: #107a41 !important; background: #107a41 !important; color: #fff !important; }
 .v-row-icon { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #107a41; color: #fff; }
 .v-row-icon .v-icon { width: 21px; height: 21px; }
-.v-under-table { width: calc(100% - 28px); margin: 0 14px 14px; }
 .v-sum { flex: none; width: 116px; text-align: center; }
 /* A long name goes to a second line, not under the button. */
 .v-with-chip > p:first-of-type { padding-inline-end: 160px; }
+
+.v-app .s-row-sub, .v-app .s-hint, .v-app .v-line small, .v-app .v-legend, .v-app .v-note, .v-app .v-preview small, .v-app .v-summary p { font-size: 16px; }
+.v-app .s-hint { color: var(--s-ink-soft); }
+.v-parts { margin: 4px 0 10px; padding: 0; list-style: none; }
+.v-parts li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--s-line); }
+.v-parts li:first-child { border-top: 0; }
+.v-parts small { display: block; font-size: 16px; color: var(--s-ink-soft); }
+.v-parts b, .v-paying b:last-child, .v-paying p > span:last-child { white-space: nowrap; }
+.v-paying > p:first-child { font-size: 19px; }
+.v-over-table { width: calc(100% - 28px); margin: 14px; }
+.v-form-end { display: grid; gap: 12px; }
+.v-form-foot { position: sticky; bottom: calc(-18px - env(safe-area-inset-bottom)); z-index: 1; margin-bottom: calc(-18px - env(safe-area-inset-bottom)); padding: 4px 0 calc(16px + env(safe-area-inset-bottom)); background: var(--s-canvas); }
+/* The date is written the same in every browser. */
+.v-day > input::-webkit-calendar-picker-indicator { position: absolute; left: 14px; margin: 0; }
+.v-day { position: relative; display: block; }
+.v-day > span { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 16px; pointer-events: none; }
+.v-day[data-typing] > span { visibility: hidden; }
+.v-day:not([data-typing]) > input::-webkit-datetime-edit, .v-day:not([data-typing]) > input::-webkit-date-and-time-value { opacity: 0; }
+@supports (-moz-appearance: none) { .v-day:not([data-typing]) > input { color: transparent; } }
+/* On a phone the sum goes under the name, so the name keeps whole words next to the button. */
+@media (max-width: 560px) {
+  .v-app .v-debtor > .s-row { flex-wrap: wrap; row-gap: 2px; }
+  .v-app .v-debtor > .s-row > .s-row-main { flex: 1 0 100%; }
+}

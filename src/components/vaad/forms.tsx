@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { day } from "@/lib/vaad/texts";
 
 export const HOW = ["מזומן", "העברה", "הוראת קבע", "ביט או פייבוקס", "צ׳ק"];
 export const newId = () => crypto.randomUUID();
@@ -33,10 +34,16 @@ export function Amount({ label, hint, value, onChange, min = 0.01, required = tr
   );
 }
 
+/** The browser writes a date in its own language (12/22/2026 in English), so the date is written over it. While typing on a keyboard the browser's own is shown. */
 export function Day({ label, hint, value, onChange, max }: InputProps & { max?: string }) {
+  const [typing, setTyping] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
   return (
     <Field label={label} hint={hint}>
-      <input className="s-input" type="date" required min="2000-01-01" max={max} value={value} onChange={(event) => onChange(event.target.value)} />
+      <span className="v-day" data-typing={typing || !value ? "true" : undefined}>
+        <input ref={input} className="s-input" type="date" required min="2000-01-01" max={max} value={value} onChange={(event) => onChange(event.target.value)} onKeyDown={(event) => { if (event.key !== "Tab" && event.key !== "Escape") setTyping(true); }} onBlur={() => setTyping(false)} onClick={() => { setTyping(false); try { input.current?.showPicker(); } catch {} }} />
+        <span aria-hidden="true">{value && day(value)}</span>
+      </span>
     </Field>
   );
 }
@@ -54,7 +61,7 @@ export function Pick({ label, hint, value, onChange, options }: InputProps & { o
 }
 
 /** One save at a time: a double tap must not record a payment twice. */
-export function Form({ submit, onSubmit, children }: { submit: string; onSubmit: () => Promise<void> | void; children: ReactNode }) {
+export function Form({ submit, onSubmit, children, foot }: { /** Stays in view with the button while a long form scrolls. */ foot?: ReactNode; submit: string; onSubmit: () => Promise<void> | void; children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   async function save(event: FormEvent) {
@@ -72,8 +79,11 @@ export function Form({ submit, onSubmit, children }: { submit: string; onSubmit:
   return (
     <form className="s-form" onSubmit={(event) => void save(event)}>
       {children}
-      {failed && <p role="alert" className="s-msg-err">לא נשמר. נסו שוב.</p>}
-      <button type="submit" className="s-primary" disabled={busy}>{submit}</button>
+      <div className={foot ? "v-form-end v-form-foot" : "v-form-end"}>
+        {foot}
+        {failed && <p role="alert" className="s-msg-err">לא נשמר. נסו שוב.</p>}
+        <button type="submit" className="s-primary" disabled={busy}>{submit}</button>
+      </div>
     </form>
   );
 }

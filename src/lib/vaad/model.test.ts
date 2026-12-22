@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  balance, changeResidents, coverage, debtors, dueThrough, findResidents, floors, fund, fundKnown, lateMonth, numbersOf, overview, parseResidents, projectStatus, SHARE_ALL, total, undoChange, withNumbers, withRate,
+  balance, changeResidents, coverage, debtors, dueThrough, findResidents, floors, fund, fundKnown, lateMonth, numbersOf, openParts, overview, parseResidents, paymentParts, projectStatus, SHARE_ALL, total, undoChange, withNumbers, withRate,
   type Account, type Books, type Payment,
 } from "@/lib/vaad/model";
 import { readingBalance, readingChanges, sampleReading } from "@/lib/vaad/importFile";
-import { dialNumber, isMadeUp, isMobile, noticeText, report, statement, whatsappNumber } from "@/lib/vaad/texts";
+import { dialNumber, isMadeUp, isMobile, noticeText, partLines, report, statement, whatsappNumber } from "@/lib/vaad/texts";
 
 const NOW = "2026-12";
 const account = (num: string, extra: Partial<Account> = {}): Account => ({ id: `u${num}`, unit: `u${num}`, num, name: `דייר ${num}`, start: "2026-07", ...extra });
@@ -37,6 +37,24 @@ describe("vaad books", () => {
     expect(balance(b, b.accounts[0], NOW)).toBe(1350);
     expect(balance(b, b.accounts[1], NOW)).toBe(-250);
     expect(debtors(b, NOW).map((d) => d.account.num)).toEqual(["1"]);
+  });
+
+  it("says what a debt is made of, and where a payment goes", () => {
+    const b = books([account("1", { opening: 500 })], paid("1", [250, 250, 100]));
+    const lines = (parts: ReturnType<typeof openParts>, late?: string) => partLines(parts, b.building.start, late).map((l) => [l.label, l.amount, l.pending]);
+    expect(lines(openParts(b, b.accounts[0], NOW), "2026-11")).toEqual([
+      ["חוב מלפני יולי 2026", 500, false], ["יתרת ספטמבר 2026", 150, false], ["אוקטובר–נובמבר 2026", 500, false], ["דצמבר 2026", 250, true],
+    ]);
+    const pay = (amount: number, old?: boolean) => lines(paymentParts(b, b.accounts[0], NOW, { amount, date: "2026-12-22", how: "מזומן", ...(old ? { old } : {}) }));
+    expect(pay(500)).toEqual([["יתרת ספטמבר 2026", 150, false], ["אוקטובר 2026", 250, false], ["חלק מנובמבר 2026", 100, false]]);
+    expect(pay(400, true)).toEqual([["חוב מלפני יולי 2026", 400, false]]);
+    expect(total(paymentParts(b, b.accounts[0], NOW, { amount: 2000, date: "2026-12-22", how: "מזומן" }).months, (m) => m.amount)).toBe(900);
+    // Whatever was paid, the parts add up to the debt.
+    for (const sum of [0, 1, 249.5, 250, 600.25, 1499, 1500, 1800, 2000]) {
+      const c = books([account("1", { opening: 500 })], sum ? paid("1", [sum]) : []);
+      const parts = openParts(c, c.accounts[0], NOW);
+      expect(Math.abs(partLines(parts, "2026-07").reduce((n, l) => n + l.amount, 0) - balance(c, c.accounts[0], NOW))).toBeLessThanOrEqual(0.5);
+    }
   });
 
   it("keeps the older debt apart from the months", () => {
