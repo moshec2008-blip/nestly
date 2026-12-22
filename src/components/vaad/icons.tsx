@@ -9,7 +9,12 @@ export const WhatsappIcon = () => (
   </svg>
 );
 
-/** The directory's row, the same on both sides: a green handset is found before it is read. */
+/** On the first card of both sides, in the same corner. */
+export const DirectoryChip = ({ onClick }: { onClick: () => void }) => (
+  <button type="button" className="s-chip v-with-icon" onClick={onClick}><PhoneIcon />אלפון דיירים</button>
+);
+
+/** The directory's row among the committee's neighbours: a green handset is found before it is read. */
 export function DirectoryRow({ sub, onClick }: { sub: string; onClick: () => void }) {
   return (
     <section className="s-card">

@@ -5,7 +5,7 @@ import { todayIso } from "@/components/simple/format";
 import { Sheet } from "@/components/simple/ui";
 import { Amount, Day, Field, Form, HOW, newId, Pick, Text } from "@/components/vaad/forms";
 import Directory from "@/components/vaad/Directory";
-import { DirectoryRow } from "@/components/vaad/icons";
+import { DirectoryChip } from "@/components/vaad/icons";
 import { NeighbourHouse } from "@/components/vaad/House";
 import { balance, coverage, isCurrent, neighbourSummary, owes, paymentsOf, unread, type Account, type Books, type Fault, type Message, type Summary } from "@/lib/vaad/model";
 import { debtSpan, day, dueDate, money, monthName } from "@/lib/vaad/texts";
@@ -133,7 +133,8 @@ export default function Neighbour({ books, month, late, save, done, me: mine, su
   return (
     <div className="s-stack">
       {picker}
-      <section className="s-card v-summary">
+      <section className="s-card v-summary v-with-chip">
+        <DirectoryChip onClick={() => setSheet("directory")} />
         <p>{me}, {account.name}</p>
         <strong data-tone={owes(left) ? (overdue ? "out" : undefined) : "in"}>{owes(left) ? money(left) : "אין חוב"}</strong>
         {owes(left) && <p>{overdue ? "חוב עבור" : "לתשלום עבור"} {span}{!overdue && `, עד ${dueDate(books, month)}`}</p>}
@@ -150,7 +151,6 @@ export default function Neighbour({ books, month, late, save, done, me: mine, su
         <button type="button" className="s-text-button" onClick={() => setSheet("payments")}>התשלומים שלי</button>
       </section>
 
-      <DirectoryRow sub="טלפונים של שכנים שהסכימו" onClick={() => setSheet("directory")} />
 
       {state && (
         <section className="s-card v-house">

@@ -4253,3 +4253,5 @@ p.v-preview { margin: 0; font-size: 16px; }
 .v-row-icon .v-icon { width: 21px; height: 21px; }
 .v-under-table { width: calc(100% - 28px); margin: 0 14px 14px; }
 .v-sum { flex: none; width: 116px; text-align: center; }
+/* A long name goes to a second line, not under the button. */
+.v-with-chip > p:first-of-type { padding-inline-end: 160px; }

@@ -5,7 +5,7 @@ import { todayIso } from "@/components/simple/format";
 import { Icon, type IconName } from "@/components/simple/icons";
 import { Empty, Sheet } from "@/components/simple/ui";
 import { approveClaim, markPaid, SheetContent, viewTitle, type View } from "@/components/vaad/sheets";
-import { DirectoryRow, PhoneIcon } from "@/components/vaad/icons";
+import { DirectoryChip, DirectoryRow } from "@/components/vaad/icons";
 import House from "@/components/vaad/House";
 import Neighbour, { notesCount, STATUS } from "@/components/vaad/Neighbour";
 import { newId } from "@/components/vaad/forms";
@@ -192,7 +192,7 @@ function Dues({ books, month, late, open, mode, setMode, paid, approve, reject }
   return (
     <>
       <section className="s-card v-summary v-with-chip">
-        <button type="button" className="s-chip v-with-icon" onClick={() => open({ type: "directory" })}><PhoneIcon />אלפון דיירים</button>
+        <DirectoryChip onClick={() => open({ type: "directory" })} />
         <p>נשאר לגבות</p>
         <strong>{money(debt)}</strong>
         <p>{clear} מתוך {current.length} דירות בלי חוב</p>
