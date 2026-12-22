@@ -14,6 +14,7 @@ const WHOSE_OPTIONS: Array<[string, string]> = [["", "לא צוין"], ...Object
 /** Number and consent together: a number reaches the neighbours only when its owner agreed. */
 export function PhoneForm({ account, mine, save, onDone }: { account: Account; mine?: boolean; save: Vaad["save"]; onDone: () => void }) {
   const [numbers, setNumbers] = useState<PhoneNumber[]>(() => { const now = numbersOf(account); return now.length ? now : [{ phone: "" }]; });
+  const [name, setName] = useState(account.name);
   const [landlordPhone, setLandlordPhone] = useState(account.landlordPhone ?? "");
   const [wrong, setWrong] = useState(false);
   const usable = (value: string) => !value.trim() || Boolean(whatsappNumber(value));
@@ -26,11 +27,11 @@ export function PhoneForm({ account, mine, save, onDone }: { account: Account; m
       submit="שמירה"
       onSubmit={async () => {
         if (!numbers.every((item) => usable(item.phone)) || !usable(landlordPhone)) return setWrong(true);
-        await save([change("account", { ...withNumbers(account, numbers), landlordPhone: landlordPhone.trim() || undefined })]);
+        await save([change("account", { ...withNumbers(account, numbers), name: name.trim() || account.name, landlordPhone: landlordPhone.trim() || undefined })]);
         onDone();
       }}
     >
-      {!mine && <p className="s-detail">{at(account)}</p>}
+      {!mine && <Text label="שם" value={name} onChange={setName} required />}
       {numbers.map((item, index) => (
         <fieldset key={index} className="v-number">
           <legend className="sr-only">מספר {index + 1}</legend>
@@ -108,7 +109,7 @@ export default function Directory({ books, me, save, onEdit }: { books: Books; m
                 {!me && account.tenure && <small>{account.tenure === "renter" ? "שוכר" : "בעל הדירה"}</small>}
                 {me && account.committee && <small>חבר ועד</small>}
               </span>
-              {onEdit && account.phone && <button type="button" className="s-text-button" aria-label={`שינוי הטלפונים, דירה ${account.num}`} onClick={() => onEdit(account.id)}>שינוי</button>}
+              {onEdit && <button type="button" className="s-text-button" aria-label={`עריכת הפרטים, דירה ${account.num}`} onClick={() => onEdit(account.id)}>עריכה</button>}
             </div>
             {numbersOf(account).filter((item) => !me || item.listed).map((item, index) => (
               <div key={index} className="v-phone">

@@ -70,7 +70,7 @@ export function viewTitle(view: View, books: Books): string {
     case "users": return "משתמשים והרשאות";
     case "link": return `קישור אישי, ${at}`;
     case "directory": return "אלפון דיירים";
-    case "phone": return `טלפון, ${at}`;
+    case "phone": return `שם וטלפונים, ${at}`;
     case "thread": return `הודעות עם ${at}`;
   }
 }
