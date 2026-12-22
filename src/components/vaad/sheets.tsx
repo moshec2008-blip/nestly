@@ -7,7 +7,7 @@ import Directory, { PhoneForm } from "@/components/vaad/Directory";
 import ImportFile from "@/components/vaad/ImportFile";
 import { Amount, Day, Field, Form, HOW, newId, Pick, Text } from "@/components/vaad/forms";
 import {
-  balance, buildingFee, changeResidents, dueThrough, EXEMPT, feeFor, isCurrent, monthIndex, monthOf, numbersOf, owes, parseResidents,
+  balance, buildingFee, changeResidents, coverage, dueThrough, EXEMPT, feeFor, isCurrent, monthIndex, monthOf, numbersOf, owes, parseResidents,
   paymentsOf, projectStatus, undoChange, withNumbers, withRate, type Account, type Books, type Changeover, type Claim, type Expense, type Fault, type Project, type Tenure,
 } from "@/lib/vaad/model";
 import { drawNotice } from "@/lib/vaad/noticeImage";
@@ -17,7 +17,8 @@ import { change, type Vaad } from "@/lib/vaad/useVaad";
 
 export type View =
   | { type: "account"; id: string }
-  | { type: "pay"; id: string; through?: string }
+  | { type: "pay"; id: string; through?: string; old?: boolean }
+  | { type: "old-debts" }
   | { type: "edit"; id: string }
   | { type: "move"; id: string }
   | { type: "statement"; id: string }
@@ -69,6 +70,7 @@ export function viewTitle(view: View, books: Books): string {
     case "access": return "מה השכנים רואים";
     case "users": return "משתמשים והרשאות";
     case "link": return `קישור אישי, ${at}`;
+    case "old-debts": return "חובות ישנים";
     case "directory": return "אלפון דיירים";
     case "phone": return `שם וטלפונים, ${at}`;
     case "thread": return `הודעות עם ${at}`;
@@ -79,7 +81,7 @@ export function SheetContent({ view, ...props }: SheetProps & { view: View }) {
   const account = "id" in view ? props.books.accounts.find((item) => item.id === view.id) : undefined;
   switch (view.type) {
     case "account": return account ? <AccountView {...props} account={account} /> : null;
-    case "pay": return account ? <PayForm {...props} account={account} through={view.through} /> : null;
+    case "pay": return account ? <PayForm {...props} account={account} through={view.through} old={view.old} /> : null;
     case "edit": return account ? <EditAccount {...props} account={account} /> : null;
     case "move": return account ? <MoveForm {...props} account={account} /> : null;
     case "statement": return account ? <CopyText {...props} text={statement(props.books, account, props.month)} /> : null;
@@ -98,6 +100,7 @@ export function SheetContent({ view, ...props }: SheetProps & { view: View }) {
     case "access": return <Access {...props} />;
     case "users": return <Users {...props} />;
     case "link": return account ? <PersonalLink {...props} account={account} /> : null;
+    case "old-debts": return <OldDebts {...props} />;
     case "directory": return <Directory books={props.books} save={props.vaad.save} onEdit={(id) => props.go({ type: "phone", id })} />;
     case "phone": return account ? <PhoneForm account={account} save={props.vaad.save} onDone={() => props.go({ type: "directory" })} /> : null;
     case "thread": return account ? <Thread books={props.books} account={account} side="committee" save={props.vaad.save} /> : null;
@@ -191,7 +194,7 @@ function AccountView({ vaad, books, month, late, go, done, account }: AccountPro
         {payments.length === 0 && <p className="s-hint">עדיין לא נרשמו תשלומים.</p>}
         {(all ? payments : payments.slice(0, 3)).map((payment) => (
           <div key={payment.id} className="v-line">
-            <span>{day(payment.date)}<small>{payment.how}</small></span>
+            <span>{day(payment.date)}<small>{payment.how}{payment.old ? " · על חשבון חוב קודם" : ""}</small></span>
             <b>{money(payment.amount)}</b>
             <button
               type="button"
@@ -218,8 +221,8 @@ function AccountView({ vaad, books, month, late, go, done, account }: AccountPro
   );
 }
 
-function PayForm({ vaad, books, month, done, account, through }: AccountProps & { through?: string }) {
-  const due = dueThrough(books, account, through ?? month);
+function PayForm({ vaad, books, month, done, account, through, old }: AccountProps & { through?: string; old?: boolean }) {
+  const due = old ? coverage(books, account, month).openingDebt : through ? dueThrough(books, account, through) : Math.max(0, balance(books, account, month));
   const [amount, setAmount] = useState(String(due > 0 ? due : feeFor(account, books.building, month)));
   const [date, setDate] = useState(todayIso);
   const [how, setHow] = useState(paymentsOf(books, account.id).find((item) => HOW.includes(item.how))?.how ?? HOW[0]);
@@ -233,15 +236,43 @@ function PayForm({ vaad, books, month, done, account, through }: AccountProps & 
       submit="שמירת התשלום"
       onSubmit={async () => {
         if (ahead > 12 && !window.confirm(`${money(Number(amount))} הם הרבה יותר מהחוב. לרשום בכל זאת?`)) return;
-        await vaad.save([change("payment", { id: newId(), account: account.id, amount: Number(amount), date, how }), ...answered(books, account).map((claim) => change("claim", claim, true))]);
+        await vaad.save([change("payment", { id: newId(), account: account.id, amount: Number(amount), date, how, ...(old ? { old } : {}) }), ...answered(books, account).map((claim) => change("claim", claim, true))]);
         done(`נרשם תשלום של ${money(Number(amount))} מ${account.name}`);
       }}
     >
       <p className="s-detail">{account.name}</p>
-      <Amount label="סכום בשקלים" value={amount} onChange={setAmount} hint={due > 0 ? `חסר עד ${monthName(through ?? month)}: ${money(due)}` : "אין חוב. התשלום יירשם כזכות."} />
+      <Amount label="סכום בשקלים" value={amount} onChange={setAmount} hint={due > 0 ? `${old ? "נשאר מהחוב הקודם" : through ? `חסר עד ${monthName(through)}` : "סך החוב"}: ${money(due)}` : "אין חוב. התשלום יירשם כזכות."} />
       {due > 0 && extra > 0.5 && <p className="v-check" role="status">{money(extra)} מעל החוב. ההפרש יירשם כזכות{ahead > 0 ? `, כ־${ahead === 1 ? "חודש אחד" : `${ahead} חודשים`} קדימה` : ""}.</p>}
       <Day label="תאריך התשלום" value={date} onChange={setDate} max={todayIso()} />
       <Pick label="איך שולם" value={how} onChange={setHow} options={HOW.map((item) => [item, item])} />
+    </Form>
+  );
+}
+
+/** All the older debts on one page: the committee has them on one list too. */
+function OldDebts({ vaad, books, done }: SheetProps) {
+  const accounts = books.accounts.filter(isCurrent);
+  const [sums, setSums] = useState<Record<string, string>>(() => Object.fromEntries(accounts.map((account) => [account.id, account.opening ? String(account.opening) : ""])));
+  const sum = accounts.reduce((all, account) => all + (Number(sums[account.id]) || 0), 0);
+  return (
+    <Form
+      submit="שמירה"
+      onSubmit={async () => {
+        const changed = accounts.filter((account) => (Number(sums[account.id]) || 0) !== (account.opening ?? 0));
+        if (changed.length) await vaad.save(changed.map((account) => change("account", { ...account, opening: Number(sums[account.id]) || 0 })));
+        done(changed.length ? "החובות הישנים נשמרו" : "לא היה מה לשנות");
+      }}
+    >
+      <p className="s-detail">כמה כל דירה הייתה חייבת לפני {monthName(books.building.start)}. מי שלא היה חייב נשאר ריק.</p>
+      <div>
+        {accounts.map((account) => (
+          <label key={account.id} className="v-line">
+            <span>{account.name}<small>דירה {account.num}</small></span>
+            <input className="s-input v-sum" type="number" inputMode="decimal" step="0.01" min={-1000000} max={1000000} placeholder="0" aria-label={`חוב ישן, דירה ${account.num}`} value={sums[account.id]} onChange={(event) => setSums({ ...sums, [account.id]: event.target.value })} />
+          </label>
+        ))}
+      </div>
+      <p className="v-line"><span>סך הכול</span><b>{money(sum)}</b></p>
     </Form>
   );
 }

@@ -14,7 +14,7 @@ export function DirectoryRow({ sub, onClick }: { sub: string; onClick: () => voi
   return (
     <section className="s-card">
       <button type="button" className="s-row s-row-button" onClick={onClick}>
-        <span className="v-badge"><PhoneIcon /></span>
+        <span className="v-row-icon"><PhoneIcon /></span>
         <span className="s-row-main"><span className="s-row-title">אלפון דיירים</span><span className="s-row-sub">{sub}</span></span>
       </button>
     </section>

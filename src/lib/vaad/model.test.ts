@@ -31,10 +31,21 @@ describe("vaad books", () => {
 
   it("counts an opening debt and a credit", () => {
     const b = books([account("1", { opening: 100 }), account("2")], [...paid("1", [250]), ...paid("2", [1750])]);
-    expect(coverage(b, b.accounts[0], "2026-07").months[0].paid).toBe(150);
+    expect(coverage(b, b.accounts[0], "2026-07").months[0].paid).toBe(250);
+    expect(coverage(b, b.accounts[0], NOW).openingDebt).toBe(100);
+    expect(debtors(b, NOW)[0]).toMatchObject({ old: true, months: expect.arrayContaining(["2026-08"]) });
     expect(balance(b, b.accounts[0], NOW)).toBe(1350);
     expect(balance(b, b.accounts[1], NOW)).toBe(-250);
     expect(debtors(b, NOW).map((d) => d.account.num)).toEqual(["1"]);
+  });
+
+  it("keeps the older debt apart from the months", () => {
+    const old = (amount: number): Payment => ({ id: `o${amount}`, account: "u1", amount, date: "2026-08-01", how: "מזומן", old: true });
+    const at = (payments: Payment[]) => { const b = books([account("1", { opening: 600 })], payments); const c = coverage(b, b.accounts[0], NOW); return [c.openingDebt, ...c.months.map((m) => m.paid), balance(b, b.accounts[0], NOW)]; };
+    expect(at(paid("1", [250, 250]))).toEqual([600, 250, 250, 0, 0, 0, 0, 1600]);
+    expect(at([...paid("1", [250, 250]), old(400)])).toEqual([200, 250, 250, 0, 0, 0, 0, 1200]);
+    expect(at([old(700)])).toEqual([0, 100, 0, 0, 0, 0, 0, 1400]);
+    expect(at(paid("1", [2100]))).toEqual([0, 250, 250, 250, 250, 250, 250, 0]);
   });
 
   it("keeps past months when the dues change", () => {

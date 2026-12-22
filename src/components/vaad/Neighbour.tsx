@@ -8,7 +8,7 @@ import Directory from "@/components/vaad/Directory";
 import { DirectoryRow } from "@/components/vaad/icons";
 import { NeighbourHouse } from "@/components/vaad/House";
 import { balance, coverage, isCurrent, neighbourSummary, owes, paymentsOf, unread, type Account, type Books, type Fault, type Message, type Summary } from "@/lib/vaad/model";
-import { day, dueDate, money, monthName } from "@/lib/vaad/texts";
+import { debtSpan, day, dueDate, money, monthName } from "@/lib/vaad/texts";
 import { change, type Vaad } from "@/lib/vaad/useVaad";
 
 export const STATUS = { open: "פתוחה", working: "בטיפול", done: "טופלה" };
@@ -124,7 +124,8 @@ export default function Neighbour({ books, month, late, save, done, me: mine, su
 
   const { overview: state, cash, projects } = summary ?? neighbourSummary(books, month, late);
   const left = balance(books, account, month);
-  const unpaid = coverage(books, account, month).months.filter((item) => owes(item.fee - item.paid));
+  const cover = coverage(books, account, month);
+  const span = debtSpan({ months: cover.months.filter((item) => owes(item.fee - item.paid)).map((item) => item.month), old: owes(cover.openingDebt) });
   const overdue = owes(balance(books, account, late));
   const claim = books.claims.find((item) => item.account === account.id);
   const fault = books.faults.find((item) => item.id === sheet);
@@ -135,7 +136,7 @@ export default function Neighbour({ books, month, late, save, done, me: mine, su
       <section className="s-card v-summary">
         <p>{me}, {account.name}</p>
         <strong data-tone={owes(left) ? (overdue ? "out" : undefined) : "in"}>{owes(left) ? money(left) : "אין חוב"}</strong>
-        {owes(left) && <p>{overdue ? "חוב עבור" : "לתשלום עבור"} {unpaid.length > 2 ? `${unpaid.length} חודשים, מ${monthName(unpaid[0].month)}` : unpaid.map((item) => monthName(item.month)).join(", ") || "חוב קודם"}{!overdue && `, עד ${dueDate(books, month)}`}</p>}
+        {owes(left) && <p>{overdue ? "חוב עבור" : "לתשלום עבור"} {span}{!overdue && `, עד ${dueDate(books, month)}`}</p>}
         {owes(-left) && <p>יתרת זכות: {money(-left)}</p>}
         {owes(left) && <p>איך משלמים: {books.building.payInfo || "כדאי לשאול את הוועד בהודעה"}</p>}
         {claim ? (

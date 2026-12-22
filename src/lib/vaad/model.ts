@@ -68,7 +68,7 @@ export type Account = {
   listed?: boolean;
 };
 
-export type Payment = { id: string; account: string; amount: number; date: string; how: string; by?: string };
+export type Payment = { id: string; account: string; amount: number; date: string; how: string; by?: string; /** Paid on the debt from before the records, not on a month. */ old?: boolean };
 export type Expense = { id: string; amount: number; date: string; category: string; note: string; project?: string; by?: string };
 export type Project = { id: string; name: string; amount: number; date: string; payer: "landlord" | "resident" };
 export type ProjectPayment = { id: string; project: string; unit: string; amount: number; date: string; how: string; by?: string };
@@ -141,10 +141,15 @@ export function sortAccounts(accounts: Account[]): Account[] {
 
 export type Coverage = { openingDebt: number; months: Array<{ month: string; fee: number; paid: number }> };
 
-/** Payments cover the opening debt first and then the oldest month, whatever date they were made on. */
+/**
+ * Payments cover the oldest month first, whatever date they were made on. The debt from before the records
+ * stands apart: a payment marked `old` goes to it, and so does whatever is left once the months are covered.
+ */
 export function coverage(books: Books, account: Account, through: string): Coverage {
-  let pool = total(paymentsOf(books, account.id), (payment) => payment.amount) - (account.opening ?? 0);
-  const openingDebt = round2(Math.max(0, -pool));
+  const payments = paymentsOf(books, account.id);
+  const before = Math.max(0, account.opening ?? 0);
+  const onOld = Math.min(before, total(payments.filter((payment) => payment.old), (payment) => payment.amount));
+  let pool = total(payments, (payment) => payment.amount) - onOld - Math.min(0, account.opening ?? 0);
   const months: Coverage["months"] = [];
   const last = Math.min(monthIndex(through), account.end ? monthIndex(account.end) : Infinity);
   for (let index = monthIndex(account.start); index <= last; index += 1) {
@@ -154,7 +159,7 @@ export function coverage(books: Books, account: Account, through: string): Cover
     pool -= paid;
     months.push({ month, fee, paid });
   }
-  return { openingDebt, months };
+  return { openingDebt: round2(Math.max(0, before - onOld - Math.max(0, pool))), months };
 }
 
 /** Positive = owes, negative = credit. */
@@ -169,10 +174,9 @@ export function unpaidMonths(books: Books, account: Account, month: string): str
   return coverage(books, account, month).months.filter((item) => item.paid < item.fee - HALF).map((item) => item.month);
 }
 
-/** What is missing up to and including this month. */
+/** What is missing for the months up to and including this one, without the older debt. */
 export function dueThrough(books: Books, account: Account, month: string): number {
-  const cover = coverage(books, account, month);
-  return round2(cover.openingDebt + total(cover.months, (item) => item.fee - item.paid));
+  return round2(total(coverage(books, account, month).months, (item) => item.fee - item.paid));
 }
 
 /** How the whole building stands this month. `late` is the last month whose due day has passed. */
@@ -224,11 +228,11 @@ export const unread = (books: Books, side: Message["from"]) => books.messages.fi
 export const freshFaults = (books: Books) =>
   books.faults.filter((fault) => (fault.reporter && !fault.seen) || books.faultNotes.some((note) => note.fault === fault.id && !note.seen && note.by !== COMMITTEE));
 
-export type Debtor = { account: Account; amount: number; months: string[] };
+export type Debtor = { account: Account; amount: number; months: string[]; /** Something is left of the debt from before the records. */ old: boolean };
 
 export function debtors(books: Books, month: string): Debtor[] {
   return sortAccounts(books.accounts)
-    .map((account) => ({ account, amount: balance(books, account, month), months: unpaidMonths(books, account, month) }))
+    .map((account) => ({ account, amount: balance(books, account, month), months: unpaidMonths(books, account, month), old: owes(coverage(books, account, month).openingDebt) }))
     .filter((item) => owes(item.amount));
 }
 
@@ -327,7 +331,7 @@ export function changeResidents(books: Books, account: Account, change: Changeov
     opened.part = { [month]: round2(fee - leaver) };
   }
   const moved = change.movePayments
-    ? paymentsOf(books, account.id).filter((payment) => payment.date >= change.date).map((payment) => ({ ...payment, account: opened.id }))
+    ? paymentsOf(books, account.id).filter((payment) => payment.date >= change.date && !payment.old).map((payment) => ({ ...payment, account: opened.id }))
     : [];
   return { closed, opened, moved };
 }

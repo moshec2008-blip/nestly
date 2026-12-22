@@ -264,16 +264,19 @@ function Table({ books, month, late, open }: ScreenProps) {
   // The last twelve months, newest first (next to the names).
   const first = Math.max(monthIndex(books.building.start), monthIndex(month) - 11);
   const months = Array.from({ length: monthIndex(month) - first + 1 }, (_, i) => monthOf(monthIndex(month) - i));
+  // A column of its own, only where somebody came with a debt from before the first month.
+  const withOld = books.accounts.some((account) => (account.opening ?? 0) > 0);
   return (
     <section className="s-card">
       <div className="v-scroll" tabIndex={0} role="region" aria-label="טבלה חודשית">
         <table className="v-table">
           <thead>
-            <tr><th scope="col">דירה</th>{months.map((item) => <th key={item} scope="col" title={monthName(item)}>{monthShort(item)}</th>)}</tr>
+            <tr><th scope="col">דירה</th>{months.map((item) => <th key={item} scope="col" title={monthName(item)}>{monthShort(item)}</th>)}{withOld && <th scope="col" title={`חוב מלפני ${monthName(books.building.start)}`}>קודם</th>}</tr>
           </thead>
           <tbody>
             {books.accounts.map((account) => {
-              const cover = new Map(coverage(books, account, month).months.map((item) => [item.month, item]));
+              const { months: charged, openingDebt } = coverage(books, account, month);
+              const cover = new Map(charged.map((item) => [item.month, item]));
               return (
                 <tr key={account.id}>
                   <th scope="row"><button type="button" onClick={() => open({ type: "account", id: account.id })}><b>{account.num}</b> {account.name}</button></th>
@@ -293,6 +296,13 @@ function Table({ books, month, late, open }: ScreenProps) {
                       </td>
                     );
                   })}
+                  {withOld && (
+                    <td>
+                      {owes(openingDebt) ? (
+                        <button type="button" className="v-missing" aria-label={`דירה ${account.num}, חוב קודם: חסר ${money(openingDebt)}. רישום תשלום`} onClick={() => open({ type: "pay", id: account.id, old: true })}>{Math.round(openingDebt)}</button>
+                      ) : (account.opening ?? 0) > 0 && <span className="v-paid" role="img" aria-label="החוב הקודם שולם">✓</span>}
+                    </td>
+                  )}
                 </tr>
               );
             })}
@@ -300,6 +310,7 @@ function Table({ books, month, late, open }: ScreenProps) {
         </table>
       </div>
       <p className="v-legend">לחיצה על סכום חסר פותחת רישום תשלום עד אותו חודש.</p>
+      <button type="button" className="s-secondary-button v-plain v-under-table" onClick={() => open({ type: "old-debts" })}>חובות מלפני {monthName(books.building.start)}</button>
     </section>
   );
 }

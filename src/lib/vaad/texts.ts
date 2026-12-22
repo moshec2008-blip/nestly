@@ -22,10 +22,10 @@ export const dueDate = (books: Books, month: string) =>
 export const stay = (account: Account) =>
   [account.movedIn ? `מ־${day(account.movedIn)}` : "", account.movedOut ? `עד ${day(account.movedOut)}` : ""].filter(Boolean).join(" ");
 
-export function debtSpan(debtor: Debtor) {
-  if (!debtor.months.length) return "חוב קודם";
-  if (debtor.months.length === 1) return monthName(debtor.months[0]);
-  return `${debtor.months.length} חודשים, מ${monthName(debtor.months[0])}`;
+export function debtSpan({ months, old }: Pick<Debtor, "months" | "old">) {
+  if (!months.length) return "חוב קודם";
+  const span = months.length === 1 ? monthName(months[0]) : `${months.length} חודשים, מ${monthName(months[0])}`;
+  return old ? `חוב קודם ועוד ${span}` : span;
 }
 
 export function reminder(books: Books, account: Account, month: string) {
@@ -70,7 +70,7 @@ export function statement(books: Books, account: Account, month: string) {
     ...cover.months.map((item) => `- ${monthName(item.month)}: ${money(item.fee)}${account.part?.[item.month] !== undefined ? " (חלק יחסי)" : ""}`),
     "",
     "תשלומים:",
-    ...(payments.length ? payments.map((payment) => `- ${day(payment.date)}: ${money(payment.amount)}`) : ["- לא נרשמו"]),
+    ...(payments.length ? payments.map((payment) => `- ${day(payment.date)}: ${money(payment.amount)}${payment.old ? " (על חשבון חוב קודם)" : ""}`) : ["- לא נרשמו"]),
     "",
     owes(left) ? `יתרה לתשלום: ${money(left)}` : owes(-left) ? `יתרת זכות: ${money(-left)}` : "החשבון מאוזן",
   ].join("\n");

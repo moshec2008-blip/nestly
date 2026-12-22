@@ -4249,5 +4249,7 @@ p.v-preview { margin: 0; font-size: 16px; }
 .v-icon { flex: none; width: 18px; height: 18px; }
 /* WhatsApp's green, deep enough for white letters. */
 .v-app .v-whatsapp, .v-whatsapp { border-color: #107a41 !important; background: #107a41 !important; color: #fff !important; }
-.v-badge { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #107a41; color: #fff; }
-.v-badge .v-icon { width: 21px; height: 21px; }
+.v-row-icon { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #107a41; color: #fff; }
+.v-row-icon .v-icon { width: 21px; height: 21px; }
+.v-under-table { width: calc(100% - 28px); margin: 0 14px 14px; }
+.v-sum { flex: none; width: 116px; text-align: center; }
