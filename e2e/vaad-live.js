@@ -1,4 +1,4 @@
-// ה־216 for real: the committee's phone and a neighbour's phone, one local database between them.
+// The building committee app for real: the committee's phone and a neighbour's phone, one local database between them.
 //   . e2e/vaad-db.sh ; npx next build && npx next start -p 3100 ; node e2e/vaad-live.js
 const { chromium, devices } = require('playwright'); const { execFileSync } = require('child_process');
 const BASE = process.env.BASE || 'http://localhost:3100', { VAAD_DB, SHOTS } = process.env;
@@ -10,7 +10,7 @@ function seed() {
   const names = ['ארז', 'ברוש', 'גפן', 'דקל', 'הדס', 'זית', 'חרוב', 'לימון']; const start = ago(2);
   const records = names.flatMap((name, i) => [{ kind: 'account', id: `a${i + 1}`, data: { unit: `a${i + 1}`, num: String(i + 1), name: `משפחת ${name}`, start, ...(i === 0 ? { committee: true, access: true, phone: '050-000-0011', listed: true } : {}) } },
     ...[0, 1, 2].slice(0, i === 3 ? 1 : 3).map(m => ({ kind: 'payment', id: `p${i}-${m}`, data: { account: `a${i + 1}`, amount: 250, date: `${ago(2 - m)}-01`, how: 'מזומן' } }))]);
-  const id = psql(`insert into public.vaad_buildings (name, data) values ('ה־216', ${lit({ start, fees: [{ from: start, amount: 250 }], opening: 0, dueDay: 1, payInfo: 'העברה', perFloor: 4 })}) returning id`);
+  const id = psql(`insert into public.vaad_buildings (name, data) values ('השניים 16', ${lit({ start, fees: [{ from: start, amount: 250 }], opening: 0, dueDay: 1, payInfo: 'העברה', perFloor: 4 })}) returning id`);
   psql(`insert into public.vaad_records (building_id, kind, id, data) select '${id}', r->>'kind', r->>'id', r->'data' from jsonb_array_elements(${lit(records)}::jsonb) r`);
   return psql(`select nestly_private.vaad_new_link('${id}', 'a1')`);
 }

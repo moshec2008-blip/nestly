@@ -4174,7 +4174,7 @@ p.v-preview { margin: 0; font-size: 16px; }
 .v-app .s-tab .v-badge { position: absolute; bottom: 24px; inset-inline-start: 50%; margin: 0; line-height: 18px; }
 
 /*
- * ה־216: one meaning per colour, so a button is recognised before it is read.
+ * /216: one meaning per colour, so a button is recognised before it is read.
  *   blue  = can be pressed (filled: the main step; outlined: another option; with an arrow: opens a screen)
  *   green = money that came in
  *   red   = owed, waiting or deleting
@@ -4241,3 +4241,4 @@ p.v-preview { margin: 0; font-size: 16px; }
 .v-send { display: grid; place-items: center; min-height: 56px; border-radius: 18px; text-decoration: none; }
 .v-app .s-topbar .v-segmented { flex: none; }
 .v-text[dir="ltr"] { overflow-wrap: anywhere; font-size: 15px; }
+.v-app .s-title { font-size: 23px; line-height: 1.2; text-wrap: balance; }

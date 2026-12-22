@@ -1,5 +1,5 @@
 #!/bin/bash
-# A throwaway local Postgres with only ה־216's tables, for src/lib/vaad/sql.test.ts and e2e/vaad-live.js.
+# A throwaway local Postgres with only /216's tables, for src/lib/vaad/sql.test.ts and e2e/vaad-live.js.
 #   . e2e/vaad-db.sh ; npx vitest run src/lib/vaad/sql.test.ts        (stop: bash e2e/vaad-db.sh stop)
 D=/tmp/vaad-pg; B=$(ls -d /usr/lib/postgresql/*/bin | tail -1)
 if [ "$1" = stop ]; then su postgres -c "$B/pg_ctl -D $D/d -m fast stop" >/dev/null; exit; fi

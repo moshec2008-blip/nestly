@@ -1,4 +1,4 @@
-// The database side of ה־216, against a real local Postgres: . e2e/vaad-db.sh ; npx vitest run src/lib/vaad/sql.test.ts
+// The database side of /216, against a real local Postgres: . e2e/vaad-db.sh ; npx vitest run src/lib/vaad/sql.test.ts
 // Skipped where there is none.
 import { execFileSync } from "node:child_process";
 import { beforeAll, describe, expect, it } from "vitest";

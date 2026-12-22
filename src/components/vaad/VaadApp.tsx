@@ -81,8 +81,8 @@ export default function VaadApp() {
         </p>}
         <div className="s-topbar-inner">
           <div className="s-title-wrap">
-            <h1 className="s-title">ה־216</h1>
-            <p className="s-tagline">{books ? `ועד הבית${books.building.name === "ה־216" ? "" : ` · ${books.building.name}`}` : vaad.failed || role ? "" : "טוען…"}</p>
+            <h1 className="s-title">וועד בית השניים 16</h1>
+            {(!opened && !vaad.failed) ? <p className="s-tagline">טוען…</p> : vaad.buildings.length > 1 && <p className="s-tagline">{books?.building.name}</p>}
           </div>
           {opened && (!vaad.live || role === "committee") && <div className="s-segmented v-segmented" role="group" aria-label="תצוגה">
             {[false, true].map((value) => (
