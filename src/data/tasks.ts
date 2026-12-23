@@ -11,6 +11,8 @@ export type FamilyTask = {
   /** "appointment" = a תור with a time and place; default is a household task. */
   kind?: "task" | "appointment";
   time?: string;
+  /** The clock `time` is on, when not Israel's (a flight home from abroad). */
+  timeZone?: string;
   place?: string;
   createdBy?: string;
 };

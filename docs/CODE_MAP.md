@@ -53,3 +53,8 @@
 - `src/components/simple/GuideVideo.tsx` — סרטון ההדרכה (גיליון אחד במעטפת, אירוע `nestly:guide`, דגל `nestly-guide-try`); קבצים ב־`public/guide/`; צילום: `e2e/record-guide.js`.
 
 | יתרות וחובות | `BalancesScreen.tsx` (נתיב `/wealth`; `/loans` מפנה אליו), `balances.ts` (`summarizeBalances`: חישוב אחד לשלושת הסכומים), `WealthCard.tsx` (הכניסה) | למעלה: מה יש לנו / חייבים לנו / אנחנו חייבים. חשבונות וחסכונות; הלוואות וחובות = שורה לכל אדם/גוף ממקורות: יומן (`loans.ts`, אשף `Wizard` מ־`LoansScreen.tsx`), חובות פרטיים ישנים (`wealth.ts` `Debt`), הלוואות בנק (`Loan`, עם `payments` להיסטוריית החזרים). `Debt.dup` = החלטה על כפילות אפשרית. טפסים מיוצאים מ־`WealthScreen.tsx` (`AssetForm`, `LoanForm`, `DebtForm`, `PaymentForm`); `WealthScreen` עצמו לא בשימוש עוד |
+
+## מסמכי טיול
+- `src/components/simple/TripDocs.tsx` (הוספה, בדיקה, צפייה) + `tripDocs.ts` (אזורי זמן, משך טיסה, תזכורות, שמירה). המסמכים נשמרים ב־`Trip.docs`; המקור ב־`receipt-photos` בשם `trip-<id>-n`.
+- הקריאה: `scan-receipt` עם `mode: "travel"`. שעות מחושבות בקוד, לא ב־AI. תזכורות הן משימות רגילות, עם `timeZone` כשהשעה לפי חו״ל (`send-reminders`).
+- בדיקות: `tripDocs.test.ts`, `e2e/trip-docs.js`.

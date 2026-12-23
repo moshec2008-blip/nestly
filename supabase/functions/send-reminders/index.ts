@@ -19,6 +19,8 @@ type Task = {
   status: "open" | "done";
   dueDate: string;
   time?: string;
+  /** The clock `time` is on, when not Israel's (a flight home from abroad). */
+  timeZone?: string;
   place?: string;
   owner?: string;
   kind?: "task" | "appointment";
@@ -39,10 +41,10 @@ function json(body: unknown, status = 200) {
 }
 
 /** Local Israel date/time parts. */
-function localNow(date = new Date()) {
+function localNow(date = new Date(), timeZone = TZ) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", {
-      timeZone: TZ,
+      timeZone,
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
@@ -70,6 +72,16 @@ function isShabbatWindow(now: ReturnType<typeof localNow>) {
 function toMinutes(time?: string) {
   const match = /^(\d{1,2}):(\d{2})/.exec(time ?? "");
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+/** The current time on the task's own clock (an unknown zone falls back to Israel). */
+function nowFor(task: Task, now: ReturnType<typeof localNow>) {
+  if (!task.timeZone || task.timeZone === TZ) return now;
+  try {
+    return localNow(new Date(), task.timeZone);
+  } catch {
+    return now;
+  }
 }
 
 function isoWeek(date: string) {
@@ -216,19 +228,21 @@ Deno.serve(async (req) => {
       (task) => task?.status === "open"
     );
 
-    // 1. An hour before anything with a time today.
+    // 1. An hour before anything with a time (also just after midnight).
     for (const task of tasks) {
       const at = toMinutes(task.time);
-      if (task.dueDate !== now.date || at === null) continue;
-      const until = at - now.minutes;
-      if (until > 60 || until < 0) continue;
+      if (at === null || !task.dueDate) continue;
+      const clock = nowFor(task, now);
+      const days = Math.round((Date.parse(task.dueDate) - Date.parse(clock.date)) / 86400000);
+      const until = days * 1440 + at - clock.minutes;
+      if (!(until <= 60 && until >= 0)) continue;
       if (!(await once(`soon:${familyId}:${task.id}:${task.dueDate}:${task.time}`))) continue;
       for (const sub of familySubs) {
         if (sub.prefs?.appointments === false || !forOwner(sub, task.owner)) continue;
         const what = task.kind === "appointment" ? "תור" : "תזכורת";
         if (
           await send(sub, {
-            title: `${what} בשעה ${task.time}`,
+            title: `${what} בשעה ${task.time}${clock === now ? "" : " (שעון מקומי)"}`,
             body: `${task.title}${task.place ? ` · ${task.place}` : ""}`,
             url: "/tasks",
             tag: task.id,

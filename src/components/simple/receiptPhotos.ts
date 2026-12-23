@@ -114,6 +114,19 @@ export async function receiptPhotoUrl(path: string): Promise<string> {
   }
 
   const { data, error } = await getSupabase().storage.from(BUCKET).createSignedUrl(path, 300);
+  // The family moved to encrypted files after this link was saved: only the encrypted copy is left.
+  if (error && keyMode("nestly-receipts") === "encrypted") return receiptPhotoUrl(path + ".enc");
   if (error || !data) throw error ?? new Error("missing");
   return data.signedUrl;
+}
+
+/** Delete stored originals (a travel document the family removed). */
+export async function removeReceiptPhotos(paths: string[]): Promise<void> {
+  const local = paths.filter((path) => path.startsWith("local:"));
+  for (const path of local) await withStore("readwrite", (store) => store.delete(path));
+  const remote = paths.filter((path) => !path.startsWith("local:")).flatMap((path) => (path.endsWith(".enc") ? [path] : [path, path + ".enc"]));
+  if (remote.length) {
+    const { error } = await getSupabase().storage.from(BUCKET).remove(remote);
+    if (error) throw error;
+  }
 }

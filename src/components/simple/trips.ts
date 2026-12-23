@@ -5,6 +5,7 @@ import { mutate } from "@/components/simple/data";
 import { isFinanceTransaction, type FinanceTransaction } from "@/data/finance";
 import { usePersistentArrayState } from "@/hooks/usePersistentArrayState";
 import { storageKeys } from "@/lib/storageKeys";
+import type { TripDoc } from "@/components/simple/tripDocs";
 import { createUuid } from "@/utils/ids";
 
 /**
@@ -25,6 +26,8 @@ export type Trip = {
   currency?: string;
   /** A separate account: its expenses are not counted in the monthly budget. */
   apart?: boolean;
+  /** Tickets and bookings (see tripDocs.ts). */
+  docs?: TripDoc[];
   createdAt: string;
 };
 
@@ -51,7 +54,8 @@ export function isTrip(value: unknown): value is Trip {
     optionalText(trip.endDate) &&
     (trip.ended === undefined || typeof trip.ended === "boolean") &&
     (trip.apart === undefined || typeof trip.apart === "boolean") &&
-    optionalText(trip.currency)
+    optionalText(trip.currency) &&
+    (trip.docs === undefined || Array.isArray(trip.docs))
   );
 }
 

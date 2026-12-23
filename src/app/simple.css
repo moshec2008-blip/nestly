@@ -3083,6 +3083,24 @@ h3 .s-icon {
   color: var(--s-ink-soft);
   font-size: 0.92rem;
 }
+/* Trip documents: the flight as a short boarding card. */
+.td-add { display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% - 24px); margin: 8px 12px 12px; }
+.td-next { display: block; width: calc(100% - 24px); margin: 4px 12px 8px; padding: 14px; border: 0; border-radius: 16px; background: var(--s-accent-soft); color: var(--s-ink); text-align: start; cursor: pointer; }
+.td-next .s-row-sub { color: var(--s-ink-soft); }
+.td-next-label { font-size: 0.85rem; font-weight: 700; color: var(--s-accent); }
+.td-route { display: flex; align-items: center; gap: 12px; }
+.td-route > span:not(.td-line) { display: grid; font-size: 0.92rem; }
+.td-route strong { font-size: 1.4rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.td-line { flex: 1; text-align: center; color: var(--s-ink-soft); border-bottom: 1px dashed currentColor; line-height: 1; padding-bottom: 6px; transform: scaleX(-1); }
+.td-flight .s-row-sub { margin: 6px 0 0; }
+.td-box { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--s-line); border-radius: 16px; }
+.td-box legend { padding: 0 6px; font-weight: 700; }
+.td-box .s-input { min-width: 0; }
+.td-box .s-field { display: grid; gap: 6px; min-width: 0; }
+.td-reminder { display: grid; gap: 8px; }
+.td-ref { font-weight: 700; letter-spacing: 0.06em; }
+.td-open { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+
 .t-saved {
   margin: 12px 0 0;
   padding: 10px 12px;

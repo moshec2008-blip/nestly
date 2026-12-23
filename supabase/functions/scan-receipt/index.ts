@@ -85,6 +85,56 @@ const listSchema = {
   required: ["items"],
 };
 
+// A travel document (flight ticket, hotel or car booking, insurance, entry ticket).
+const travelPrompt = `You read one travel document of a family: a flight e-ticket, a hotel, car or train
+booking, travel insurance or an entry ticket. Copy exactly what is printed; never guess, never compute and
+never fill in anything that is not on the document - leave text empty and numbers 0 instead.
+flights: every flight segment in order, outbound and return. Dates and times are the LOCAL times printed for
+each airport - do not convert them. When the arrival date is not printed, use the departure date, or the next
+day when the arrival is clearly after midnight. from and to are IATA airport codes; fromCity and toCity are
+city names in Hebrew; fromZone and toZone are the IANA time zones of the airports. durationMinutes only if a
+duration is printed. bookingRef is the reservation code (PNR), not the ticket number. baggage: a short Hebrew
+description of what is included (0PC means no checked bag is included: write "ללא מזוודה בבטן המטוס").
+title: a short Hebrew name, e.g. "טיסה לרומא" or the hotel's name. total is the final amount for the whole
+document including taxes, and currency is its ISO code. issueDate is when it was issued or paid.
+startDate and endDate are the first and last day it covers. If it is not a travel document, set isTravel false.`;
+const text = { type: "STRING" };
+const travelSchema = {
+  type: "OBJECT",
+  properties: {
+    isTravel: { type: "BOOLEAN" },
+    kind: { type: "STRING", enum: ["flight", "stay", "transport", "ticket", "insurance", "other"] },
+    title: text,
+    bookingRef: text,
+    passengers: { type: "ARRAY", items: text },
+    baggage: text,
+    issueDate: { type: "STRING", description: "YYYY-MM-DD" },
+    startDate: { type: "STRING", description: "YYYY-MM-DD" },
+    endDate: { type: "STRING", description: "YYYY-MM-DD" },
+    total: { type: "NUMBER" },
+    currency: { type: "STRING", description: "ISO 4217 code, e.g. USD" },
+    flights: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          number: { type: "STRING", description: "e.g. LY001" },
+          from: text, fromCity: text, fromZone: text,
+          to: text, toCity: text, toZone: text,
+          terminal: { type: "STRING", description: "Departure terminal only" },
+          departDate: { type: "STRING", description: "YYYY-MM-DD" },
+          departTime: { type: "STRING", description: "HH:MM, 24 hours" },
+          arriveDate: { type: "STRING", description: "YYYY-MM-DD" },
+          arriveTime: { type: "STRING", description: "HH:MM, 24 hours" },
+          durationMinutes: { type: "NUMBER" },
+        },
+        required: ["number", "from", "fromCity", "to", "toCity", "departDate", "departTime", "arriveDate", "arriveTime"],
+      },
+    },
+  },
+  required: ["isTravel", "kind", "title", "total", "currency", "flights"],
+};
+
 // Fast answers: receipts need reading, not long reasoning.
 function thinkingFor(model: string) {
   return model.startsWith("gemini-3") ? { thinkingLevel: "minimal" } : { thinkingBudget: 0 };
@@ -158,6 +208,7 @@ Deno.serve(async (req) => {
   }
 
   const listMode = body.mode === "list";
+  const travelMode = body.mode === "travel";
 
   // 3. The family's daily limit on automatic reading.
   const limitMessage = await aiLimitMessage(supabase, "קבלות");
@@ -176,7 +227,7 @@ Deno.serve(async (req) => {
             {
               role: "user",
               parts: [
-                { text: listMode ? (images.length > 1 ? `${listPrompt}\n\nThese photos are consecutive parts of ONE list: return one combined list.` : listPrompt) : images.length > 1 ? `${prompt}\n\nThese ${images.length} photos are consecutive parts of ONE long receipt, in order from top to bottom. Consecutive photos OVERLAP: a line that appears at the bottom of one photo and again at the top of the next is the SAME line - count it once. Return one combined receipt; the final total and the date are usually in the last photo.` : prompt },
+                { text: travelMode ? travelPrompt : listMode ? (images.length > 1 ? `${listPrompt}\n\nThese photos are consecutive parts of ONE list: return one combined list.` : listPrompt) : images.length > 1 ? `${prompt}\n\nThese ${images.length} photos are consecutive parts of ONE long receipt, in order from top to bottom. Consecutive photos OVERLAP: a line that appears at the bottom of one photo and again at the top of the next is the SAME line - count it once. Return one combined receipt; the final total and the date are usually in the last photo.` : prompt },
                 ...images.map((item) => ({ inlineData: { mimeType: item.mimeType, data: item.data } })),
               ],
             },
@@ -184,7 +235,7 @@ Deno.serve(async (req) => {
           generationConfig: {
             temperature: 0,
             responseMimeType: "application/json",
-            responseSchema: listMode ? listSchema : schema,
+            responseSchema: travelMode ? travelSchema : listMode ? listSchema : schema,
             thinkingConfig: thinkingFor(model),
           },
         }),
@@ -213,10 +264,10 @@ Deno.serve(async (req) => {
     const parts: Array<{ text?: string; thought?: boolean }> = result?.candidates?.[0]?.content?.parts ?? [];
     const text = parts.filter((part) => !part.thought && part.text).map((part) => part.text).pop() ?? "";
     const parsed = JSON.parse(text);
-    parsed.items = mergeItems(parsed.items);
+    if (!travelMode) parsed.items = mergeItems(parsed.items);
     return json({ ok: true, model, ms: Date.now() - started, analysis: parsed });
   } catch {
     console.log(`scan unreadable answer model=${model}`);
-    return json({ error: "provider", message: "לא הצלחנו לקרוא את הקבלה. נסו צילום ברור יותר." }, 502);
+    return json({ error: "provider", message: travelMode ? "לא הצלחנו לקרוא את המסמך." : "לא הצלחנו לקרוא את הקבלה. נסו צילום ברור יותר." }, 502);
   }
 });

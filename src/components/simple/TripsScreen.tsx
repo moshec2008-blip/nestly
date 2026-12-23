@@ -7,6 +7,7 @@ import { formatFriendlyDate, formatMoney, formatMoneyExact, todayIso } from "@/c
 import { Icon } from "@/components/simple/icons";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
+import TripDocs from "@/components/simple/TripDocs";
 import TripImport from "@/components/simple/TripImport";
 import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
 import { currencyName, formatForeign, formatRate } from "@/components/simple/currency";
@@ -290,6 +291,8 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
         ) : null}
       </section>
 
+      <TripDocs trip={trip} canEdit={canEdit} />
+
       {canEdit && (
         <>
           <div className="s-row-2">
@@ -398,7 +401,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
                 type="button"
                 className="s-text-button s-text-danger s-center"
                 onClick={() => {
-                  if (window.confirm(`למחוק את "${trip.name}"? ההוצאות יישארו בכספים, רק בלי שיוך לטיול.`)) {
+                  if (window.confirm(`למחוק את "${trip.name}"? ההוצאות יישארו בכספים, רק בלי שיוך לטיול.${trip.docs?.length ? " מסמכי הטיול לא יהיו זמינים יותר באפליקציה." : ""}`)) {
                     removeTrip(trip.id);
                     onBack();
                   }
