@@ -24,7 +24,7 @@ import { findMatchingExpense } from "@/components/simple/statementImport";
 import { splitInstallments } from "@/components/simple/installments";
 import { splitStuckPrice } from "@/components/simple/productMatch";
 import InstallmentsPicker from "@/components/simple/InstallmentsPicker";
-import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
+import { AmountField, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
 import { TRIP_CATEGORIES, TRIP_MONTH_CATEGORY, guessTripCategory } from "@/components/simple/trips";
 import { Chips, Sheet, leavingSheet, handOverSheet } from "@/components/simple/ui";
 import { Icon } from "@/components/simple/icons";
@@ -175,7 +175,6 @@ export default function ScanReceipt({
   const [installments, setInstallments] = useState(1);
   const [askInstallments, setAskInstallments] = useState(false);
   const fx = useCurrencyChoice(tripCurrency ?? "ILS");
-  const [askCurrency, setAskCurrency] = useState(false);
   const [linkedOnSave, setLinkedOnSave] = useState(false);
   const { transactions, update } = useMoney();
   const [tripCategory, setTripCategory] = useState("אחר");
@@ -829,24 +828,8 @@ export default function ScanReceipt({
 
             {saveExpense && !linking && (
               <>
-                <label className="s-amount" data-type="expense">
-                  <span aria-hidden="true">{fx.symbol}</span>
-                  <input
-                    id="scan-amount"
-                    inputMode="decimal"
-                    value={amount}
-                    onChange={(event) => setAmount(event.target.value)}
-                    aria-label="סכום"
-                  />
-                </label>
+                <AmountField choice={fx} id="scan-amount" value={amount} onChange={(event) => setAmount(event.target.value)} />
                 <RateLine choice={fx} amount={value} date={date} />
-                {fx.foreign || askCurrency ? (
-                  <CurrencyChips id="scan-currency-label" choice={fx} />
-                ) : (
-                  <button type="button" className="s-text-button" onClick={() => setAskCurrency(true)}>
-                    שולם במטבע אחר?
-                  </button>
-                )}
                 <input
                   id="scan-title"
                   className="s-input"

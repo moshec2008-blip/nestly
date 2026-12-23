@@ -3093,13 +3093,13 @@ h3 .s-icon {
 .td-route strong { font-size: 1.4rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .td-line { flex: 1; text-align: center; color: var(--s-ink-soft); border-bottom: 1px dashed currentColor; line-height: 1; padding-bottom: 6px; transform: scaleX(-1); }
 .td-flight .s-row-sub { margin: 6px 0 0; }
-.td-box { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--s-line); border-radius: 16px; }
+.td-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--s-line); border-radius: 16px; }
 .td-box legend { padding: 0 6px; font-weight: 700; }
 .td-box .s-input { min-width: 0; }
 .td-box .s-field { display: grid; gap: 6px; min-width: 0; }
 .td-reminder { display: grid; gap: 8px; }
 .td-ref { font-weight: 700; letter-spacing: 0.06em; }
-.td-open { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+.td-open { display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
 
 .t-saved {
   margin: 12px 0 0;
@@ -3484,13 +3484,13 @@ h3 .s-icon {
   }
 }
 /* Another currency: chips for the common ones, a list for the rest, the rate in one quiet line */
-.s-currency-row {
-  display: grid;
-  gap: 8px;
-}
-.s-currency-other {
-  max-width: 220px;
-}
+/* The currency sits beside the amount: a pill that opens the phone's own list. */
+.s-currency-pick { flex-shrink: 0; max-width: 46%; min-height: 48px; padding: 0 14px; border: 1px solid var(--s-line); border-radius: 999px; background: var(--s-accent-soft); color: var(--s-ink); font: inherit; font-size: 17px; font-weight: 700; text-overflow: ellipsis; cursor: pointer; }
+.s-currency-pick:disabled { opacity: 0.6; cursor: default; }
+.s-button-lines { display: grid; justify-items: center; line-height: 1.35; }
+.s-button-lines small { font-size: 0.82em; font-weight: 500; color: var(--s-ink-soft); }
+.s-edit-tx .s-amount, .td-box .s-amount { font-size: 30px; }
+
 .s-rate {
   display: grid;
   gap: 4px;

@@ -9,8 +9,8 @@ import ScanReceipt from "@/components/simple/ScanReceipt";
 import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
 import TripDocs from "@/components/simple/TripDocs";
 import TripImport from "@/components/simple/TripImport";
-import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
-import { currencyName, formatForeign, formatRate } from "@/components/simple/currency";
+import { AmountField, CurrencySelect, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
+import { formatForeign, formatRate } from "@/components/simple/currency";
 import {
   TRIP_CATEGORIES,
   TRIP_MONTH_CATEGORY,
@@ -106,8 +106,15 @@ function TripForm({ trip, onDone }: { trip?: Trip; onDone: (id: string) => void 
           <input className="s-input" type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
         </label>
       </div>
-      <CurrencyChips id="trip-currency-label" choice={currency} />
-      <p className="s-hint">הוצאות בטיול יירשמו במטבע הזה ויומרו לשקלים לפי השער של היום. התקציב — בשקלים.</p>
+      <label className="s-field">
+        <span className="s-label">באיזה מטבע משלמים בדרך כלל?</span>
+        <CurrencySelect choice={currency} label="מטבע הטיול" />
+      </label>
+      <p className="s-hint">
+        {trip
+          ? "ישפיע על הוצאות חדשות. כדי לתקן מטבע של הוצאה שכבר נרשמה, לוחצים עליה ואז על ״עריכת ההוצאה״. התקציב — בשקלים."
+          : "זה המטבע שיוצע בכל הוצאה, ואפשר להחליף אותו ליד הסכום. התקציב — בשקלים."}
+      </p>
       <button type="submit" className="s-primary" disabled={!name.trim()}>
         {trip ? "שמירה" : "יצירת הטיול"}
       </button>
@@ -152,10 +159,7 @@ function TripExpenseForm({ tripId, currency, apart, onDone }: { tripId: string; 
 
   return (
     <form className="s-form" onSubmit={submit}>
-      <label className="s-amount" data-type="expense">
-        <span aria-hidden="true">{fx.symbol}</span>
-        <input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} aria-label={fx.foreign ? `סכום ב${currencyName(fx.currency)}` : "סכום"} placeholder="0" autoFocus />
-      </label>
+      <AmountField choice={fx} value={amount} onChange={(event) => setAmount(event.target.value)} autoFocus />
       <div className="s-count-row">
         <span className="s-label" id="trip-count-label">{count === 1
             ? "כמה? (למשל כרטיסים)"
@@ -189,7 +193,6 @@ function TripExpenseForm({ tripId, currency, apart, onDone }: { tripId: string; 
         aria-label="פירוט"
       />
       <input className="s-input" type="date" value={date} onChange={(event) => setDate(event.target.value)} aria-label="תאריך" />
-      <CurrencyChips id="trip-expense-currency" choice={fx} />
       <button type="submit" className="s-primary" disabled={!(total > 0) || !fx.ready}>
         הוספה לטיול
       </button>

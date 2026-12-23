@@ -22,6 +22,13 @@ describe("editing an expense", () => {
     expect(patch.title).toBe("טיסה");
     expect(patch.notes).toBeUndefined();
   });
+  it("corrects a wrong currency, both ways", () => {
+    const usd = { currency: "USD", amount: 1000, rate: 3.5 };
+    expect(editPatch(base, { amount: 1000, title: "", date: "", notes: "" }, { shekels: 3500, foreign: usd })).toMatchObject({ amount: 3500, foreign: usd });
+    const back = { ...base, ...editPatch({ ...base, amount: 3500, foreign: usd }, { amount: 1000, title: "", date: "", notes: "" }, { shekels: 1000 }) };
+    expect(back.amount).toBe(1000);
+    expect(back.foreign).toBeUndefined();
+  });
   it("never changes the amount of one installment", () => {
     const item = { ...base, installment: { group: "g", index: 1, count: 3, total: 3000 } } as FinanceTransaction;
     expect(editPatch(item, { amount: 5, title: "x", date: "2026-12-01", notes: "" }).amount).toBeUndefined();

@@ -5,15 +5,15 @@ const axe = (() => { try { return fs.readFileSync(process.env.AXE_PATH || '', 'u
 const K = (k) => 'nestly:preview:' + k;
 const FIN = K('beit-cohen-shor-finance-transactions'), TRIPS = K('beit-cohen-shor-finance-trips'), TASKS = K('beit-cohen-shor-family-tasks');
 let fails = 0;
-const check = (ok, label, extra = '') => { if (!ok) fails++; console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${extra ? ' — ' + extra : ''}`); };
 const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
-const TICKET = { isTravel: true, kind: 'flight', title: 'טיסה לקרקוב', bookingRef: 'ABC123', passengers: ['ISRAELI ISRAEL'], baggage: 'ללא מזוודה בבטן המטוס', issueDate: day(-1), total: 400.5, currency: 'USD', flights: [
+const ticket = () => ({ isTravel: true, kind: 'flight', title: 'טיסה לקרקוב', bookingRef: 'ABC123', passengers: ['ISRAELI ISRAEL'], baggage: 'ללא מזוודה בבטן המטוס', issueDate: day(-1), total: 400.5, currency: 'USD', flights: [
   { number: 'XX101', from: 'TLV', fromCity: 'תל אביב', to: 'KRK', toCity: 'קרקוב', terminal: 'TERMINAL 3', departDate: day(20), departTime: '05:40', arriveDate: day(20), arriveTime: '08:35', durationMinutes: 235 },
-  { number: 'XX102', from: 'KRK', fromCity: 'קרקוב', to: 'TLV', toCity: 'תל אביב', departDate: day(24), departTime: '23:55', arriveDate: day(25), arriveTime: '04:25', durationMinutes: 210 } ] };
+  { number: 'XX102', from: 'KRK', fromCity: 'קרקוב', to: 'TLV', toCity: 'תל אביב', departDate: day(24), departTime: '23:55', arriveDate: day(25), arriveTime: '04:25', durationMinutes: 210 } ] });
 (async () => {
   const b = await chromium.launch();
-  for (const scheme of ['light', 'dark']) {
-    console.log('==', scheme);
+  await Promise.all(['light', 'dark'].map(async (scheme) => {
+    const TICKET = ticket();
+    const check = (ok, label, extra = '') => { if (!ok) fails++; console.log(`${ok ? 'PASS' : 'FAIL'} ${scheme}: ${label}${!ok && extra ? ' — ' + extra : ''}`); };
     const ctx = await b.newContext({ ...devices['iPhone 14'], colorScheme: scheme });
     await ctx.route('**/functions/v1/exchange-rates', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rates: { USD: 3 }, date: day(-1), sources: ['בנק ישראל'] }) }));
     let ok = true, mode = '';
@@ -39,7 +39,7 @@ const TICKET = { isTravel: true, kind: 'flight', title: 'טיסה לקרקוב',
     check((await get(FIN)).length === 0 && !(await get(TRIPS))[0].docs, 'nothing kept before approval');
     check(await p.isVisible('text=משך הטיסה 3:55') && await p.isVisible('text=משך הטיסה 3:30'), 'durations by local clocks');
     await p.screenshot({ path: `e2e/out/trip-docs-review-${scheme}.png`, fullPage: false }); await a11y('review');
-    check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.td-box input')].every(i => { const r = i.getBoundingClientRect(), f = i.closest('.td-box').getBoundingClientRect(); return r.left >= f.left - 1 && r.right <= f.right + 1; })), 'fields fit the screen');
+    check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.td-box input')].every(i => { const r = i.getBoundingClientRect(), f = i.closest('.td-box').getBoundingClientRect(); return r.left >= f.left - 1 && r.right <= f.right + 1; })), 'fields fit the screen', JSON.stringify(await p.evaluate(() => [innerWidth, document.documentElement.scrollWidth, ...[...document.querySelectorAll('.td-box input')].map(i => [i.ariaLabel, Math.round(i.getBoundingClientRect().left), Math.round(i.getBoundingClientRect().right), Math.round(i.closest('.td-box').getBoundingClientRect().left)].join())])));
     await p.click('text=שמירה בטיול'); await p.waitForSelector('text=הטיסה הבאה');
     const [tx] = await get(FIN), [trip] = await get(TRIPS), tasks = await get(TASKS);
     check(tx?.amount === 1201.5 && tx.foreign?.amount === 400.5 && tx.tripCategory === 'טיסות' && tx.tripId === 't1', 'expense in shekels and dollars', JSON.stringify(tx));
@@ -63,8 +63,21 @@ const TICKET = { isTravel: true, kind: 'flight', title: 'טיסה לקרקוב',
     check(await p.isVisible('text=עמוס כרגע'), 'reading failed: can still be filled by hand');
     await p.fill('input[placeholder="למשל: טיסה לרומא"]', 'ביטוח'); await p.click('text=שמירה בטיול'); await p.waitForTimeout(500);
     check((await get(TRIPS))[0].docs.length === 2 && (await get(FIN)).length === 1, 'kept with no expense');
+    // three files of one booking: each gets its own name, and a nameless kept document can be named later
+    ok = true; Object.assign(TICKET, { kind: 'transport', title: 'השכרת רכב XX בקרקוב', bookingRef: 'R1', flights: [], total: 0, files: ['שובר השכרה', 'אישור תשלום', 'תנאי ביטוח'] });
+    await p.setInputFiles('input[aria-label="קובץ של מסמך נסיעה"]', [1, 2, 3].map((n) => ({ ...pdf, name: n + '.pdf' }))); await p.waitForSelector('text=שמירה בטיול');
+    check(await p.inputValue('input[aria-label="שם קובץ 1"]') === 'שובר השכרה', 'AI names each file');
+    await p.fill('input[aria-label="שם קובץ 2"]', 'חשבונית'); await p.click('text=שמירה בטיול'); await p.waitForTimeout(500);
+    await p.click('.s-row:has-text("השכרת רכב XX")'); await p.waitForSelector('a.td-open');
+    check((await p.locator('a.td-open').allInnerTexts()).map((t) => t.trim()).join() === 'שובר השכרה,חשבונית,תנאי ביטוח', 'files are listed by name');
+    await p.waitForTimeout(300); await p.screenshot({ path: `e2e/out/trip-docs-files-${scheme}.png` }); await a11y('named files');
+    await p.evaluate((K) => { const t = JSON.parse(localStorage.getItem(K)); for (const d of t[0].docs) if (d.files.length === 3) { delete d.fileNames; d.title = 'השכרת רכב'; } localStorage.setItem(K, JSON.stringify(t)); }, TRIPS);
+    await p.reload({ waitUntil: 'networkidle' }); await p.click('.s-row:has-text("השכרת רכב")'); await p.click('text=עריכת המסמך'); await p.click('text=שה־AI ייתן שמות');
+    await p.waitForFunction(() => document.querySelector('input[aria-label="שם קובץ 3"]').value === 'תנאי ביטוח'); await a11y('naming'); await p.screenshot({ path: `e2e/out/trip-docs-naming-${scheme}.png` });
+    await p.click('text=שמירת השינויים'); await p.waitForTimeout(300);
+    check((await get(TRIPS))[0].docs.some((d) => d.title === 'השכרת רכב XX בקרקוב' && d.fileNames?.[0] === 'שובר השכרה'), 'an old document gets names');
     check(!errs.length, 'no page errors', errs.join('|'));
     await ctx.close();
-  }
+  }));
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

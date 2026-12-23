@@ -49,6 +49,8 @@ export type TripDoc = {
   flights: TripFlight[];
   /** The original file (see receiptPhotos.ts). */
   files: string[];
+  /** What each file is ("שובר השכרה"), in the same order. */
+  fileNames?: string[];
   expenseId?: string;
   taskIds?: string[];
   addedAt: string;
@@ -167,6 +169,7 @@ export type ReadDoc = {
   total: number;
   currency: string;
   flights: TripFlight[];
+  fileNames: string[];
 };
 
 const text = (value: unknown, max = 80) => (typeof value === "string" ? value.trim().slice(0, max) : "");
@@ -175,9 +178,9 @@ const text = (value: unknown, max = 80) => (typeof value === "string" ? value.tr
  * On a flight home the only terminal printed is often the arrival one at Ben Gurion, and the reading
  * hands it to the airport abroad. Better no terminal (the original has it) than a wrong one.
  */
-function departureTerminal(value: string, to: string): string | undefined {
+function departureTerminal(value: string, to: string, arrival: string): string | undefined {
   const name = value.replace(/^(terminal|טרמינל)\s*/i, "").trim();
-  return !name || (to === "TLV" && /^[13]$/.test(name)) ? undefined : name;
+  return !name || (to === "TLV" && !arrival && /^[13]$/.test(name)) ? undefined : name;
 }
 
 /** The reading is only a proposal: anything malformed becomes empty, for the family to fill. */
@@ -194,7 +197,7 @@ export function cleanReading(raw: Record<string, unknown> | null | undefined): R
         to,
         fromCity: text(item.fromCity) || from,
         toCity: text(item.toCity) || to,
-        terminal: departureTerminal(text(item.terminal, 12), to),
+        terminal: departureTerminal(text(item.terminal, 12), to, text(item.arriveTerminal, 12)),
         departDate: isDate(item.departDate) ? item.departDate : "",
         departTime: isTime(item.departTime) ? item.departTime : "",
         arriveDate: isDate(item.arriveDate) ? item.arriveDate : "",
@@ -219,6 +222,7 @@ export function cleanReading(raw: Record<string, unknown> | null | undefined): R
     total: total > 0 ? Math.round(total * 100) / 100 : 0,
     currency: /^[A-Z]{3}$/.test(currency) ? currency : "ILS",
     flights,
+    fileNames: (Array.isArray(raw?.files) ? raw.files : []).slice(0, 6).map((name) => text(name, 60)),
   };
 }
 
@@ -288,6 +292,11 @@ export function tripDocs(trip: Trip): TripDoc[] {
   );
 }
 
+/** What to call one of the document's files. */
+export function fileName(doc: Pick<TripDoc, "files" | "fileNames">, index: number): string {
+  return doc.fileNames?.[index]?.trim() || (doc.files.length > 1 ? `קובץ ${index + 1}` : "המסמך המקורי");
+}
+
 /** The next flight that has not left yet. */
 export function nextFlight(docs: TripDoc[], nowMs: number): { flight: TripFlight; doc: TripDoc; at: number } | null {
   const all = docs.flatMap((doc) =>
@@ -306,7 +315,7 @@ export function saveTripDoc(tripId: string, doc: TripDoc): boolean {
       const ends = trip.endDate || doc.endDate;
       return {
         ...trip,
-        docs: [...tripDocs(trip), doc],
+        docs: tripDocs(trip).some((item) => item.id === doc.id) ? tripDocs(trip).map((item) => (item.id === doc.id ? doc : item)) : [...tripDocs(trip), doc],
         startDate: starts || undefined,
         endDate: ends && (!starts || ends >= starts) ? ends : trip.endDate,
       };
@@ -337,12 +346,17 @@ export function addReminders(items: Suggestion[], createdBy: string): string[] {
   return tasks.map((task) => task.id);
 }
 
+/** Take away a document's reminders that were not done yet. */
+export function removeReminders(taskIds: string[] | undefined) {
+  const ids = new Set(taskIds ?? []);
+  if (ids.size) mutate<FamilyTask>(storageKeys.tasks, isFamilyTask, (current) => current.filter((task) => !ids.has(task.id) || task.status === "done"));
+}
+
 /** Remove the document and its open reminders. The expense stays: the money was paid. */
 export function removeTripDoc(tripId: string, doc: TripDoc) {
   mutate<Trip>(storageKeys.financeTrips, isTrip, (current) =>
     current.map((trip) => (trip.id === tripId ? { ...trip, docs: tripDocs(trip).filter((item) => item.id !== doc.id) } : trip))
   );
-  const ids = new Set(doc.taskIds ?? []);
-  if (ids.size) mutate<FamilyTask>(storageKeys.tasks, isFamilyTask, (current) => current.filter((task) => !ids.has(task.id) || task.status === "done"));
+  removeReminders(doc.taskIds);
 }
 

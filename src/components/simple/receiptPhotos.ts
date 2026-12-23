@@ -120,6 +120,20 @@ export async function receiptPhotoUrl(path: string): Promise<string> {
   return data.signedUrl;
 }
 
+/** A stored original, ready to be read again. */
+export async function loadReceiptPhoto(path: string): Promise<PhotoPage> {
+  const response = await fetch(await receiptPhotoUrl(path));
+  if (!response.ok) throw new Error("missing");
+  const blob = await response.blob();
+  const url = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+  return { data: url.split(",")[1] ?? "", mimeType: blob.type || (/\.pdf(\.enc)?$/.test(path) ? "application/pdf" : "image/jpeg") };
+}
+
 /** Delete stored originals (a travel document the family removed). */
 export async function removeReceiptPhotos(paths: string[]): Promise<void> {
   const local = paths.filter((path) => path.startsWith("local:"));

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type InputHTMLAttributes } from "react";
 import {
   MAIN_CURRENCIES,
   OTHER_CURRENCIES,
@@ -12,17 +12,18 @@ import {
   type Foreign,
 } from "@/components/simple/currency";
 import { formatFriendlyDate, formatMoney } from "@/components/simple/format";
-import { Chips } from "@/components/simple/ui";
 
 /** The currency an amount was paid in, and the rate to shekels — one hook for every form. */
-export function useCurrencyChoice(initial = "ILS") {
+export function useCurrencyChoice(initial = "ILS", recorded?: Foreign) {
   const [currency, setCurrencyState] = useState(initial);
   const [typed, setTyped] = useState("");
   const foreign = currency !== "ILS";
   const { table, loading } = useRates(foreign);
   const official = foreign ? table?.rates[currency] : undefined;
   const typedRate = Number(typed.replace(",", "."));
-  const rate = foreign ? (typedRate > 0 ? typedRate : (official ?? 0)) : 1;
+  // Editing something already written down: its own rate stays until the currency or the rate is changed.
+  const kept = recorded && recorded.currency === currency && !(typedRate > 0) ? recorded.rate : undefined;
+  const rate = foreign ? (typedRate > 0 ? typedRate : (kept ?? official ?? 0)) : 1;
 
   return {
     currency,
@@ -31,6 +32,8 @@ export function useCurrencyChoice(initial = "ILS") {
     official,
     table,
     loading,
+    /** The rate in use is the one already recorded. */
+    kept: kept !== undefined,
     typed,
     setTyped,
     /** Waiting for a rate the family can still type. */
@@ -50,33 +53,35 @@ export function useCurrencyChoice(initial = "ILS") {
 
 export type CurrencyChoiceState = ReturnType<typeof useCurrencyChoice>;
 
-/** ₪ $ € £ and the rest in a list. */
-export function CurrencyChips({ id, choice }: { id: string; choice: CurrencyChoiceState }) {
-  const isOther = !(MAIN_CURRENCIES as readonly string[]).includes(choice.currency);
+/** The currency, as one small list: the phone's own picker, always in sight. */
+export function CurrencySelect({ choice, label = "מטבע", className = "s-input", disabled }: { choice: CurrencyChoiceState; label?: string; className?: string; disabled?: boolean }) {
+  const option = (code: string) => (
+    <option key={code} value={code}>
+      {currencySymbol(code) === code ? "" : `${currencySymbol(code)} `}
+      {currencyName(code)}
+    </option>
+  );
   return (
-    <>
-      <p className="s-label" id={id}>באיזה מטבע?</p>
-      <div className="s-currency-row" aria-labelledby={id}>
-        <Chips
-          options={MAIN_CURRENCIES.map((code) => ({ id: code as string, label: `${currencySymbol(code)} ${currencyName(code)}` }))}
-          value={isOther ? "" : choice.currency}
-          onChange={choice.setCurrency}
-        />
-        <select
-          className="s-input s-currency-other"
-          aria-label="מטבע אחר"
-          value={isOther ? choice.currency : ""}
-          onChange={(event) => event.target.value && choice.setCurrency(event.target.value)}
-        >
-          <option value="">מטבע אחר…</option>
-          {OTHER_CURRENCIES.map((code) => (
-            <option key={code} value={code}>
-              {currencyName(code)} ({code})
-            </option>
-          ))}
-        </select>
-      </div>
-    </>
+    <select className={className} aria-label={label} value={choice.currency} disabled={disabled} onChange={(event) => choice.setCurrency(event.target.value)}>
+      {MAIN_CURRENCIES.map(option)}
+      <optgroup label="מטבעות נוספים">{OTHER_CURRENCIES.map(option)}</optgroup>
+      {![...MAIN_CURRENCIES, ...OTHER_CURRENCIES].includes(choice.currency) && option(choice.currency)}
+    </select>
+  );
+}
+
+/** The big amount with its currency right beside it — the same in every form. */
+export function AmountField({
+  choice,
+  type = "expense",
+  disabled,
+  ...input
+}: { choice: CurrencyChoiceState; type?: "expense" | "income" } & InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <div className="s-amount" data-type={type}>
+      <input inputMode="decimal" aria-label={choice.foreign ? `סכום ב${currencyName(choice.currency)}` : "סכום"} placeholder="0" disabled={disabled} {...input} type="text" />
+      <CurrencySelect choice={choice} className="s-currency-pick" disabled={disabled} />
+    </div>
   );
 }
 
@@ -87,7 +92,7 @@ export function RateLine({ choice, amount, date }: { choice: CurrencyChoiceState
   const source = choice.table?.sources?.[0];
   const rateDate = choice.table?.date;
   // The official rate is of one day; for an expense on another day it is only an estimate.
-  const estimate = !choice.typed && Boolean(date && rateDate && date !== rateDate);
+  const estimate = !choice.typed && !choice.kept && Boolean(date && rateDate && date !== rateDate);
 
   return (
     <div className="s-rate" role="group" aria-label="המרה לשקלים">
@@ -99,9 +104,9 @@ export function RateLine({ choice, amount, date }: { choice: CurrencyChoiceState
                 = <strong>{formatMoney(toShekels(amount, choice.rate))}</strong> ·{" "}
               </>
             ) : null}
-            {choice.typed ? "לפי השער שהקלדתם" : estimate ? "אומדן לפי שער" : "לפי שער"} {formatRate(choice.rate)} ₪ ל־
+            {choice.typed ? "לפי השער שהקלדתם" : choice.kept ? "לפי השער שנרשם:" : estimate ? "אומדן לפי שער" : "לפי שער"} {formatRate(choice.rate)} ₪ ל־
             {choice.symbol}
-            {!choice.typed && source
+            {!choice.typed && !choice.kept && source
               ? ` (${source}${rateDate ? `, ${estimate ? `מ־${Number(rateDate.slice(8))}.${Number(rateDate.slice(5, 7))}` : formatFriendlyDate(rateDate)}` : ""})`
               : ""}
           </>
@@ -111,7 +116,7 @@ export function RateLine({ choice, amount, date }: { choice: CurrencyChoiceState
           "אין כרגע שער מעודכן — הקלידו את השער (כמה שקלים ליחידה)."
         )}
       </p>
-      {editing || (!choice.loading && !(choice.official && choice.official > 0)) ? (
+      {editing || (!choice.loading && !choice.kept && !(choice.official && choice.official > 0)) ? (
         <label className="s-field s-rate-field">
           <span className="s-label">שער (₪ ל־1 {currencyName(choice.currency)})</span>
           <input

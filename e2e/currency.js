@@ -28,11 +28,11 @@ const stored = (p) => p.evaluate((FIN) => JSON.parse(localStorage.getItem(FIN) |
   // trip in dollars
   await p.goto('http://localhost:3100/trips', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
   await p.click('text=טיול חדש'); await p.fill('input[placeholder="למשל: חופש בצפון"]', 'ניו יורק');
-  await p.click('.s-sheet .s-chip:has-text("דולר")'); await a11y(p, 'trip form');
+  await p.selectOption('.s-sheet select[aria-label="מטבע הטיול"]', 'USD'); await a11y(p, 'trip form');
   await p.click('text=יצירת הטיול'); await p.waitForTimeout(400);
   await p.click('text=הוצאה בטיול'); await p.waitForTimeout(300);
   await p.keyboard.type('100');
-  console.log('trip expense line:', clean(await p.locator('.s-sheet .s-rate-line').innerText()), '| symbol:', await p.locator('.s-sheet .s-amount span').innerText());
+  console.log('trip expense line:', clean(await p.locator('.s-sheet .s-rate-line').innerText()), '| symbol:', await p.locator('.s-sheet .s-currency-pick').inputValue());
   if (name === 'iPhone') await p.screenshot({ path: __dirname + '/out/currency-trip-iPhone.png' });
   await a11y(p, 'trip expense');
   await p.click('text=הוספה לטיול'); await p.waitForTimeout(300);
@@ -51,7 +51,7 @@ const stored = (p) => p.evaluate((FIN) => JSON.parse(localStorage.getItem(FIN) |
   // quick expense in euro on the money screen
   await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
   await p.click('.s-big-out'); await p.keyboard.type('20'); await p.keyboard.press('Enter'); await p.keyboard.type('ספר באמזון');
-  await p.click('.s-quick-details'); await p.click('.s-sheet .s-chip:has-text("אירו")');
+  await p.selectOption('.s-sheet .s-currency-pick', 'EUR');
   console.log('quick euro:', clean(await p.locator('.s-sheet .s-rate-line').innerText()), '| line:', clean(await p.locator('.s-quick-details').innerText()));
   await a11y(p, 'quick form euro');
   await p.click('.s-sheet button[type=submit]'); await p.waitForTimeout(300);
@@ -62,7 +62,7 @@ const stored = (p) => p.evaluate((FIN) => JSON.parse(localStorage.getItem(FIN) |
   // no rate available → the family types it
   ratesUp = false; await p.evaluate(() => localStorage.removeItem('nestly-exchange-rates'));
   await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(300);
-  await p.click('.s-big-out'); await p.keyboard.type('10'); await p.click('.s-quick-details'); await p.click('.s-sheet .s-chip:has-text("לירה שטרלינג")'); await p.waitForTimeout(600);
+  await p.click('.s-big-out'); await p.keyboard.type('10'); await p.selectOption('.s-sheet .s-currency-pick', 'GBP'); await p.waitForTimeout(600);
   console.log('offline:', clean(await p.locator('.s-sheet .s-rate-line').innerText()), '| save enabled before typing:', await p.locator('.s-sheet button[type=submit]').isEnabled());
   await p.fill('.s-rate-field input', '4.2'); await p.fill('#quick-money-title', 'מתנה');
   console.log('after typing:', clean(await p.locator('.s-sheet .s-rate-line').innerText()), '| enabled:', await p.locator('.s-sheet button[type=submit]').isEnabled());

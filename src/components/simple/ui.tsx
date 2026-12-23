@@ -58,6 +58,12 @@ function trackFocusOutsideSheets() {
 }
 
 /** Bottom sheet used for every "add" form: thumb-reachable, one job each. */
+const SAVED_EVENT = "nestly:sheet-saved";
+/** What was typed in the open sheet is saved, though the sheet stays open: closing it need not ask. */
+export function sheetSaved() {
+  window.dispatchEvent(new Event(SAVED_EVENT));
+}
+
 export function Sheet({
   open,
   title,
@@ -96,6 +102,10 @@ export function Sheet({
     };
     const sheetEl = sheetRef.current;
     sheetEl?.addEventListener("input", markDirty, true);
+    const markClean = () => {
+      dirtyRef.current = false;
+    };
+    window.addEventListener(SAVED_EVENT, markClean);
 
     // The browser's Back closes the sheet (and stays on this screen): the sheet is one history step.
     const token = ++sheetSeq;
@@ -177,6 +187,7 @@ export function Sheet({
       viewport?.removeEventListener("scroll", fit);
       document.removeEventListener("keydown", onKey);
       sheetEl?.removeEventListener("input", markDirty, true);
+      window.removeEventListener(SAVED_EVENT, markClean);
       window.removeEventListener("popstate", onPop);
       // Closed from inside (save, ×, Escape): take back the history step it added,
       // unless another sheet took it over or the app moved to another page.

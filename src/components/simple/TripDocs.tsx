@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getSyncedFamilyId } from "@/lib/familySync/syncEngine";
-import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
+import { AmountField, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
 import { addExpenseNow, useMoney, useMyName } from "@/components/simple/data";
 import { formatFriendlyDate, formatMoneyExact, todayIso } from "@/components/simple/format";
+import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
+import { formatForeign } from "@/components/simple/currency";
 import { Icon } from "@/components/simple/icons";
-import { receiptPhotoUrl, removeReceiptPhotos, saveReceiptPhotos } from "@/components/simple/receiptPhotos";
+import { loadReceiptPhoto, receiptPhotoUrl, removeReceiptPhotos, saveReceiptPhotos } from "@/components/simple/receiptPhotos";
 import { toJpegBase64 } from "@/components/simple/ScanReceipt";
 import { sendForReading } from "@/components/simple/scanTransport";
 import { TRIP_MONTH_CATEGORY, type Trip } from "@/components/simple/trips";
@@ -15,11 +17,13 @@ import {
   addReminders,
   alertIsSilenced,
   cleanReading,
+  fileName,
   flightLooksWrong,
   flightMinutes,
   formatDuration,
   kindOf,
   nextFlight,
+  removeReminders,
   removeTripDoc,
   saveTripDoc,
   suggestReminders,
@@ -30,7 +34,7 @@ import {
   type TripDoc,
   type TripFlight,
 } from "@/components/simple/tripDocs";
-import { Chips, Sheet } from "@/components/simple/ui";
+import { Chips, Sheet, sheetSaved } from "@/components/simple/ui";
 import { useModuleAccess } from "@/components/simple/wealth";
 import { createUuid } from "@/utils/ids";
 
@@ -68,8 +72,20 @@ function FlightLine({ flight }: { flight: TripFlight }) {
   );
 }
 
-/** Review of what was read. Nothing is kept until "שמירה". */
-function DocReview({ trip, reading, pages, note, onDone }: { trip: Trip; reading: ReadDoc; pages: Page[]; note: string; onDone: () => void }) {
+/** Ask for a reading; null when there was no usable answer. */
+async function readTravel(pages: Page[], signal: AbortSignal): Promise<{ raw: Record<string, unknown> | null; message: string }> {
+  try {
+    const answer = await sendForReading({ mode: "travel", images: pages }, { signal });
+    const raw = answer.json?.analysis as Record<string, unknown> | undefined;
+    if (answer.status === 200 && raw) return { raw, message: "" };
+    return { raw: null, message: typeof answer.json?.message === "string" ? answer.json.message : "" };
+  } catch {
+    return { raw: null, message: "" };
+  }
+}
+
+/** Review of what was read, or a correction of a kept document (`doc`). Nothing is kept until "שמירה". */
+function DocReview({ trip, reading, pages, note, doc, onDone }: { trip: Trip; reading: ReadDoc; pages: Page[]; note: string; doc?: TripDoc; onDone: () => void }) {
   const me = useMyName();
   const { transactions } = useMoney();
   const tasksAccess = useModuleAccess("tasks", "edit");
@@ -78,10 +94,14 @@ function DocReview({ trip, reading, pages, note, onDone }: { trip: Trip; reading
   const [title, setTitle] = useState(reading.title);
   const [bookingRef, setBookingRef] = useState(reading.bookingRef);
   const [flights, setFlights] = useState(reading.flights);
-  const [reminders, setReminders] = useState<Suggestion[]>(() => suggestReminders(reading.flights, now));
+  const [reminders, setReminders] = useState<Suggestion[]>(() => (doc ? [] : suggestReminders(reading.flights, now)));
+  const [flightsChanged, setFlightsChanged] = useState(false);
   const [amount, setAmount] = useState(reading.total ? String(reading.total) : "");
   const [paidOn, setPaidOn] = useState(reading.issueDate && reading.issueDate <= todayIso() ? reading.issueDate : todayIso());
   const [expense, setExpense] = useState<string>("auto");
+  const fileCount = doc ? doc.files.length : pages.length;
+  const [fileNames, setFileNames] = useState<string[]>(() => Array.from({ length: fileCount }, (_, index) => reading.fileNames[index] ?? ""));
+  const [naming, setNaming] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const fx = useCurrencyChoice(reading.total ? reading.currency : (trip.currency ?? "ILS"));
@@ -96,18 +116,63 @@ function DocReview({ trip, reading, pages, note, onDone }: { trip: Trip; reading
       (fx.foreign ? item.foreign?.currency === fx.currency && Math.abs(item.foreign.amount - sum) < 0.01 : !item.foreign && Math.abs(item.amount - sum) < 0.01)
   );
   const expenseChoice = expense === "auto" ? (existing ? "link" : "new") : expense;
-  const sameDoc = tripDocs(trip).find((doc) => doc.kind === kind && bookingRef.trim() && doc.bookingRef === bookingRef.trim());
-  const willAdd = expenseChoice === "new" && sum > 0;
+  const sameDoc = tripDocs(trip).find((item) => item.id !== doc?.id && item.kind === kind && bookingRef.trim() && item.bookingRef === bookingRef.trim());
+  const willAdd = !doc && expenseChoice === "new" && sum > 0;
 
   function changeFlight(index: number, patch: Partial<TripFlight>) {
     const next = flights.map((flight, at) => (at === index ? { ...flight, ...patch, durationMinutes: undefined } : flight));
     setFlights(next);
+    setFlightsChanged(true);
     setReminders(suggestReminders(next, now));
   }
   const changeReminder = (key: string, patch: Partial<Suggestion>) =>
     setReminders((current) => current.map((item) => (item.key === key ? { ...item, ...patch } : item)));
 
+  /** Names for a document kept without them: its own files are read again. Only the name fields change. */
+  async function nameFiles(kept: TripDoc) {
+    setNaming(true);
+    setError("");
+    try {
+      const { raw, message } = await readTravel(await Promise.all(kept.files.map(loadReceiptPhoto)), new AbortController().signal);
+      const read = cleanReading(raw);
+      if (!raw || (!read.title && read.fileNames.length === 0)) throw new Error(message);
+      if (read.title) setTitle(read.title);
+      setFileNames((current) => current.map((name, index) => read.fileNames[index] || name));
+    } catch (problem) {
+      const message = problem instanceof Error && /[א-ת]/.test(problem.message) ? problem.message : "לא הצלחנו לקרוא את הקבצים.";
+      setError(`${message} אפשר לכתוב את השמות.`);
+    } finally {
+      setNaming(false);
+    }
+  }
+
+  /** Correct a kept document. The file and the expense stay; reminders move only with the flight. */
+  function saveChanges(kept: TripDoc) {
+    let taskIds = kept.taskIds;
+    if (flightsChanged && tasksAccess === "edit") {
+      removeReminders(kept.taskIds);
+      taskIds = addReminders(reminders.filter((item) => item.on), me);
+    }
+    const saved = saveTripDoc(trip.id, {
+      ...kept,
+      kind,
+      title: title.trim(),
+      bookingRef: bookingRef.trim() || undefined,
+      flights,
+      fileNames,
+      startDate: flights[0]?.departDate || kept.startDate,
+      endDate: flights[flights.length - 1]?.arriveDate || kept.endDate,
+      taskIds,
+    });
+    if (saved) {
+      sheetSaved();
+      onDone();
+    }
+    else setError("השמירה במכשיר נכשלה. ייתכן שאין מספיק מקום פנוי.");
+  }
+
   async function save() {
+    if (doc) return saveChanges(doc);
     setSaving(true);
     setError("");
     const id = createUuid();
@@ -147,6 +212,7 @@ function DocReview({ trip, reading, pages, note, onDone }: { trip: Trip; reading
       endDate: flights[flights.length - 1]?.arriveDate || reading.endDate || undefined,
       flights,
       files,
+      fileNames,
       expenseId,
       taskIds,
       addedAt: new Date().toISOString(),
@@ -177,6 +243,27 @@ function DocReview({ trip, reading, pages, note, onDone }: { trip: Trip; reading
         <input className="s-input" dir="ltr" value={bookingRef} onChange={(event) => setBookingRef(event.target.value)} autoCapitalize="characters" />
       </label>
 
+      {(fileCount > 1 || (doc && fileCount > 0)) && (
+        <fieldset className="td-box">
+          <legend>{fileCount > 1 ? "שמות הקבצים" : "שם הקובץ"}</legend>
+          {fileNames.map((name, index) => (
+            <input
+              key={index}
+              className="s-input"
+              aria-label={`שם קובץ ${index + 1}`}
+              placeholder={`קובץ ${index + 1} — מה יש בו?`}
+              value={name}
+              onChange={(event) => setFileNames((current) => current.map((item, at) => (at === index ? event.target.value : item)))}
+            />
+          ))}
+          {doc && (
+            <button type="button" className="s-secondary-button" disabled={naming} onClick={() => void nameFiles(doc)}>
+              {naming ? "קוראים את הקבצים…" : "✨ שה־AI ייתן שמות"}
+            </button>
+          )}
+        </fieldset>
+      )}
+
       {flights.map((flight, index) => (
         <fieldset key={index} className="td-box">
           <legend>
@@ -205,14 +292,12 @@ function DocReview({ trip, reading, pages, note, onDone }: { trip: Trip; reading
       ))}
       {reading.baggage && <p className="s-detail">כבודה: {reading.baggage}</p>}
 
+      {!doc && (
       <fieldset className="td-box">
         <legend>הוצאה בטיול</legend>
-        <label className="s-field">
-          <span className="s-label">סכום ששולם ({fx.symbol})</span>
-          <input className="s-input" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="אפשר להשאיר ריק" />
-        </label>
+        <p className="s-hint">המטבע מופיע ליד הסכום. לוחצים עליו כדי להחליף.</p>
+        <AmountField choice={fx} value={amount} onChange={(event) => setAmount(event.target.value)} />
         <RateLine choice={fx} amount={sum} date={paidOn} />
-        <CurrencyChips id="doc-currency" choice={fx} />
         <label className="s-field">
           <span className="s-label">תאריך התשלום</span>
           <input className="s-input" type="date" value={paidOn} onChange={(event) => setPaidOn(event.target.value || todayIso())} />
@@ -234,10 +319,12 @@ function DocReview({ trip, reading, pages, note, onDone }: { trip: Trip; reading
           </p>
         )}
       </fieldset>
+      )}
 
       {reminders.length > 0 && tasksAccess === "edit" && (
         <fieldset className="td-box">
           <legend>תזכורות</legend>
+          {doc && <p className="s-detail" role="status">שעת הטיסה השתנתה, ולכן התזכורות חושבו מחדש ויחליפו את הקודמות.</p>}
           <p className="s-hint">
             השעות הן הצעה מקובלת: צ׳ק־אין יממה לפני, ושדה התעופה שלוש שעות לפני. בדקו מה חברת התעופה דורשת. התראה לטלפון נשלחת שעה לפני, למי שהפעיל התראות.
           </p>
@@ -266,7 +353,7 @@ function DocReview({ trip, reading, pages, note, onDone }: { trip: Trip; reading
       {error && <p className="s-detail" role="alert">{error}</p>}
       {willAdd && !fx.ready && <p className="s-hint">חסר שער להמרה. אפשר להקליד שער, או לבחור ״לא לרשום״.</p>}
       <button type="button" className="s-primary" disabled={saving || !title.trim() || (willAdd && !fx.ready)} onClick={() => void save()}>
-        {saving ? "שומרים…" : "שמירה בטיול"}
+        {saving ? "שומרים…" : doc ? "שמירת השינויים" : "שמירה בטיול"}
       </button>
     </div>
   );
@@ -274,7 +361,8 @@ function DocReview({ trip, reading, pages, note, onDone }: { trip: Trip; reading
 
 /** One kept document: the facts, and the original one tap away. */
 function DocView({ trip, doc, canEdit, onClose }: { trip: Trip; doc: TripDoc; canEdit: boolean; onClose: () => void }) {
-  const { transactions } = useMoney();
+  const { transactions, update } = useMoney();
+  const [editing, setEditing] = useState(false);
   const [urls, setUrls] = useState<string[] | "failed" | null>(null);
   const [copied, setCopied] = useState(false);
   const expense = transactions.find((item) => item.id === doc.expenseId);
@@ -296,6 +384,24 @@ function DocView({ trip, doc, canEdit, onClose }: { trip: Trip; doc: TripDoc; ca
       window.clearInterval(timer);
     };
   }, [paths]);
+
+  if (editing) {
+    return (
+      <>
+        <DocReview
+          trip={trip}
+          doc={doc}
+          pages={[]}
+          note="מתקנים את הפרטים ושומרים. הקובץ המקורי לא משתנה."
+          reading={{ ...cleanReading(null), kind: doc.kind, title: doc.title, bookingRef: doc.bookingRef ?? "", flights: doc.flights, fileNames: doc.fileNames ?? [] }}
+          onDone={() => setEditing(false)}
+        />
+        <button type="button" className="s-text-button s-center" onClick={() => setEditing(false)}>
+          ביטול
+        </button>
+      </>
+    );
+  }
 
   return (
     <div className="s-form">
@@ -341,19 +447,34 @@ function DocView({ trip, doc, canEdit, onClose }: { trip: Trip; doc: TripDoc; ca
         {expense && (
           <div>
             <dt>בהוצאות הטיול</dt>
-            <dd>{formatMoneyExact(expense.amount)}</dd>
+            <dd>
+              {formatMoneyExact(expense.amount)}
+              {expense.foreign ? ` (${formatForeign(expense.foreign.amount, expense.foreign.currency)})` : ""}
+            </dd>
           </div>
         )}
       </dl>
       {Array.isArray(urls) ? (
-        urls.map((url, index) => (
+        <>
+        {urls.length > 1 && <p className="s-label">הקבצים — לחיצה פותחת את המקור</p>}
+        {urls.map((url, index) => (
           <a key={url} className="s-primary td-open" href={url} target="_blank" rel="noopener noreferrer">
-            פתיחת המסמך המקורי{urls.length > 1 ? ` — עמוד ${index + 1}` : ""}
+            <Icon name="file" size={20} /> {doc.files.length > 1 || doc.fileNames?.[index] ? fileName(doc, index) : "פתיחת המסמך המקורי"}
           </a>
-        ))
+        ))}
+        </>
       ) : (
         <p className="s-hint" role="status">{urls === "failed" ? "המסמך המקורי לא זמין כרגע. הפרטים שלמעלה זמינים גם בלי חיבור." : "מכינים את המסמך המקורי…"}</p>
       )}
+      {canEdit && (
+        <button type="button" className="s-secondary-button" onClick={() => setEditing(true)}>
+          <span className="s-button-lines">
+            עריכת המסמך
+            <small>{doc.flights.length ? "שמות, מספר הזמנה ושעות הטיסה" : "שמות, סוג ומספר הזמנה"}</small>
+          </span>
+        </button>
+      )}
+      {canEdit && expense && <ExpenseEditor key={expense.id} item={expense} onSave={(patch) => update(expense.id, patch)} />}
       {canEdit && (
         <button
           type="button"
@@ -411,20 +532,13 @@ export default function TripDocs({ trip, canEdit }: { trip: Trip; canEdit: boole
       setProblem("לא הצלחנו לפתוח את הקובץ. אפשר להעלות PDF או תמונה.");
       return;
     }
-    let reading = cleanReading(null);
-    let note = "לא הצלחנו לקרוא את המסמך לבד. אפשר למלא את הפרטים ולשמור אותו.";
-    try {
-      const answer = await sendForReading({ mode: "travel", images: pages }, { signal: controller.signal });
-      const raw = answer.json?.analysis as Record<string, unknown> | undefined;
-      if (answer.status === 200 && raw) {
-        reading = cleanReading(raw);
-        note = raw.isTravel === false ? "זה לא נראה כמו מסמך נסיעה. אפשר למלא את הפרטים ולשמור בכל זאת." : "";
-      } else if (typeof answer.json?.message === "string") {
-        note = `${answer.json.message} אפשר למלא את הפרטים ולשמור את המסמך.`;
-      }
-    } catch {
-      // no connection or cancelled: the family can still fill it in
-    }
+    const { raw, message } = await readTravel(pages, controller.signal);
+    const reading = cleanReading(raw);
+    const note = raw
+      ? raw.isTravel === false
+        ? "זה לא נראה כמו מסמך נסיעה. אפשר למלא את הפרטים ולשמור בכל זאת."
+        : ""
+      : `${message || "לא הצלחנו לקרוא את המסמך לבד."} אפשר למלא את הפרטים ולשמור אותו.`;
     if (controller.signal.aborted) return;
     setDraft({ pages, reading, note });
     setStage("review");
@@ -453,7 +567,7 @@ export default function TripDocs({ trip, canEdit }: { trip: Trip; canEdit: boole
                 <span className="s-row-main">
                   <span className="s-row-title">{doc.title}</span>
                   <span className="s-row-sub">
-                    {[kindOf(doc.kind).label, doc.startDate ? formatFriendlyDate(doc.startDate) : "", doc.bookingRef ? `הזמנה ${doc.bookingRef}` : ""].filter(Boolean).join(" \u200f· ")}
+                    {[kindOf(doc.kind).label, doc.startDate ? formatFriendlyDate(doc.startDate) : "", doc.bookingRef ? `הזמנה ${doc.bookingRef}` : "", doc.files.length > 1 ? `${doc.files.length} קבצים` : ""].filter(Boolean).join(" \u200f· ")}
                   </span>
                 </span>
                 <span className="h-line-chevron" aria-hidden="true">‹</span>

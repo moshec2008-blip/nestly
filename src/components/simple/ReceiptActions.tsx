@@ -2,7 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import type { FinanceTransaction } from "@/data/finance";
+import { sheetSaved } from "@/components/simple/ui";
 import { removeReceipt, updateReceipt, type ScannedReceipt } from "@/components/simple/data";
+import { AmountField, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
 import { editPatch } from "@/components/simple/ExpenseEdit";
 
 const toNumber = (text: string) => Number(text.replace(/[^\d.]/g, ""));
@@ -25,13 +27,14 @@ export default function ReceiptActions({
   const [merchant, setMerchant] = useState(receipt.merchant);
   const [date, setDate] = useState(receipt.date);
   const [total, setTotal] = useState(String(receipt.total));
+  const fx = useCurrencyChoice(receipt.currency ?? expense?.foreign?.currency ?? "ILS", expense?.foreign);
   const [failed, setFailed] = useState(false);
 
   function save(event: FormEvent) {
     event.preventDefault();
     const amount = toNumber(total);
     if (!(amount > 0)) return;
-    const patch = { merchant: merchant.trim() || receipt.merchant, date: date || receipt.date, total: Math.round(amount * 100) / 100 };
+    const patch = { merchant: merchant.trim() || receipt.merchant, date: date || receipt.date, total: Math.round(amount * 100) / 100, currency: fx.foreign ? fx.currency : undefined };
     if (!updateReceipt(receipt.id, patch)) {
       setFailed(true);
       return;
@@ -41,9 +44,10 @@ export default function ReceiptActions({
       const title = expense.title === receipt.merchant ? patch.merchant : expense.title;
       onExpenseChange(
         expense.id,
-        editPatch(expense, { amount: patch.total, title, date: patch.date, notes: expense.notes ?? "" })
+        editPatch(expense, { amount: patch.total, title, date: patch.date, notes: expense.notes ?? "" }, fx.convert(patch.total))
       );
     }
+    sheetSaved();
     onChanged({ ...receipt, ...patch });
     setFailed(false);
     setMode("idle");
@@ -62,14 +66,15 @@ export default function ReceiptActions({
       <form className="s-form s-edit-tx" onSubmit={save} aria-label="עריכת הקבלה">
         <input className="s-input" value={merchant} onChange={(event) => setMerchant(event.target.value)} aria-label="שם העסק" placeholder="שם העסק" />
         <input className="s-input" type="date" value={date} onChange={(event) => setDate(event.target.value)} aria-label="תאריך" />
-        <input className="s-input" inputMode="decimal" value={total} onChange={(event) => setTotal(event.target.value)} aria-label="סה״כ" />
+        <AmountField choice={fx} value={total} onChange={(event) => setTotal(event.target.value)} aria-label="סה״כ" />
+        {expense && <RateLine choice={fx} amount={toNumber(total)} date={date} />}
         <p className="s-hint">
           {expense
             ? "ההוצאה שנרשמה בכספים תתעדכן יחד עם הקבלה. רשימת המוצרים נשארת כפי שנקראה."
             : "רשימת המוצרים נשארת כפי שנקראה."}
         </p>
         {failed && <p className="s-detail" role="alert">השמירה נכשלה. נסו שוב.</p>}
-        <button type="submit" className="s-primary" disabled={!(toNumber(total) > 0)}>שמירת השינויים</button>
+        <button type="submit" className="s-primary" disabled={!(toNumber(total) > 0) || Boolean(expense && !fx.ready)}>שמירת השינויים</button>
         <button type="button" className="s-secondary-button" onClick={() => setMode("idle")}>ביטול</button>
       </form>
     );

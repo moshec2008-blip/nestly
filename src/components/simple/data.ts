@@ -427,10 +427,18 @@ export function useMoney() {
 
   /** Change a few fields of one transaction (category, trip, …). */
   const update = useCallback(
-    (id: string, patch: Partial<FinanceTransaction>) =>
+    (id: string, patch: Partial<FinanceTransaction>) => {
       mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) =>
         current.map((item) => (item.id === id ? { ...item, ...patch } : item))
-      ),
+      );
+      // A corrected currency is corrected on the receipt the expense came from too.
+      if ("foreign" in patch)
+        mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) =>
+          current.some((receipt) => receipt.expenseId === id && receipt.currency !== patch.foreign?.currency)
+            ? current.map((receipt) => (receipt.expenseId === id ? { ...receipt, currency: patch.foreign?.currency } : receipt))
+            : current
+        );
+    },
     []
   );
 
@@ -579,7 +587,7 @@ export function attachReceiptPhotos(receiptId: string, photos: string[]): boolea
 }
 
 /** Change a saved receipt's merchant, date or total. */
-export function updateReceipt(id: string, patch: Partial<Pick<ScannedReceipt, "merchant" | "date" | "total">>): boolean {
+export function updateReceipt(id: string, patch: Partial<Pick<ScannedReceipt, "merchant" | "date" | "total" | "currency">>): boolean {
   return mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) =>
     current.map((item) => (item.id === id ? { ...item, ...patch } : item))
   );

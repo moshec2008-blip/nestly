@@ -95,9 +95,13 @@ day when the arrival is clearly after midnight. from and to are IATA airport cod
 city names in Hebrew; fromZone and toZone are the IANA time zones of the airports. durationMinutes only if a
 duration is printed. bookingRef is the reservation code (PNR), not the ticket number. baggage: a short Hebrew
 description of what is included (0PC means no checked bag is included: write "ללא מזוודה בבטן המטוס").
-title: a short Hebrew name, e.g. "טיסה לרומא" or the hotel's name. total is the final amount for the whole
+title: a short Hebrew name that tells this booking apart from others: what it is, plus the company or the place,
+e.g. "טיסה לרומא", "מלון Hilton ברומא", "השכרת רכב Hertz ברומא". total is the final amount for the whole
 document including taxes, and currency is its ISO code. issueDate is when it was issued or paid.
-startDate and endDate are the first and last day it covers. If it is not a travel document, set isTravel false.`;
+startDate and endDate are the first and last day it covers.
+files: exactly one entry for every attached file, in the order given, each a short Hebrew name (2-5 words) saying
+what that file itself is, e.g. "שובר השכרת הרכב", "אישור תשלום", "תנאי הביטוח". The names must differ from
+each other and must not be just a page number. If it is not a travel document, set isTravel false.`;
 const text = { type: "STRING" };
 const travelSchema = {
   type: "OBJECT",
@@ -112,6 +116,7 @@ const travelSchema = {
     startDate: { type: "STRING", description: "YYYY-MM-DD" },
     endDate: { type: "STRING", description: "YYYY-MM-DD" },
     total: { type: "NUMBER" },
+    files: { type: "ARRAY", items: text, description: "A Hebrew name for each attached file, in order" },
     currency: { type: "STRING", description: "ISO 4217 code, e.g. USD" },
     flights: {
       type: "ARRAY",
@@ -121,7 +126,8 @@ const travelSchema = {
           number: { type: "STRING", description: "e.g. LY001" },
           from: text, fromCity: text, fromZone: text,
           to: text, toCity: text, toZone: text,
-          terminal: { type: "STRING", description: "Departure terminal only" },
+          terminal: { type: "STRING", description: "Terminal printed next to the departure airport, empty if none" },
+          arriveTerminal: { type: "STRING", description: "Terminal printed next to the arrival airport, empty if none" },
           departDate: { type: "STRING", description: "YYYY-MM-DD" },
           departTime: { type: "STRING", description: "HH:MM, 24 hours" },
           arriveDate: { type: "STRING", description: "YYYY-MM-DD" },
@@ -132,7 +138,7 @@ const travelSchema = {
       },
     },
   },
-  required: ["isTravel", "kind", "title", "total", "currency", "flights"],
+  required: ["isTravel", "kind", "title", "total", "currency", "flights", "files"],
 };
 
 // Fast answers: receipts need reading, not long reasoning.
@@ -228,7 +234,10 @@ Deno.serve(async (req) => {
               role: "user",
               parts: [
                 { text: travelMode ? travelPrompt : listMode ? (images.length > 1 ? `${listPrompt}\n\nThese photos are consecutive parts of ONE list: return one combined list.` : listPrompt) : images.length > 1 ? `${prompt}\n\nThese ${images.length} photos are consecutive parts of ONE long receipt, in order from top to bottom. Consecutive photos OVERLAP: a line that appears at the bottom of one photo and again at the top of the next is the SAME line - count it once. Return one combined receipt; the final total and the date are usually in the last photo.` : prompt },
-                ...images.map((item) => ({ inlineData: { mimeType: item.mimeType, data: item.data } })),
+                ...images.flatMap((item, index) => [
+                  ...(travelMode && images.length > 1 ? [{ text: `File ${index + 1}:` }] : []),
+                  { inlineData: { mimeType: item.mimeType, data: item.data } },
+                ]),
               ],
             },
           ],

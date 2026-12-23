@@ -47,7 +47,7 @@ const clean = (t) => t.replace(/\s+/g, ' ').trim();
   // 4. rate of another day = estimate (a trip in dollars, expense dated yesterday)
   await p.goto('http://localhost:3100/trips', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
   await p.click('text=טיול חדש'); await p.fill('input[placeholder="למשל: חופש בצפון"]', 'לונדון');
-  await p.click('.s-sheet .s-chip:has-text("דולר")'); await p.click('text=יצירת הטיול'); await p.waitForTimeout(400);
+  await p.selectOption('.s-sheet select[aria-label="מטבע הטיול"]', 'USD'); await p.click('text=יצירת הטיול'); await p.waitForTimeout(400);
   await p.click('text=הוצאה בטיול'); await p.waitForTimeout(300); await p.keyboard.type('100');
   console.log('today:', clean(await p.locator('.s-sheet .s-rate-line').innerText()));
   await p.fill('.s-sheet input[type=date]', yesterday); await p.waitForTimeout(200);

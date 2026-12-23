@@ -15,8 +15,8 @@ import { addDays, formatFriendlyDate, formatMoney, todayIso } from "@/components
 import { guessExpenseCategory, guessIncomeCategory, splitAmountLine } from "@/components/simple/categoryGuess";
 import { REFUND_CATEGORY } from "@/components/simple/moneyMath";
 import InstallmentsPicker from "@/components/simple/InstallmentsPicker";
-import { CurrencyChips, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
-import { currencyName, formatForeign } from "@/components/simple/currency";
+import { AmountField, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
+import { formatForeign } from "@/components/simple/currency";
 import { Chips, Sheet, handOverSheet, leavingSheet } from "@/components/simple/ui";
 import { Icon, type IconName } from "@/components/simple/icons";
 
@@ -161,11 +161,10 @@ export function MoneyForm({
 
   return (
     <form onSubmit={submit} className="s-form">
-      <label className="s-amount" data-type={type}>
-        <span aria-hidden="true">{fx.symbol}</span>
-        <input
+      <AmountField
+          choice={fx}
+          type={type}
           id="quick-amount"
-          inputMode="decimal"
           enterKeyHint="next"
           value={amount}
           onChange={(event) => changeAmount(event.target.value)}
@@ -176,11 +175,8 @@ export function MoneyForm({
               document.getElementById("quick-money-title")?.focus();
             }
           }}
-          placeholder="0"
           autoFocus
-          aria-label="סכום"
-        />
-      </label>
+      />
 
       <input
         id="quick-money-title"
@@ -207,7 +203,6 @@ export function MoneyForm({
           {/* No sure guess for what was written: say so, instead of a wrong category. */}
           {type === "expense" && !guessed && !picked && words.trim() ? " (לא בטוח — אפשר לבחור)" : ""} · {whenLabel}
           {installments > 1 ? ` · ${installments} תשלומים` : ""}
-          {fx.foreign ? ` · ${currencyName(fx.currency)}` : ""}
         </span>
         <span className="s-quick-change">{details ? "סגירה" : "שינוי"}</span>
       </button>
@@ -240,7 +235,6 @@ export function MoneyForm({
               </p>
             </>
           )}
-          <CurrencyChips id="quick-currency-label" choice={fx} />
           <p className="s-label" id="quick-when-label">מתי?</p>
           <div aria-labelledby="quick-when-label">
             <Chips
