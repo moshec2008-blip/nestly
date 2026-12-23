@@ -4278,3 +4278,58 @@ p.v-preview { margin: 0; font-size: 16px; }
   .v-app .v-debtor > .s-row { flex-wrap: wrap; row-gap: 2px; }
   .v-app .v-debtor > .s-row > .s-row-main { flex: 1 0 100%; }
 }
+/* Under the name: whose app this is, and the way in for whoever wants Nestly too. */
+.v-app .v-nestly { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-block: -4px; color: var(--s-accent); font-size: 15px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.v-nestly img { border-radius: 6px; }
+.v-app .v-nestly { margin: 0; }
+.v-topline { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 640px; margin: -8px auto 0; padding: 0 max(18px, env(safe-area-inset-right)) 4px max(18px, env(safe-area-inset-left)); }
+.v-app .v-theme { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--s-accent); font-size: 15px; font-weight: 700; white-space: nowrap; }
+
+/* A chosen look, over the device's own. The same values as above, both ways. */
+.v-app { color-scheme: light; }
+@media (prefers-color-scheme: dark) { .v-app { color-scheme: dark; } }
+:root[data-vaad-theme="dark"] .v-app {
+  color-scheme: dark;
+  --s-canvas: #0f1013;
+  --s-surface: #1a1c21;
+  --s-ink: #f3f1ec;
+  --s-ink-soft: #b4b0a8;
+  --s-ink-faint: #8d8a84;
+  --s-line: rgba(255, 255, 255, 0.08);
+  --s-fill: rgba(255, 255, 255, 0.07);
+  --s-primary: #aebfff;
+  --s-on-primary: #11182f;
+  --s-accent: #aebfff;
+  --s-accent-soft: rgba(174, 191, 255, 0.16);
+  --s-in: #5fd3a1;
+  --s-in-soft: rgba(95, 211, 161, 0.13);
+  --s-out: #ff8a7a;
+  --s-out-soft: rgba(255, 138, 122, 0.13);
+  --s-warn-soft: rgba(255, 196, 100, 0.12);
+  --s-shadow: none;
+  --v-on-in: #0c2119;
+  --v-edge: #858b99;
+}
+:root[data-vaad-theme="light"] .v-app {
+  color-scheme: light;
+  --s-canvas: #f5f4f0;
+  --s-surface: #ffffff;
+  --s-ink: #15171c;
+  --s-ink-soft: #565d6b;
+  --s-ink-faint: #676d7b;
+  --s-line: rgba(21, 23, 28, 0.08);
+  --s-fill: rgba(21, 23, 28, 0.05);
+  --s-primary: #2747b0;
+  --s-on-primary: #ffffff;
+  --s-accent: #2747b0;
+  --s-accent-soft: #e6ebfb;
+  --s-in: #137a55;
+  --s-in-soft: #e2f3eb;
+  --s-out: #c0392b;
+  --s-out-soft: #fbe6e3;
+  --s-warn-soft: #fff4e0;
+  --s-shadow: 0 1px 2px rgba(21, 23, 28, 0.04), 0 8px 24px rgba(21, 23, 28, 0.06);
+  --v-on-in: #ffffff;
+  --v-edge: #747b8a;
+}
+.v-credit { margin: 20px 0 4px; text-align: center; font-size: 15px; color: var(--s-ink-soft); }

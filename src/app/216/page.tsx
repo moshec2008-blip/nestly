@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { THEME_BOOT } from "@/lib/vaad/theme";
 import VaadApp from "@/components/vaad/VaadApp";
 
 // Opened by link only: not in the menus, not in search engines.
@@ -13,5 +14,10 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <VaadApp />;
+  return (
+    <>
+      <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
+      <VaadApp />
+    </>
+  );
 }

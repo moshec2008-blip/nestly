@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { todayIso } from "@/components/simple/format";
 import { Icon, type IconName } from "@/components/simple/icons";
@@ -15,6 +16,7 @@ import {
   type Account, type Books, type Claim,
 } from "@/lib/vaad/model";
 import { day, debtSpan, dueDate, money, monthName, monthShort } from "@/lib/vaad/texts";
+import { ThemeButton } from "@/components/vaad/theme";
 import { change, useVaad, type Vaad } from "@/lib/vaad/useVaad";
 
 type Tab = "dues" | "cash" | "faults" | "neighbours" | "more";
@@ -91,6 +93,14 @@ export default function VaadApp() {
             ))}
           </div>}
         </div>
+        <div className="v-topline">
+          {/* A new tab: the personal link here stays open. */}
+          <a className="v-nestly v-go" href="/login" target="_blank" rel="noreferrer" aria-label="by Nestly, התחברות בחלון חדש">
+            <Image src="/icon-192.png" alt="" width={24} height={24} />
+            <span lang="en" dir="ltr">by Nestly</span>
+          </a>
+          <ThemeButton />
+        </div>
       </header>
 
       <main className="s-main" id="main-content">
@@ -123,6 +133,7 @@ export default function VaadApp() {
             )}
           </div>
         )}
+        {opened && <p className="v-credit" lang="en" dir="ltr">Built by Moshe Cohen Shor</p>}
       </main>
 
       {books && !asNeighbour && <nav className="s-tabbar" aria-label="ניווט ראשי">
