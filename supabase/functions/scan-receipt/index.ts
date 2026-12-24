@@ -99,6 +99,11 @@ title: a short Hebrew name that tells this booking apart from others: what it is
 e.g. "טיסה לרומא", "מלון Hilton ברומא", "השכרת רכב Hertz ברומא". total is the final amount for the whole
 document including taxes, and currency is its ISO code. issueDate is when it was issued or paid.
 startDate and endDate are the first and last day it covers.
+payments: every separate price in the files, one entry per ticket or bill. Two tickets of two passengers are TWO
+payments, even when the price, the flight and the booking code are the same. A price that is only a part (fare,
+taxes) is not a payment, and the same payment shown again (the same ticket number, or a receipt for a booking
+that is already listed) is listed once. number is the ticket or invoice number, passenger is whose it is.
+flights: list each flight once, even when several tickets are for it. passengers: everyone in all the files.
 files: exactly one entry for every attached file, in the order given, each a short Hebrew name (2-5 words) saying
 what that file itself is, e.g. "שובר השכרת הרכב", "אישור תשלום", "תנאי הביטוח". The names must differ from
 each other and must not be just a page number. If it is not a travel document, set isTravel false.`;
@@ -116,6 +121,14 @@ const travelSchema = {
     startDate: { type: "STRING", description: "YYYY-MM-DD" },
     endDate: { type: "STRING", description: "YYYY-MM-DD" },
     total: { type: "NUMBER" },
+    payments: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: { number: text, passenger: text, amount: { type: "NUMBER" }, currency: text },
+        required: ["amount", "currency"],
+      },
+    },
     files: { type: "ARRAY", items: text, description: "A Hebrew name for each attached file, in order" },
     currency: { type: "STRING", description: "ISO 4217 code, e.g. USD" },
     flights: {
@@ -138,7 +151,7 @@ const travelSchema = {
       },
     },
   },
-  required: ["isTravel", "kind", "title", "total", "currency", "flights", "files"],
+  required: ["isTravel", "kind", "title", "total", "currency", "flights", "files", "payments"],
 };
 
 // Fast answers: receipts need reading, not long reasoning.

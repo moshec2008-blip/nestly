@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alertIsSilenced, cleanReading, flightLooksWrong, flightMinutes, momentOf, nextFlight, suggestReminders } from "./tripDocs";
+import { alertIsSilenced, cleanReading, flightLooksWrong, flightMinutes, momentOf, forOtherPeople, nextFlight, suggestReminders } from "./tripDocs";
 
 // A made-up ticket.
 const reading = cleanReading({
@@ -22,6 +22,16 @@ describe("trip documents", () => {
   it("never gives Ben Gurion's arrival terminal to the airport abroad", () => {
     const read = cleanReading({ flights: [{ from: "KRK", to: "TLV", terminal: "3" }, { from: "LHR", to: "TLV", terminal: "Terminal 4" }] });
     expect(read.flights.map((f) => f.terminal)).toEqual([undefined, "4"]);
+  });
+  it("two passengers at the same price are two payments on one flight", () => {
+    const f = { number: "XX1", from: "TLV", to: "KRK", departDate: "2027-02-10", departTime: "05:40" };
+    const pay = (number: string, passenger: string) => ({ number, passenger, amount: 443.57, currency: "USD" });
+    const read = cleanReading({ total: 443.57, currency: "USD", flights: [f, f], payments: [pay("1", "A"), pay("2", "B"), pay("2", "B")] });
+    expect(read.total).toBe(887.14);
+    expect(read.flights).toHaveLength(1);
+    const doc = { id: "1", kind: "flight" as const, title: "x", flights: [], files: [], addedAt: "", passengers: ["ISRAELI/ISRAEL MR"] };
+    expect(forOtherPeople(doc, ["ISRAELI/DAN MR"])).toBe(true);
+    expect(forOtherPeople(doc, ["Israel Israeli"])).toBe(false);
   });
   it("flags a misread time", () => {
     expect(flightLooksWrong({ ...reading.flights[0], arriveTime: "03:35" })).toBe(true);

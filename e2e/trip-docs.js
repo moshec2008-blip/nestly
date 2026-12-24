@@ -56,6 +56,13 @@ const ticket = () => ({ isTravel: true, kind: 'flight', title: 'טיסה לקר�
     check(await p.isVisible('text=כבר שמור בטיול') && await p.isVisible('text=כבר רשום'), 'same ticket again is recognised');
     await p.click('text=שמירה בטיול'); await p.waitForTimeout(500);
     check((await get(FIN)).length === 1, 'no double expense');
+    // another passenger's ticket: same flight, same price, still its own expense; no second set of reminders
+    Object.assign(TICKET, { passengers: ['ISRAELI DAN'] }); await upload();
+    check(!(await p.isVisible('text=כבר רשום')), 'another passenger: a new expense is proposed');
+    await p.click('text=שמירה בטיול'); await p.waitForTimeout(500);
+    check((await get(FIN)).length === 2 && (await get(TASKS)).filter((t) => /השדה|בשדה/.test(t.title) && t.dueDate === day(20)).length <= 2, 'second ticket is counted');
+    await p.evaluate(([FIN, TRIPS]) => { const f = JSON.parse(localStorage.getItem(FIN)); localStorage.setItem(FIN, JSON.stringify(f.slice(1))); const t = JSON.parse(localStorage.getItem(TRIPS)); t[0].docs.pop(); localStorage.setItem(TRIPS, JSON.stringify(t)); }, [FIN, TRIPS]);
+    await p.reload({ waitUntil: 'networkidle' }); Object.assign(TICKET, { passengers: ['ISRAELI ISRAEL'] });
     p.on('dialog', (d) => d.accept());
     await p.click('.s-row:has-text("הזמנה ABC123")'); await p.click('text=מחיקת המסמך'); await p.waitForTimeout(400);
     check((await get(TRIPS))[0].docs.length === 1 && (await get(FIN)).length === 1, 'delete removes the document, keeps the expense');

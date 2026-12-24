@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getSyncedFamilyId } from "@/lib/familySync/syncEngine";
 import { AmountField, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
-import { addExpenseNow, useMoney, useMyName } from "@/components/simple/data";
+import { addExpenseNow, useMoney, useMyName, useTasks } from "@/components/simple/data";
 import { formatFriendlyDate, formatMoneyExact, todayIso } from "@/components/simple/format";
 import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
 import { formatForeign } from "@/components/simple/currency";
@@ -20,6 +20,7 @@ import {
   fileName,
   flightLooksWrong,
   flightMinutes,
+  forOtherPeople,
   formatDuration,
   kindOf,
   nextFlight,
@@ -88,13 +89,17 @@ async function readTravel(pages: Page[], signal: AbortSignal): Promise<{ raw: Re
 function DocReview({ trip, reading, pages, note, doc, onDone }: { trip: Trip; reading: ReadDoc; pages: Page[]; note: string; doc?: TripDoc; onDone: () => void }) {
   const me = useMyName();
   const { transactions } = useMoney();
+  const { tasks } = useTasks();
   const tasksAccess = useModuleAccess("tasks", "edit");
+  // The second ticket of the same flight: its reminders are already there.
+  const proposed = (list: Suggestion[]) =>
+    list.map((item) => ({ ...item, on: Boolean(doc) || !tasks.some((task) => task.status === "open" && task.title === item.title) }));
   const [now] = useState(() => Date.now());
   const [kind, setKind] = useState<DocKind>(reading.kind);
   const [title, setTitle] = useState(reading.title);
   const [bookingRef, setBookingRef] = useState(reading.bookingRef);
   const [flights, setFlights] = useState(reading.flights);
-  const [reminders, setReminders] = useState<Suggestion[]>(() => (doc ? [] : suggestReminders(reading.flights, now)));
+  const [reminders, setReminders] = useState<Suggestion[]>(() => (doc ? [] : proposed(suggestReminders(reading.flights, now))));
   const [flightsChanged, setFlightsChanged] = useState(false);
   const [amount, setAmount] = useState(reading.total ? String(reading.total) : "");
   const [paidOn, setPaidOn] = useState(reading.issueDate && reading.issueDate <= todayIso() ? reading.issueDate : todayIso());
@@ -108,22 +113,24 @@ function DocReview({ trip, reading, pages, note, doc, onDone }: { trip: Trip; re
 
   const sum = Math.round(Number(amount.replace(/[^\d.]/g, "")) * 100) / 100 || 0;
   // The same payment may already be in the trip (typed by hand, or from a statement).
+  const expenseIsOthers = (id: string) => forOtherPeople(tripDocs(trip).find((item) => item.expenseId === id), reading.passengers);
   const existing = transactions.find(
     (item) =>
+      !expenseIsOthers(item.id) &&
       item.type === "expense" &&
       item.tripId === trip.id &&
       sum > 0 &&
       (fx.foreign ? item.foreign?.currency === fx.currency && Math.abs(item.foreign.amount - sum) < 0.01 : !item.foreign && Math.abs(item.amount - sum) < 0.01)
   );
   const expenseChoice = expense === "auto" ? (existing ? "link" : "new") : expense;
-  const sameDoc = tripDocs(trip).find((item) => item.id !== doc?.id && item.kind === kind && bookingRef.trim() && item.bookingRef === bookingRef.trim());
+  const sameDoc = tripDocs(trip).find((item) => item.id !== doc?.id && item.kind === kind && bookingRef.trim() && item.bookingRef === bookingRef.trim() && !forOtherPeople(item, reading.passengers));
   const willAdd = !doc && expenseChoice === "new" && sum > 0;
 
   function changeFlight(index: number, patch: Partial<TripFlight>) {
     const next = flights.map((flight, at) => (at === index ? { ...flight, ...patch, durationMinutes: undefined } : flight));
     setFlights(next);
     setFlightsChanged(true);
-    setReminders(suggestReminders(next, now));
+    setReminders(proposed(suggestReminders(next, now)));
   }
   const changeReminder = (key: string, patch: Partial<Suggestion>) =>
     setReminders((current) => current.map((item) => (item.key === key ? { ...item, ...patch } : item)));
@@ -297,6 +304,18 @@ function DocReview({ trip, reading, pages, note, doc, onDone }: { trip: Trip; re
         <legend>הוצאה בטיול</legend>
         <p className="s-hint">המטבע מופיע ליד הסכום. לוחצים עליו כדי להחליף.</p>
         <AmountField choice={fx} value={amount} onChange={(event) => setAmount(event.target.value)} />
+        {reading.payments.length > 1 && (
+          <p className="s-detail" role="status">
+            {reading.payments.length} כרטיסים או תשלומים:{" "}
+            {reading.payments.map((item, index) => (
+              <span key={index}>
+                {index > 0 ? " + " : ""}
+                <bdi>{formatForeign(item.amount, reading.currency)}</bdi>
+                {item.passenger ? <> (<bdi>{item.passenger}</bdi>)</> : null}
+              </span>
+            ))}
+          </p>
+        )}
         <RateLine choice={fx} amount={sum} date={paidOn} />
         <label className="s-field">
           <span className="s-label">תאריך התשלום</span>

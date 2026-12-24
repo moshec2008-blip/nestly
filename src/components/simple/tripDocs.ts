@@ -170,7 +170,22 @@ export type ReadDoc = {
   currency: string;
   flights: TripFlight[];
   fileNames: string[];
+  /** Separate tickets or bills that make up the total (two passengers, two tickets). */
+  payments: Array<{ passenger: string; amount: number }>;
 };
+
+/** Every ticket counts, also at the same price; the same ticket number twice is one payment. */
+function readPayments(raw: unknown, currency: string): ReadDoc["payments"] {
+  const seen = new Set<string>();
+  return (Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : []).slice(0, 20).flatMap((item) => {
+    const amount = Math.round(Number(item?.amount) * 100) / 100;
+    const number = text(item?.number, 40).replace(/\W/g, "");
+    const other = text(item?.currency, 3).toUpperCase();
+    if (!(amount > 0) || (other && other !== currency) || (number && seen.has(number))) return [];
+    if (number) seen.add(number);
+    return [{ passenger: text(item?.passenger), amount }];
+  });
+}
 
 const text = (value: unknown, max = 80) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
@@ -207,9 +222,14 @@ export function cleanReading(raw: Record<string, unknown> | null | undefined): R
         durationMinutes: Number(item.durationMinutes) > 0 ? Math.round(Number(item.durationMinutes)) : undefined,
       };
     })
+    // Two tickets for one flight are one flight.
+    .filter((flight, index, all) => all.findIndex((item) => item.number === flight.number && item.from === flight.from && item.to === flight.to && item.departDate === flight.departDate && item.departTime === flight.departTime) === index)
     .sort((a, b) => `${a.departDate}${a.departTime}`.localeCompare(`${b.departDate}${b.departTime}`));
-  const total = Number(raw?.total);
-  const currency = text(raw?.currency, 3).toUpperCase();
+  const code = text(raw?.currency, 3).toUpperCase();
+  const currency = /^[A-Z]{3}$/.test(code) ? code : "ILS";
+  const payments = readPayments(raw?.payments, currency);
+  // One price: the document's total. Several: added up here, not by the reading.
+  const total = payments.length > 1 ? payments.reduce((sum, item) => sum + item.amount, 0) : Number(raw?.total);
   return {
     kind,
     title: text(raw?.title) || (flights[0] ? `טיסה ל${flights[0].toCity}` : ""),
@@ -220,7 +240,8 @@ export function cleanReading(raw: Record<string, unknown> | null | undefined): R
     startDate: isDate(raw?.startDate) ? raw.startDate : (flights[0]?.departDate ?? ""),
     endDate: isDate(raw?.endDate) ? raw.endDate : (flights[flights.length - 1]?.arriveDate ?? ""),
     total: total > 0 ? Math.round(total * 100) / 100 : 0,
-    currency: /^[A-Z]{3}$/.test(currency) ? currency : "ILS",
+    currency,
+    payments,
     flights,
     fileNames: (Array.isArray(raw?.files) ? raw.files : []).slice(0, 6).map((name) => text(name, 60)),
   };
@@ -295,6 +316,14 @@ export function tripDocs(trip: Trip): TripDoc[] {
 /** What to call one of the document's files. */
 export function fileName(doc: Pick<TripDoc, "files" | "fileNames">, index: number): string {
   return doc.fileNames?.[index]?.trim() || (doc.files.length > 1 ? `קובץ ${index + 1}` : "המסמך המקורי");
+}
+
+const nameKey = (name: string) => name.toLowerCase().replace(/\b(mr|mrs|ms|mstr|miss|dr)\b/g, "").split(/[^\p{L}]+/u).filter(Boolean).sort().join(" ");
+/** Another person's ticket: same flight and same price, but a payment of its own. */
+export function forOtherPeople(doc: TripDoc | undefined, passengers: string[]): boolean {
+  if (!doc?.passengers?.length || !passengers.length) return false;
+  const known = new Set(doc.passengers.map(nameKey));
+  return passengers.every((name) => !known.has(nameKey(name)));
 }
 
 /** The next flight that has not left yet. */
