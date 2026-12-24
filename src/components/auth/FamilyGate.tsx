@@ -3,7 +3,7 @@
 import { enterPeek } from "@/lib/peekMode";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
 import {
   getSupabase,
@@ -63,8 +63,20 @@ function GoogleGlyph() {
   );
 }
 
+function subscribeOnline(notify: () => void) {
+  window.addEventListener("online", notify);
+  window.addEventListener("offline", notify);
+  return () => {
+    window.removeEventListener("online", notify);
+    window.removeEventListener("offline", notify);
+  };
+}
+const useOnline = () => useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
+
 function GoogleButton() {
-  const [enabled, setEnabled] = useState(false);
+  const online = useOnline();
+  // Hidden only when the server says it is off, never because of a weak network.
+  const [enabled, setEnabled] = useState(true);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -85,7 +97,7 @@ function GoogleButton() {
     <>
       <button
         type="button"
-        disabled={busy}
+        disabled={busy || !online}
         aria-describedby="nestly-google-hint"
         onClick={() => {
           setBusy(true);
@@ -188,6 +200,7 @@ type FieldError = { field: "email" | "password" | "form"; text: string };
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function SignIn() {
+  const online = useOnline();
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -352,6 +365,12 @@ function SignIn() {
       {notice && !problem && (
         <p className="mt-5 rounded-2xl bg-[#e3f3ea] px-4 py-3 text-[14px] font-semibold text-[#1f7a4d]" role="status">
           {notice}
+        </p>
+      )}
+
+      {!online && (
+        <p className="mt-5 rounded-2xl bg-[#fff4e0] px-4 py-3 text-[14px] font-semibold leading-6 text-[#6b4708]" role="status">
+          אין חיבור לאינטרנט, ולכן אי אפשר להתחבר כרגע. בחו״ל כדאי לבדוק שנדידת הנתונים פועלת, או להתחבר ל־WiFi.
         </p>
       )}
 

@@ -9,12 +9,13 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import FamilyGate from "@/components/auth/FamilyGate";
 import { startFamilySync, stopFamilySync } from "@/lib/familySync/syncEngine";
-import { getSupabase } from "@/lib/supabase/client";
+import { getSupabase, storedSession } from "@/lib/supabase/client";
 import { setActiveStorageUserScope } from "@/utils/storage";
 
 type AuthSessionProviderProps = {
@@ -96,6 +97,8 @@ export default function AuthSessionProvider({
   const [membership, setMembership] = useState<FamilyMembership | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [recovering, setRecovering] = useState(false);
+  /** Signed in on this device, but the sign-in could not be renewed yet (no network). */
+  const offlineRef = useRef(false);
 
   useEffect(() => {
     // Local screenshot preview only (never set in production builds).
@@ -121,15 +124,34 @@ export default function AuthSessionProvider({
     const supabase = getSupabase();
     let active = true;
 
+    // No valid session: either nobody is signed in, or there is no network to renew the sign-in.
+    const withoutSession = () => {
+      const kept = storedSession();
+      if (kept) {
+        offlineRef.current = true;
+        setSession((current) => current ?? kept);
+        return;
+      }
+      setSession(null);
+      setPhase("signed-out");
+    };
+
+    // Renewing can take half a minute on a dead network: open from the device meanwhile.
+    const timer = window.setTimeout(
+      () => {
+        const kept = storedSession();
+        if (kept && (kept.expires_at ?? 0) * 1000 < Date.now()) withoutSession();
+      },
+      navigator.onLine ? 4_000 : 0
+    );
+
     supabase.auth.getSession().then(({ data }) => {
       if (!active) {
         return;
       }
-
-      setSession(data.session);
-      if (!data.session) {
-        setPhase("signed-out");
-      }
+      window.clearTimeout(timer);
+      if (data.session) setSession(data.session);
+      else withoutSession();
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange(
@@ -137,8 +159,19 @@ export default function AuthSessionProvider({
         if (event === "PASSWORD_RECOVERY") {
           setRecovering(true);
         }
+        if (!nextSession && event !== "SIGNED_OUT") {
+          window.clearTimeout(timer);
+          withoutSession();
+          return;
+        }
+        if (nextSession && offlineRef.current) {
+          // Back online: check the family membership again.
+          offlineRef.current = false;
+          setAttempt((value) => value + 1);
+        }
         setSession(nextSession);
         if (!nextSession) {
+          offlineRef.current = false;
           stopFamilySync();
           setMembership(null);
           setPhase("signed-out");
@@ -148,6 +181,7 @@ export default function AuthSessionProvider({
 
     return () => {
       active = false;
+      window.clearTimeout(timer);
       listener.subscription.unsubscribe();
     };
   }, []);
@@ -163,7 +197,13 @@ export default function AuthSessionProvider({
 
     async function connect(currentUserId: string) {
       setPhase((current) => (current === "ready" ? current : "loading"));
-      const { data, error } = await getSupabase().rpc("nestly_claim_membership");
+      const cached = readCachedMembership(currentUserId);
+      const offline = offlineRef.current;
+      const { data, error } = offline
+        ? { data: null, error: "offline" }
+        : await getSupabase()
+            .rpc("nestly_claim_membership")
+            .abortSignal(AbortSignal.timeout(cached ? 6_000 : 25_000));
 
       if (cancelled) {
         return;
@@ -173,7 +213,7 @@ export default function AuthSessionProvider({
 
       if (error) {
         // Offline or server hiccup: keep working from the last known family.
-        nextMembership = readCachedMembership(currentUserId);
+        nextMembership = cached;
         if (!nextMembership) {
           setPhase("error");
           return;
@@ -205,7 +245,7 @@ export default function AuthSessionProvider({
       }
 
       setMembership(nextMembership);
-      await startFamilySync(nextMembership.familyId);
+      await startFamilySync(nextMembership.familyId, { offline });
 
       if (!cancelled) {
         setPhase("ready");

@@ -135,7 +135,8 @@ export async function loadE2EE(nextFamilyId: string): Promise<E2EEState> {
   try {
     const { data: session } = await supabase.auth.getSession();
     userId = session.session?.user.id ?? null;
-    if (!userId) return set({ kind: "off" }), state;
+    // No valid sign-in right now (offline): unknown, not "off". Nothing is pushed until it is known.
+    if (!userId) return set({ kind: "error" }), state;
 
     const { data: cryptoRow, error } = await supabase.from("family_crypto").select("*").eq("family_id", familyId).maybeSingle();
     if (error) throw error;

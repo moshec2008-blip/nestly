@@ -312,6 +312,19 @@ function forgetLocalCopy(key: string) {
   window.dispatchEvent(new CustomEvent(getStorageDataChangeEventName(), { detail: { key, source: "family-sync" } }));
 }
 
+/**
+ * Without a valid sign-in the server answers as if the family had no data at all, and refuses writes.
+ * Reading that as the truth would erase this device's copy, so nothing is synced until it is renewed.
+ */
+async function signedIn(): Promise<boolean> {
+  try {
+    const { data } = await getSupabase().auth.getSession();
+    return Boolean(data.session);
+  } catch {
+    return false;
+  }
+}
+
 async function pullAll() {
   if (!familyId) {
     return;
@@ -322,6 +335,16 @@ async function pullAll() {
   }
 
   pulling = true;
+  if (!(await signedIn())) {
+    pulling = false;
+    pulled = false; // read again (every few seconds, see pushDirty) once the sign-in is renewed
+    setStatus(navigator.onLine ? "error" : "offline");
+    return;
+  }
+  if (!familyId) {
+    pulling = false;
+    return;
+  }
   setStatus("syncing");
   if (getE2EEState().kind === "error") await loadE2EE(familyId);
   let data: StateRow[] | null = null;
@@ -330,7 +353,8 @@ async function pullAll() {
     const response = await getSupabase()
       .from("family_state")
       .select("key,value")
-      .eq("family_id", familyId);
+      .eq("family_id", familyId)
+      .abortSignal(AbortSignal.timeout(20_000));
     data = response.data as StateRow[] | null;
     error = response.error;
   } catch (reason) {
@@ -417,6 +441,15 @@ async function pushDirty() {
   let hadError = false;
 
   try {
+    const waiting = SYNCED_KEYS.some((key) => {
+      const local = canonicalFromRaw(readLocal(key));
+      return local !== null && local !== shadow[key];
+    });
+    if (waiting && !(await signedIn())) {
+      lastPushError = Date.now();
+      hadError = true;
+      return;
+    }
     for (const key of SYNCED_KEYS) {
       if (readOnlyKeys.has(key) || lockedKeys.has(key)) {
         continue;
@@ -483,11 +516,12 @@ async function pushDirty() {
   } finally {
     pushing = false;
     saveShadow();
+    if (hadError) {
+      setStatus(navigator.onLine ? "error" : "offline");
+    }
   }
 
-  if (hadError) {
-    setStatus(navigator.onLine ? "error" : "offline");
-  } else {
+  if (!hadError) {
     setStatus("synced");
   }
 }
@@ -552,7 +586,8 @@ function handleOnline() {
   void pullAll();
 }
 
-export async function startFamilySync(nextFamilyId: string) {
+/** `offline`: open on this device's copy at once; the server is read when the sign-in is renewed. */
+export async function startFamilySync(nextFamilyId: string, { offline = false } = {}) {
   if (familyId === nextFamilyId) {
     return;
   }
@@ -567,8 +602,13 @@ export async function startFamilySync(nextFamilyId: string) {
   // Pull into the family scope before activating it, so screens open on the
   // shared data instead of momentarily writing empty defaults over it.
   // First learn which keys are end-to-end encrypted, and open them if this device can.
-  await loadE2EE(nextFamilyId);
-  await pullAll();
+  const first = loadE2EE(nextFamilyId).then(pullAll);
+  // A phone that already holds the family's data does not wait long for a weak network.
+  const hasCopy = Object.keys(shadow).length > 0;
+  await (hasCopy ? Promise.race([first, new Promise((resolve) => window.setTimeout(resolve, offline ? 0 : 6_000))]) : first);
+  if (familyId !== nextFamilyId) {
+    return;
+  }
   setActiveStorageUserScope(scope);
   window.dispatchEvent(new CustomEvent(getStorageScopeEventName()));
 

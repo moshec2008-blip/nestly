@@ -1,7 +1,7 @@
 "use client";
 
 import { IN_APP_BROWSER_EVENT, isInAppBrowser } from "@/lib/inAppBrowser";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 
 // Public project URL and publishable key. These are safe to ship to the
 // browser: every table is protected by Row Level Security, and the
@@ -35,6 +35,21 @@ export function getSupabase(): SupabaseClient {
   return client;
 }
 
+/**
+ * The sign-in kept on this device, even when its hourly token ran out and there is no network to renew it.
+ * Supabase reports "no session" then, but removes the stored one only on a real sign-out or refusal.
+ * It says who is using the phone; it does not authorise anything on the server.
+ */
+export function storedSession(): Session | null {
+  try {
+    const key = `sb-${new URL(SUPABASE_URL).hostname.split(".")[0]}-auth-token`;
+    const kept = JSON.parse(window.localStorage.getItem(key) ?? "null") as Session | null;
+    return kept?.refresh_token && kept.user?.id ? kept : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Returns false (and asks to open a real browser) when Google sign-in cannot work here. */
 export async function signInWithGoogle(): Promise<boolean> {
   if (typeof window !== "undefined" && isInAppBrowser(navigator.userAgent)) {
@@ -62,16 +77,16 @@ export async function signOutEverywhere() {
   }
 }
 
-/** Whether "Sign in with Google" is switched on for this project. */
+/** Whether "Sign in with Google" is switched on. No answer (weak or no network) is not a "no". */
 export async function isGoogleSignInEnabled(): Promise<boolean> {
   try {
     const response = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
       headers: { apikey: SUPABASE_PUBLISHABLE_KEY },
     });
-    if (!response.ok) return false;
+    if (!response.ok) return true;
     const settings = (await response.json()) as { external?: { google?: boolean } };
-    return Boolean(settings.external?.google);
+    return settings.external?.google !== false;
   } catch {
-    return false;
+    return true;
   }
 }
