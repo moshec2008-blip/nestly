@@ -213,6 +213,28 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
   const allReceipts = useReceipts();
   const receipts = useMemo(() => tripReceipts(trip.id, allReceipts, transactions), [trip.id, allReceipts, transactions]);
   const [openReceipt, setOpenReceipt] = useState<ScannedReceipt | null>(null);
+  // "לראות את הקבלה" after a scan: by event when already here, by ?receipt=<id> from another screen.
+  const [wanted, setWanted] = useState<string | null>(null);
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("receipt");
+    const timer = fromUrl ? window.setTimeout(() => setWanted(fromUrl), 0) : undefined;
+    const onOpen = (event: Event) => setWanted(String((event as CustomEvent).detail));
+    window.addEventListener("nestly-open-receipt", onOpen);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("nestly-open-receipt", onOpen);
+    };
+  }, []);
+  useEffect(() => {
+    const target = wanted ? receipts.find((receipt) => receipt.id === wanted) : undefined;
+    if (!target) return;
+    const timer = window.setTimeout(() => {
+      setOpenReceipt(target);
+      setWanted(null);
+      if (new URLSearchParams(window.location.search).has("receipt")) window.history.replaceState(window.history.state, "", `/trips?id=${trip.id}`);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [wanted, receipts, trip.id]);
   const receiptOf = (expenseId?: string) => (expenseId ? receipts.find((receipt) => receipt.expenseId === expenseId) : undefined);
 
   const summary = useMemo(() => tripSummary(trip, transactions), [trip, transactions]);

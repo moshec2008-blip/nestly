@@ -43,6 +43,6 @@ const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10); 
   answer = { ...answer, total: 400.5, currency: 'USD' }; await up(); check(await p.isVisible('text=נראה שזה אותו מחיר במטבע אחר'), 'the same ticket in another currency is recognised'); await p.keyboard.press('Escape'); await p.waitForTimeout(400);
   // money: all receipts
   await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); const all = p.locator('#receipts');
-  check(await all.locator('.s-row-button').count() === 8, 'money: newest receipts of all months'); await all.getByText('עוד קבלות').click(); check(await all.locator('.s-row-button').count() === 12, 'money: every receipt');
+  check(await all.locator('.s-row-button').count() === 8, 'money: newest receipts of all months'); await all.getByText('עוד קבלות').click(); check(await all.locator('.s-row-button').count() === 10 && await all.locator('text=2 קבלות של טיולים שמורות בטיולים').isVisible(), 'money: every receipt but those of trips');
   await a11y('money'); check(!errs.length, 'no page errors', errs.join('|'));
 })); await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0); })();

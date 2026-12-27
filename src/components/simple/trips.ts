@@ -179,7 +179,6 @@ export function useTrips() {
   return { trips, saveTrip, removeTrip };
 }
 
-/** Take an expense out of its trip (an expense created for the trip goes back to "אחר"). */
 /** Every receipt of the trip, newest first: scanned in it, or behind an expense that was assigned to it. */
 export function tripReceipts(tripId: string, receipts: ScannedReceipt[], transactions: FinanceTransaction[]): ScannedReceipt[] {
   const tripOf = new Map(transactions.map((item) => [item.id, item.tripId]));
@@ -188,6 +187,13 @@ export function tripReceipts(tripId: string, receipts: ScannedReceipt[], transac
     .sort((a, b) => b.date.localeCompare(a.date) || (b.scannedAt ?? "").localeCompare(a.scannedAt ?? ""));
 }
 
+/** Receipts of no (existing) trip: the family's general list. A trip's receipts are kept in the trip only. */
+export function generalReceipts(trips: Trip[], receipts: ScannedReceipt[], transactions: FinanceTransaction[]): ScannedReceipt[] {
+  const inTrips = new Set(trips.flatMap((trip) => tripReceipts(trip.id, receipts, transactions).map((item) => item.id)));
+  return receipts.filter((item) => !inTrips.has(item.id));
+}
+
+/** Take an expense out of its trip (an expense created for the trip goes back to "אחר"). */
 export function withoutTrip(item: FinanceTransaction): FinanceTransaction {
   const rest = { ...item };
   delete rest.tripId;

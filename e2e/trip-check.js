@@ -9,7 +9,7 @@ const quiet = () => { localStorage.setItem('nestly-start-dismissed', '1'); for (
 async function trip(b, scheme) {
   const ctx = await b.newContext({ ...devices['iPhone 14'], colorScheme: scheme }); await ctx.addInitScript(quiet);
   await ctx.route('**/functions/v1/exchange-rates', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rates: { USD: 3, PLN: 0.8 }, date: day(0), sources: ['בנק ישראל'] }) }));
-  await ctx.route('**/functions/v1/scan-receipt', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, analysis: { isReceipt: true, merchant: 'PIEKARNIA', date: day(0), total: 21.5, currency: 'PLN', category: 'אחר', items: [] } }) }));
+  let total = 21.5; await ctx.route('**/functions/v1/scan-receipt', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, analysis: { isReceipt: true, merchant: 'PIEKARNIA', date: day(0), total, currency: 'PLN', category: 'אחר', items: [] } }) }));
   const e = (id, title, amount, rest = {}) => ({ id, title, amount, category: 'אחר', type: 'expense', status: 'done', source: 'manual', date: day(0), ...rest });
   const doc = (id, name) => ({ id, kind: 'flight', title: 'טיסה', files: [], flights: [], addedAt: day(-5), passengers: [name], expenseId: 'air' });
   const seed = { [TRIPS]: [{ id: 't1', name: 'קרקוב', currency: 'PLN', createdAt: day(-9), startDate: day(-2), endDate: day(1), docs: [doc('d1', 'ISRAELI/DAN MR'), doc('d2', 'ISRAELI/RON MR')] }],
@@ -37,6 +37,18 @@ async function trip(b, scheme) {
   await p.setInputFiles('input[capture]', __dirname + '/sample-receipt.png'); await p.waitForTimeout(600); await p.click('text=סיימתי — לקרוא את הקבלה'); await p.waitForSelector('text=אישור ושמירה'); ok(await p.isChecked('text=חלק מהטיול: קרקוב'), 'scan during a trip is part of it');
   await p.click('text=אישור ושמירה'); await p.waitForSelector('.s-outcomes'); const s = (await get(FIN)).find((t) => t.title === 'PIEKARNIA'), r = (await get(REC))[0];
   ok(s?.tripId === 't1' && s.foreign?.currency === 'PLN' && r.tripId === 't1', 'scan saved in the trip, in zlotys', JSON.stringify([s, r]));
+  // Seen from money: the receipt opens in its trip, and it is not in the general list.
+  await p.click('text=לראות את הקבלה'); await p.waitForURL('**/trips?id=t1**'); ok(await p.locator('.s-sheet', { hasText: 'PIEKARNIA' }).waitFor({ timeout: 8000 }).then(() => true, () => false), 'from money, the receipt opens in its trip');
+  // A trip with its own account, scanned inside it.
+  total = 47.3;
+  await p.evaluate((k) => { const t = JSON.parse(localStorage.getItem(k)); t[0].apart = true; localStorage.setItem(k, JSON.stringify(t)); }, TRIPS); await p.goto('http://localhost:3100/trips?id=t1', { waitUntil: 'networkidle' });
+  await p.setInputFiles('input[capture]', __dirname + '/sample-receipt.png'); await p.waitForTimeout(600); await p.click('text=סיימתי — לקרוא את הקבלה'); await p.waitForSelector('text=אישור ושמירה'); ok(await p.isVisible('text=לשמור כהוצאה בטיול'), 'the review says trip, not money');
+  await p.click('text=אישור ושמירה'); await p.waitForSelector('.s-outcomes');
+  const own = (await get(FIN)).filter((t) => t.outsideMonth), r2 = (await get(REC))[0]; ok(own.length === 1 && r2.tripId === 't1' && r2.expenseId === own[0].id, 'scanned in the trip: kept in its own account', JSON.stringify([own, r2]));
+  await p.click('text=לראות את הקבלה'); await p.waitForTimeout(900); ok(await p.locator('.s-sheet', { hasText: 'PIEKARNIA' }).isVisible() && p.url().includes('id=t1'), 'and opens in place'); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+  ok((await docs.innerText()).split('PIEKARNIA').length === 3, 'both scans are in the trip receipts');
+  await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); const all = p.locator('text=/^לכל התנועות/'); if (await all.count()) await all.click();
+  ok(!(await p.locator('#receipts').innerText()).includes('PIEKARNIA') && (await p.locator('#transactions').innerText()).split('PIEKARNIA').length === 2, 'general money: no trip receipts, and nothing of the separate account'); await a11y('money');
 }
 async function lost(b) {
   const SB = 'https://zrbfjhhvxtbjqmcpcwyx.supabase.co', KEY = 'sb_publishable_W9N-ei8C_WGGv-AQkmNPzw_K0XhUEX1', id = 'e2e-lost-' + Date.now();

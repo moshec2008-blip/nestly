@@ -727,8 +727,7 @@ export default function ScanReceipt({
                     </>
                   ) : (
                     <>
-                      <strong>הוצאה של {formatMoney(value)}</strong> נרשמה בכספים
-                      {tripId ? " ובטיול" : ` · ${categoryLabel(category)}`}
+                      <strong>הוצאה של {formatMoney(value)}</strong> {tripId ? (tripApart ? "נרשמה בטיול" : "נרשמה בטיול ובתקציב החודש") : `נרשמה בכספים · ${categoryLabel(category)}`}
                     </>
                   )
                 ) : (
@@ -757,14 +756,16 @@ export default function ScanReceipt({
             {syncNote && <p className="s-hint" role="status">{syncNote}</p>}
             {savedInfo && (
               <Link
-                href={`/finance?receipt=${savedInfo.receiptId}`}
+                href={tripId ? `/trips?id=${tripId}&receipt=${savedInfo.receiptId}` : `/finance?receipt=${savedInfo.receiptId}`}
                 className="s-primary s-link-button"
                 onClick={(event) => {
-                  if (pathname !== "/finance") leavingSheet();
-                  else handOverSheet();
+                  // A trip's receipt opens in its trip, any other one on the money screen.
+                  const here = tripId ? Boolean(givenTripId) && pathname === "/trips" : pathname === "/finance";
+                  if (here) handOverSheet();
+                  else leavingSheet();
                   setPhase("idle");
-                  if (pathname === "/finance") {
-                    // Already on the money screen: open the receipt in place.
+                  if (here) {
+                    // Already on that screen: open the receipt in place.
                     event.preventDefault();
                     window.dispatchEvent(new CustomEvent("nestly-open-receipt", { detail: savedInfo.receiptId }));
                   }
@@ -810,7 +811,7 @@ export default function ScanReceipt({
                 checked={saveExpense}
                 onChange={(event) => setSaveExpense(event.target.checked)}
               />
-              <span>לשמור כהוצאה בכספים</span>
+              <span>{tripId ? "לשמור כהוצאה בטיול" : "לשמור כהוצאה בכספים"}</span>
             </label>
             {currentTrip && (
               <label className="s-toggle">

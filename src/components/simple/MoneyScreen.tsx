@@ -29,7 +29,7 @@ import { Chips, Empty, Sheet } from "@/components/simple/ui";
 import { Icon, type IconName } from "@/components/simple/icons";
 import { requestPlan, type PlanTarget } from "@/components/simple/planEvents";
 import { useModuleAccess } from "@/components/simple/wealth";
-import { useTrips } from "@/components/simple/trips";
+import { generalReceipts, useTrips } from "@/components/simple/trips";
 import { REFUND_CATEGORY, moneyTotals } from "@/components/simple/moneyMath";
 import { installmentLabel } from "@/components/simple/installments";
 import { formatForeign, formatRate } from "@/components/simple/currency";
@@ -152,6 +152,9 @@ export default function MoneyScreen() {
     return map;
   }, [receipts]);
   const { trips } = useTrips();
+  // A trip's receipts are in the trip, not here. "receipts" stays complete for opening one by its link.
+  const ownReceipts = useMemo(() => generalReceipts(trips, receipts, transactions), [trips, receipts, transactions]);
+  const tripReceiptCount = receipts.length - ownReceipts.length;
   const [receiptQuery, setReceiptQuery] = useState("");
   const [openReceipt, setOpenReceipt] = useState<ScannedReceipt | null>(null);
   // All receipts by default (the newest first); "החודש" follows the month on top.
@@ -189,21 +192,22 @@ export default function MoneyScreen() {
   const receiptText = receiptQuery.trim();
   const listedReceipts = useMemo(
     () =>
-      receipts
+      ownReceipts
         .filter((receipt) =>
           receiptText
             ? receipt.merchant.includes(receiptText) || receipt.items.some((item) => item.name.includes(receiptText))
             : receiptScope === "all" || receipt.date.startsWith(key)
         )
         .sort((a, b) => b.date.localeCompare(a.date)),
-    [receipts, receiptText, receiptScope, key]
+    [ownReceipts, receiptText, receiptScope, key]
   );
   const isCurrentMonth = cursor.year === now.getFullYear() && cursor.month === now.getMonth();
 
   const monthItems = useMemo(
     () =>
       transactions
-        .filter((item) => item.date.startsWith(key))
+        // A trip with its own account is not part of the month, so it is listed only in the trip.
+        .filter((item) => item.date.startsWith(key) && !item.outsideMonth)
         .sort((a, b) => b.date.localeCompare(a.date)),
     [key, transactions]
   );
@@ -286,7 +290,7 @@ export default function MoneyScreen() {
       <p className="s-drop-hint">אפשר גם לגרור לכאן קבלות, תדפיסים וקובצי Excel מהמחשב.</p>
       <FileDrop />
 
-      <Entries transactions={monthItems.length} receipts={receipts.length} />
+      <Entries transactions={monthItems.length} receipts={ownReceipts.length} />
       <ActiveTripLink />
 
       <section className="s-planning-strip" aria-labelledby="planning-strip-title">
@@ -326,8 +330,7 @@ export default function MoneyScreen() {
                             </span>
                           )}
                         </span>
-                        {item.outsideMonth && <span className="s-row-sub">בטיול · לא נספר בחודש</span>}
-                        {!item.outsideMonth && (item.title !== item.category || item.installment || item.foreign) && (
+                        {(item.title !== item.category || item.installment || item.foreign) && (
                           <span className="s-row-sub">
                             {item.title !== item.category ? categoryLabel(item.category) : ""}
                             {item.title !== item.category && item.installment ? " · " : ""}
@@ -364,9 +367,9 @@ export default function MoneyScreen() {
           <h2 id="receipts-title" tabIndex={-1}>
             <Icon name="receipt" /> הקבלות שלנו
           </h2>
-          <span className="s-count">{receipts.length}</span>
+          <span className="s-count">{ownReceipts.length}</span>
         </header>
-        {receipts.length === 0 ? (
+        {ownReceipts.length === 0 ? (
           <Empty
             icon="🧾"
             title="עוד לא נסרקו קבלות"
@@ -410,6 +413,12 @@ export default function MoneyScreen() {
               </button>
             )}
           </>
+        )}
+        {tripReceiptCount > 0 && (
+          <Link href="/trips" className="s-link-row s-trip-receipts">
+            <span>{tripReceiptCount === 1 ? "קבלה אחת של טיול שמורה בטיול" : `${tripReceiptCount} קבלות של טיולים שמורות בטיולים`}</span>
+            <span aria-hidden="true">‹</span>
+          </Link>
         )}
         {getSyncedFamilyId() && <LostPhotos receipts={receipts} />}
       </section>
