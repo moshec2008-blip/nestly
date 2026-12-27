@@ -25,6 +25,12 @@ export function samePrice(a: Price, b: Price): boolean {
   return a.currency === b.currency ? Math.abs(a.amount - b.amount) < 0.01 : samePriceOtherCurrency(a, b);
 }
 
+/** The same amount in the same currency within three days: one payment written down by hand and scanned as well. */
+export function samePaymentIn(money: { amount: number; currency: string }, date: string, item: FinanceTransaction): boolean {
+  const price = priceOf(item);
+  return price.currency === money.currency && Math.abs(price.amount - money.amount) < 0.01 && Math.abs(Date.parse(item.date) - Date.parse(date)) <= 3 * 86_400_000;
+}
+
 /** Trip expenses of one kind that look like one price recorded in several currencies. Two equal tickets in one currency are not suspicious. */
 export function doubtfulGroups(expenses: FinanceTransaction[], checked: string[] = []): FinanceTransaction[][] {
   const left = [...expenses];

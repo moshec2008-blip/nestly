@@ -6,6 +6,7 @@ import { addExpenseNow, setReceiptTrip, useMoney, type ScannedReceipt } from "@/
 import { formatForeign } from "@/components/simple/currency";
 import { formatFriendlyDate, formatMoney, formatMoneyExact, todayIso } from "@/components/simple/format";
 import { receiptMoney } from "@/components/simple/ReceiptView";
+import { samePaymentIn, priceOf } from "@/components/simple/samePayment";
 import { assignableExpenses, guessTripCategory, looseReceipts, missingExpenses, useTrips, type Trip } from "@/components/simple/trips";
 import { saveTripDoc, ticketsWithoutExpense, type TripDoc } from "@/components/simple/tripDocs";
 import { Sheet } from "@/components/simple/ui";
@@ -25,7 +26,13 @@ function AssignForm({ trip, receipts, onDone }: { trip: Trip; receipts: ScannedR
       loose: looseReceipts(trip, receipts, transactions),
     };
   });
-  const [picked, setPicked] = useState<string[]>(() => missing.filter((item) => item.source !== "statement").map((item) => item.id));
+  // Written by hand and scanned as well: only the one with the receipt is ticked.
+  const withReceipt = new Set(receipts.map((receipt) => receipt.expenseId));
+  const twinOf = (item: FinanceTransaction) =>
+    withReceipt.has(item.id)
+      ? undefined
+      : transactions.find((other) => other.id !== item.id && other.type === "expense" && withReceipt.has(other.id) && (!other.tripId || other.tripId === trip.id) && samePaymentIn(priceOf(item), item.date, other));
+  const [picked, setPicked] = useState<string[]>(() => missing.filter((item) => item.source !== "statement" && !twinOf(item)).map((item) => item.id));
   const toggle = (id: string, on: boolean) => setPicked((current) => (on ? [...current, id] : current.filter((item) => item !== id)));
   const sum = [...missing, ...others].filter((item) => picked.includes(item.id)).reduce((total, item) => total + item.amount, 0);
 
@@ -53,7 +60,7 @@ function AssignForm({ trip, receipts, onDone }: { trip: Trip; receipts: ScannedR
     </li>
   );
   const expenseRow = (item: FinanceTransaction) =>
-    row(item.id, item.title, item.date, formatMoneyExact(item.amount), [item.foreign ? paid(item) : "", receipts.some((receipt) => receipt.expenseId === item.id) ? "עם קבלה" : ""].filter(Boolean).join(" · "));
+    row(item.id, item.title, item.date, formatMoneyExact(item.amount), [item.foreign ? paid(item) : "", receipts.some((receipt) => receipt.expenseId === item.id) ? "עם קבלה" : "", twinOf(item) ? `כנראה כבר רשומה: ${twinOf(item)!.title}` : ""].filter(Boolean).join(" · "));
 
   return (
     <div className="s-form">

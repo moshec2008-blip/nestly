@@ -15,7 +15,7 @@ function withInstallment(line: StatementLine): Pick<StatementLine, "installmentI
   const found = installmentFromText(line.description);
   return found ? { installmentIndex: found.index, installmentCount: found.count } : { installmentIndex: undefined, installmentCount: undefined };
 }
-import { formatMoney } from "@/components/simple/format";
+import { formatMoney, formatSigned } from "@/components/simple/format";
 import { toJpegBase64 } from "@/components/simple/ScanReceipt";
 import {
   dedupeLines,
@@ -375,8 +375,7 @@ export default function ImportStatement({ className = "s-big-action s-wide" }: {
                       </span>
                     </span>
                     <span className={line.direction === "in" ? "s-import-amount s-import-in" : "s-import-amount s-import-out"}>
-                      {line.direction === "in" ? "+" : "−"}
-                      {formatMoney(line.amount)}
+                      {formatSigned(line.direction === "in" ? "+" : "−", line.amount, formatMoney)}
                     </span>
                   </label>
                   <select

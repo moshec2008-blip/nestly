@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FinanceTransaction } from "@/data/finance";
 import type { ScannedReceipt } from "@/components/simple/data";
-import { doubtfulGroups } from "@/components/simple/samePayment";
+import { doubtfulGroups, samePaymentIn } from "@/components/simple/samePayment";
 import { cleanReading, ticketsWithoutExpense } from "@/components/simple/tripDocs";
 import { groupLostPhotos } from "@/components/simple/receiptPhotos";
 import { guessTripCategory, missingExpenses, tripOn, tripReceipts, type Trip } from "@/components/simple/trips";
@@ -55,5 +55,14 @@ describe("what a trip misses", () => {
     const files = ["kept-1.jpg", "lost-1.jpg", "lost-1.jpg.enc", "lost-2.jpg", "trip-x-1.pdf"].map((name) => ({ name, created_at: at }));
     expect(groupLostPhotos(files, "f", ["kept"], Date.parse(at) + 9e6)).toEqual([{ id: "lost", date: "2027-01-10", paths: ["f/lost-1.jpg", "f/lost-2.jpg"] }]);
     expect(groupLostPhotos(files, "f", [], Date.parse(at) + 1000)).toEqual([]);
+  });
+});
+
+describe("one payment written by hand and scanned", () => {
+  it("needs the same currency, amount and days", () => {
+    const item: FinanceTransaction = { ...tx("a", 80), date: "2027-01-10", foreign: { currency: "PLN", amount: 100.5, rate: 0.8 } };
+    expect(samePaymentIn({ amount: 100.5, currency: "PLN" }, "2027-01-11", item)).toBe(true);
+    expect(samePaymentIn({ amount: 100.5, currency: "ILS" }, "2027-01-10", item)).toBe(false);
+    expect(samePaymentIn({ amount: 100.5, currency: "PLN" }, "2027-01-20", item)).toBe(false);
   });
 });

@@ -13,7 +13,7 @@ async function trip(b, scheme) {
   const e = (id, title, amount, rest = {}) => ({ id, title, amount, category: 'אחר', type: 'expense', status: 'done', source: 'manual', date: day(0), ...rest });
   const doc = (id, name) => ({ id, kind: 'flight', title: 'טיסה', files: [], flights: [], addedAt: day(-5), passengers: [name], expenseId: 'air' });
   const seed = { [TRIPS]: [{ id: 't1', name: 'קרקוב', currency: 'PLN', createdAt: day(-9), startDate: day(-2), endDate: day(1), docs: [doc('d1', 'ISRAELI/DAN MR'), doc('d2', 'ISRAELI/RON MR')] }],
-    [FIN]: [e('fuel', 'דלק', 156, { foreign: { currency: 'PLN', amount: 195, rate: 0.8 } }), e('cable', 'Koleje Linowe', 88, { source: 'receipt_scan', date: day(-1) }), e('home', 'חשמל', 300, { source: 'statement', date: day(-1) }), e('old', 'לפני', 50, { date: day(-20) }), e('air', 'טיסה', 1200, { foreign: { currency: 'USD', amount: 400, rate: 3 }, tripId: 't1', tripCategory: 'טיסות', date: day(-5) })],
+    [FIN]: [e('fuel', 'דלק', 156, { foreign: { currency: 'PLN', amount: 195, rate: 0.8 } }), e('cable', 'Koleje Linowe', 88, { source: 'receipt_scan', date: day(-1) }), e('fuel2', 'דלק ידני', 88, { date: day(-1) }), e('home', 'חשמל', 300, { source: 'statement', date: day(-1) }), e('old', 'לפני', 50, { date: day(-20) }), e('air', 'טיסה', 1200, { foreign: { currency: 'USD', amount: 400, rate: 3 }, tripId: 't1', tripCategory: 'טיסות', date: day(-5) })],
     [REC]: [{ id: 'r1', merchant: 'Koleje Linowe', date: day(-1), total: 110, currency: 'PLN', items: [], scannedAt: day(-1), expenseId: 'cable' }, { id: 'r2', merchant: 'EXAMPLE AIR', date: day(-5), total: 400, currency: 'USD', items: [], scannedAt: day(-5), expenseId: 'gone' }] };
   await ctx.addInitScript((seed) => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded', '1'); localStorage.setItem('nestly-active-user-scope', 'preview'); for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, JSON.stringify(v)); }, seed);
   const p = await ctx.newPage(); p.on('pageerror', (x) => errs.push(x.message));
@@ -21,14 +21,14 @@ async function trip(b, scheme) {
   const a11y = async (l) => { if (!axe) return; await p.waitForTimeout(400); await p.addScriptTag({ content: axe }); const v = await p.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21aa'] })).violations.map(v => v.id + ' ' + v.nodes[0].target.join(' '))); ok(!v.length, 'axe ' + l, v.join(' | ')); };
   await p.goto('http://localhost:3100/trips?id=t1', { waitUntil: 'networkidle' });
   const docs = p.locator('section[aria-labelledby=trip-docs-title]');
-  ok(await p.isVisible('text=3 הוצאות מתאריכי הטיול לא משויכות'), 'points at what was recorded outside the trip'); ok(!(await docs.innerText()).includes('Koleje'), 'its receipt is missing before');
+  ok(await p.isVisible('text=4 הוצאות מתאריכי הטיול לא משויכות'), 'points at what was recorded outside the trip'); ok(!(await docs.innerText()).includes('Koleje'), 'its receipt is missing before');
   await a11y('trip'); await p.screenshot({ path: `e2e/out/trip-check-${scheme}.png` });
   await p.click('.t-ticket .s-primary'); await p.waitForTimeout(300); const air = (await get(FIN)).filter((t) => t.foreign?.currency === 'USD');
   ok(air.length === 2 && air.every((t) => t.foreign.amount === 400 && t.tripId === 't1') && await p.locator('.t-ticket').count() === 0, 'second ticket: its own expense, once');
   await p.click('.t-doubles'); await a11y('choose'); await p.screenshot({ path: `e2e/out/trip-check-choose-${scheme}.png` });
-  ok(await p.locator('.s-import-row input:checked').count() === 2, 'hand-written and scanned are ticked, the bank statement is not');
+  ok(await p.locator('.s-import-row input:checked').count() === 2, 'ticked: not the bank statement, not one that was scanned too') ; ok(await p.isVisible('text=כנראה כבר רשומה: Koleje Linowe'), 'says which is recorded twice');
   await p.locator('.s-import-row', { hasText: 'EXAMPLE AIR' }).locator('input').check(); await p.click('button:has-text("שיוך לטיול")'); await p.waitForTimeout(400);
-  const f = await get(FIN); ok(f.filter((t) => t.tripId === 't1').length === 4 && !f.find((t) => t.id === 'home').tripId && f.length === 6, 'joined, nothing duplicated');
+  const f = await get(FIN); ok(f.filter((t) => t.tripId === 't1').length === 4 && !f.find((t) => t.id === 'home').tripId && f.length === 7, 'joined, nothing duplicated');
   ok((await docs.innerText()).includes('Koleje') && (await docs.innerText()).includes('EXAMPLE AIR') && await p.locator('.t-doubles').count() === 0, 'receipts now in the trip; not asked again');
   await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.click('.s-big-out'); ok(await p.isChecked('text=חלק מהטיול: קרקוב'), '"expense" during a trip is part of it'); await a11y('expense');
   await p.fill('#quick-amount', '10'); await p.fill('#quick-money-title', 'קפה'); await p.click('.s-sheet button[type=submit]'); await p.waitForTimeout(300);
@@ -49,6 +49,11 @@ async function trip(b, scheme) {
   ok((await docs.innerText()).split('PIEKARNIA').length === 3, 'both scans are in the trip receipts');
   await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); const all = p.locator('text=/^לכל התנועות/'); if (await all.count()) await all.click();
   ok(!(await p.locator('#receipts').innerText()).includes('PIEKARNIA') && (await p.locator('#transactions').innerText()).split('PIEKARNIA').length === 2, 'general money: no trip receipts, and nothing of the separate account'); await a11y('money');
+  // Written by hand in zlotys, then scanned: recognised, attached, and counted once.
+  await p.goto('http://localhost:3100/trips?id=t1', { waitUntil: 'networkidle' }); await p.screenshot({ path: `e2e/out/trip-signs-${scheme}.png`, fullPage: true }); total = 195; const before = (await get(FIN)).length;
+  await p.setInputFiles('input[capture]', __dirname + '/sample-receipt.png'); await p.waitForTimeout(600); await p.click('text=סיימתי — לקרוא את הקבלה'); await p.waitForSelector('text=אישור ושמירה');
+  ok(await p.isVisible('text=נראה שההוצאה הזו כבר רשומה'), 'a hand-written expense in zlotys is recognised'); await p.click('text=אישור ושמירה'); await p.waitForSelector('.s-outcomes');
+  ok((await get(FIN)).length === before && (await get(REC))[0].expenseId === 'fuel', 'the receipt is attached to it, not counted twice');
 }
 async function lost(b) {
   const SB = 'https://zrbfjhhvxtbjqmcpcwyx.supabase.co', KEY = 'sb_publishable_W9N-ei8C_WGGv-AQkmNPzw_K0XhUEX1', id = 'e2e-lost-' + Date.now();

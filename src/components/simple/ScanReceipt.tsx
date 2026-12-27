@@ -30,7 +30,7 @@ import { Chips, Sheet, leavingSheet, handOverSheet } from "@/components/simple/u
 import { Icon } from "@/components/simple/icons";
 import { savedProtectionNote, useE2EE } from "@/components/simple/EncryptionSheet";
 import { MAIN_CURRENCIES, OTHER_CURRENCIES } from "@/components/simple/currency";
-import { priceOf, samePriceOtherCurrency } from "@/components/simple/samePayment";
+import { priceOf, samePaymentIn, samePriceOtherCurrency } from "@/components/simple/samePayment";
 import { saveReceiptPhotos } from "@/components/simple/receiptPhotos";
 import { flushFamilySync, getSyncedFamilyId } from "@/lib/familySync/syncEngine";
 import { StageError, reportScanFailure, sendForReading, withLimit } from "@/components/simple/scanTransport";
@@ -405,8 +405,10 @@ export default function ScanReceipt({
       : undefined;
   const match =
     inTrip ??
-    // A receipt in another currency never equals a shekel line, so no match is looked for.
-    (phase === "review" && saveExpense && !fx.foreign
+    // In another currency only an expense written in that currency can be the same one, never a shekel line.
+    (phase === "review" && saveExpense && fx.foreign
+      ? transactions.find((item) => item.type === "expense" && !linkedIds.has(item.id) && (!item.tripId || item.tripId === tripId) && value > 0 && samePaymentIn({ amount: value, currency: fx.currency }, date, item))
+      : phase === "review" && saveExpense
       ? findMatchingExpense(
           // In installments the card charges the first payment, not the total.
           { amount: installments > 1 && value > 0 ? splitInstallments(value, installments, date)[0].amount : value, date, title },

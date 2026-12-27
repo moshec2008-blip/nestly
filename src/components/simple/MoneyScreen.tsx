@@ -11,7 +11,7 @@ import {
   useReceipts,
   type ScannedReceipt,
 } from "@/components/simple/data";
-import { formatFriendlyDate, formatMoney, formatMoneyExact, formatMonth, todayIso } from "@/components/simple/format";
+import { formatFriendlyDate, formatMoney, formatMoneyExact, formatSigned, formatMonth, todayIso } from "@/components/simple/format";
 import { MoneyForm } from "@/components/simple/QuickAdd";
 import BudgetCard, { BudgetMini } from "@/components/simple/BudgetCard";
 import SetAsideCard from "@/components/simple/SetAsideCard";
@@ -340,8 +340,7 @@ export default function MoneyScreen() {
                         )}
                       </span>
                       <span className="s-money-amount" data-type={item.type}>
-                        {item.type === "income" ? "+" : "−"}
-                        {formatMoneyExact(item.amount)}
+                        {formatSigned(item.type === "income" ? "+" : "−", item.amount)}
                       </span>
                       <span className="s-chev" aria-hidden="true">‹</span>
                     </button>

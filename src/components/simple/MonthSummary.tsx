@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import type { FinanceTransaction } from "@/data/finance";
 import { categoryLabel } from "@/components/simple/data";
-import { formatFriendlyDate, formatMoney, formatMoneyExact } from "@/components/simple/format";
+import { formatFriendlyDate, formatMoney, formatSigned } from "@/components/simple/format";
 import { categoryTotals, groupByBusiness } from "@/components/simple/monthSummary";
 import { spendingAmount, spendingCategory } from "@/components/simple/moneyMath";
 import { Sheet } from "@/components/simple/ui";
@@ -110,8 +110,7 @@ export default function MonthSummary({
                         <span className="s-row-sub">{formatFriendlyDate(item.date)}{item.type === "income" ? " · החזר" : ""}</span>
                       </span>
                       <span className="s-money-amount" data-type={item.type}>
-                        {item.type === "income" ? "+" : "−"}
-                        {formatMoneyExact(item.amount)}
+                        {formatSigned(item.type === "income" ? "+" : "−", item.amount)}
                       </span>
                     </button>
                   </li>

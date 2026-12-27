@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { FinanceTransaction } from "@/data/finance";
 import { useMoney, useReceipts, type ScannedReceipt } from "@/components/simple/data";
-import { formatFriendlyDate, formatMoney, formatMoneyExact, todayIso } from "@/components/simple/format";
+import { formatFriendlyDate, formatMoney, formatMoneyExact, formatSigned, todayIso } from "@/components/simple/format";
 import { Icon } from "@/components/simple/icons";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import { doubtfulGroups } from "@/components/simple/samePayment";
@@ -404,7 +404,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
                     </span>
                   </span>
                   <span className="s-money-amount" data-type="expense">
-                    −{formatMoneyExact(item.amount)}
+                    {formatSigned("−", item.amount)}
                   </span>
                 </button>
               </li>
@@ -412,7 +412,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
           </ul>
         )}
       </section>
-      <p className="s-hint s-center">כל הוצאה בטיול נספרת פעם אחת — גם בכספים של החודש שבו היא נרשמה.</p>
+      <p className="s-hint s-center">{trip.apart ? "הטיול הוא חשבון נפרד: ההוצאות והקבלות שלו מופיעות רק כאן." : "כל הוצאה בטיול נספרת פעם אחת — גם בכספים של החודש שבו היא נרשמה."}</p>
 
       <Sheet open={sheet === "expense"} title={`הוצאה ב${trip.name}`} onClose={() => setSheet(null)}>
         {sheet === "expense" && <TripExpenseForm tripId={trip.id} currency={trip.currency} apart={trip.apart} onDone={() => setSheet(null)} />}
@@ -580,12 +580,13 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
                   type="button"
                   className="s-text-button s-center"
                   onClick={() => {
+                    if (!window.confirm("להסיר את ההוצאה מהטיול? היא תישאר בכספים הכלליים ותיספר בחודש.")) return;
                     const rest = withoutTrip(selected);
                     update(selected.id, { tripId: undefined, tripCategory: undefined, outsideMonth: undefined, category: rest.category });
                     setSelected(null);
                   }}
                 >
-                  הוצאה מהטיול (נשארת בכספים)
+                  לא שייכת לטיול — להעביר לכספים
                 </button>
                 <button
                   type="button"

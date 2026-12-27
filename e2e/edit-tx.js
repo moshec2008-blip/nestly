@@ -89,7 +89,7 @@ async function fromFiles(p, where) {
     await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
     await fromFiles(p, 'money');
     await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
-    // 5. The trip as a separate account: listed in money, not counted in the month.
+    // 5. The trip as a separate account: listed in the trip only, not counted in the month.
     const monthText = async () => (await p.locator('.s-summary').first().innerText()).replace(/\s+/g, ' ');
     const before = await monthText();
     check(/4,051/.test(before), 'by default the trip counts in the month (851 + 3,200)', before.slice(0, 120));
@@ -114,7 +114,7 @@ async function fromFiles(p, where) {
     await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
     const after = await monthText();
     check(/851/.test(after) && !/4,051|4,251/.test(after), 'the month counts only the supermarket now', after.slice(0, 120));
-    check(await p.locator('button.s-row-button:has-text("טיסה לרומא"):has-text("לא נספר בחודש")').first().isVisible(), 'the money list still shows the flight, marked "not counted"');
+    check(await p.locator('#transactions button.s-row-button:has-text("טיסה לרומא")').count() === 0, 'a separate trip: its flight is listed in the trip only');
     check(errs.length === 0, 'no page errors', errs.join('|'));
     await ctx.close();
   }

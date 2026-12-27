@@ -43,6 +43,11 @@ export function formatMoneyExact(value: number): string {
   return Number.isInteger(rounded) ? shekel.format(rounded) : shekelExact.format(rounded);
 }
 
+/** An amount with its sign. The sign stays right before the number in Hebrew, and the shekel sign after it. */
+export function formatSigned(sign: "+" | "−", value: number, format: (value: number) => string = formatMoneyExact): string {
+  return `\u2067\u200e${sign}${format(Math.abs(value)).replace(/^[\u200e\u200f]+/, "")}\u2069`;
+}
+
 const monthFormatter = new Intl.DateTimeFormat("he-IL", { month: "long", year: "numeric" });
 
 export function formatMonth(year: number, monthIndex: number): string {
