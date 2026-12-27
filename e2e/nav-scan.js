@@ -7,7 +7,7 @@ const check = (ok, label, extra = '') => { if (!ok) fails++; console.log(`${ok ?
   const b = await chromium.launch();
   const ctx = await b.newContext({ ...devices['iPhone 14'] });
   let reads = 0;
-  await ctx.route('**/functions/v1/scan-receipt', (r) => { reads++; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, analysis: { isReceipt: true, merchant: 'שופרסל דיל', date: '2026-12-03', total: 214.6, category: 'סופר', items: [{ name: 'חלב', quantity: 2, price: 6.9 }, { name: 'לחם', quantity: 1, price: 9.5 }] } }) }); });
+  await ctx.route('**/functions/v1/scan-receipt', (r) => { reads++; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, analysis: { isReceipt: true, merchant: 'שופרסל דיל', date: '2026-12-03', total: 214.6 + reads, category: 'סופר', items: [{ name: 'חלב', quantity: 2, price: 6.9 }, { name: 'לחם', quantity: 1, price: 9.5 }] } }) }); });
   await ctx.addInitScript(() => {
     if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded', '1');
     localStorage.setItem('nestly-active-user-scope', 'preview');

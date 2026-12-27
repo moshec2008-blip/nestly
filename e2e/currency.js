@@ -56,9 +56,11 @@ const stored = (p) => p.evaluate((FIN) => JSON.parse(localStorage.getItem(FIN) |
   await a11y(p, 'quick form euro');
   await p.click('.s-sheet button[type=submit]'); await p.waitForTimeout(300);
   console.log('money rows with currency:', (await p.locator('.s-row-sub:has-text("€"), .s-row-sub:has-text("$")').allInnerTexts()).map(clean).join(' || '));
-  await p.click('.s-card:has-text("הקבלות שלנו") .s-row-button >> nth=0'); await p.waitForTimeout(400);
+  // The trip's receipt is in the trip only.
+  console.log('trip receipt in general money:', await p.locator('#receipts .s-row-button').count());
+  await p.goBack({ waitUntil: 'networkidle' }); await p.click('section[aria-labelledby=trip-docs-title] .s-row-button >> nth=0'); await p.waitForTimeout(400);
   console.log('receipt sheet total:', clean(await p.locator('.s-sheet .s-detail').first().innerText()));
-  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' });
   // no rate available → the family types it
   ratesUp = false; await p.evaluate(() => localStorage.removeItem('nestly-exchange-rates'));
   await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(300);

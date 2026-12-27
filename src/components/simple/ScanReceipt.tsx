@@ -8,11 +8,11 @@ import { onDroppedFiles } from "@/components/simple/FileDrop";
 import {
   EXPENSE_CATEGORIES,
   addExpenseNow,
+  type ScannedReceipt,
   categoryLabel,
   archiveReceipt,
   attachReceiptPhotos,
   expenseExists,
-  findSimilarReceipt,
   isSavedOnDevice,
   settleBoughtItems,
   rememberPurchase,
@@ -30,6 +30,8 @@ import { Chips, Sheet, leavingSheet, handOverSheet } from "@/components/simple/u
 import { Icon } from "@/components/simple/icons";
 import { savedProtectionNote, useE2EE } from "@/components/simple/EncryptionSheet";
 import { MAIN_CURRENCIES, OTHER_CURRENCIES } from "@/components/simple/currency";
+import { cleanTime, findTwin } from "@/components/simple/receiptIdentity";
+import { receiptMoney } from "@/components/simple/ReceiptView";
 import { priceOf, samePaymentIn, samePriceOtherCurrency } from "@/components/simple/samePayment";
 import { saveReceiptPhotos } from "@/components/simple/receiptPhotos";
 import { flushFamilySync, getSyncedFamilyId } from "@/lib/familySync/syncEngine";
@@ -46,6 +48,8 @@ type ScanResult = {
   total: number;
   /** ISO code printed on the receipt, empty when none was found. */
   currency?: string;
+  receiptNumber?: string;
+  time?: string;
   category: string;
   items: ScanItem[];
 };
@@ -173,7 +177,9 @@ export default function ScanReceipt({
   const [category, setCategory] = useState<string>("סופר");
   const [date, setDate] = useState(todayIso());
   const [saveExpense, setSaveExpense] = useState(true);
-  const [duplicate, setDuplicate] = useState(false);
+  /** What the family said about a receipt that looks already scanned; null = not decided. */
+  const [twinChoice, setTwinChoice] = useState<"same" | "other" | null>(null);
+  const [updatedOld, setUpdatedOld] = useState(false);
   /** When the expense is already recorded: attach the receipt to it (default) or add a new one. */
   const [useExisting, setUseExisting] = useState(true);
   const [installments, setInstallments] = useState(1);
@@ -201,7 +207,7 @@ export default function ScanReceipt({
   const pathname = usePathname();
   const onShopping = pathname === "/shopping";
   /** What this scan already wrote, so "try again" never adds a second expense. */
-  const savedRef = useRef<{ receiptId: string; expenseId?: string; photos?: string[] } | null>(null);
+  const savedRef = useRef<{ receiptId: string; expenseId?: string; photos?: string[]; old?: ScannedReceipt } | null>(null);
   const [photoNote, setPhotoNote] = useState("");
   const [savedInfo, setSavedInfo] = useState<{ receiptId: string; hasPhoto: boolean } | null>(null);
   const [syncNote, setSyncNote] = useState("");
@@ -314,10 +320,9 @@ export default function ScanReceipt({
     );
     setDate(plausibleReceiptDate(analysis.date));
     setChosen((analysis.items ?? []).map(() => true));
-    const reviewDate = /^\d{4}-\d{2}-\d{2}$/.test(analysis.date ?? "") ? (analysis.date as string) : todayIso();
-    const seenBefore = Boolean(findSimilarReceipt(analysis.merchant ?? "", reviewDate, analysis.total ?? 0));
-    setDuplicate(seenBefore);
-    setSaveExpense(!seenBefore);
+    setTwinChoice(null);
+    setUpdatedOld(false);
+    setSaveExpense(true);
     setUseExisting(true);
     setTripCategory(guessTripCategory(analysis.category ?? "", analysis.merchant ?? ""));
     savedRef.current = null;
@@ -398,6 +403,13 @@ export default function ScanReceipt({
   }
 
   const value = Number(amount.replace(/[^\d.]/g, ""));
+  const number = result?.receiptNumber?.trim() || undefined;
+  const time = cleanTime(result?.time);
+  // Was this very receipt scanned before? By its number, time, day, shop and total, also after a correction here.
+  const twin = phase === "review" && result ? findTwin({ merchant: title, date, total: value, currency: fx.foreign ? fx.currency : undefined, number, time }, receipts) : undefined;
+  const twinAnswer = twin ? (twinChoice ?? (twin.level === "same" ? "same" : null)) : null;
+  const isSame = twinAnswer === "same";
+  const oldExpense = isSame && twin?.receipt.expenseId ? transactions.find((item) => item.id === twin.receipt.expenseId) : undefined;
   const inTrip =
     phase === "review" && saveExpense && tripId && value > 0
       ? transactions.find((item) => item.type === "expense" && item.tripId === tripId && item.tripCategory === tripCategory && !linkedIds.has(item.id) &&
@@ -416,7 +428,7 @@ export default function ScanReceipt({
           linkedIds
         )
       : undefined);
-  const linking = Boolean(match) && useExisting;
+  const linking = Boolean(oldExpense) || (Boolean(match) && useExisting);
 
   async function save() {
     if (!result) return;
@@ -424,8 +436,19 @@ export default function ScanReceipt({
     setPhotoNote("");
     setSyncNote("");
 
-    const saved = savedRef.current ?? { receiptId: createUuid() };
+    // The same receipt again: the saved one is completed, and no second receipt or expense is added.
+    const saved =
+      savedRef.current ??
+      (isSame && twin
+        ? { receiptId: twin.receipt.id, expenseId: twin.receipt.expenseId, photos: twin.receipt.photos?.length ? twin.receipt.photos : undefined, old: twin.receipt }
+        : { receiptId: createUuid() });
     savedRef.current = saved;
+    const old = saved.old;
+    if (old && tripId && saved.expenseId) {
+      const before = transactions.find((item) => item.id === saved.expenseId);
+      if (before && !before.tripId) update(before.id, { tripId, tripCategory, outsideMonth: tripApart || undefined });
+    }
+    setUpdatedOld(Boolean(old));
 
     let expenseId = saved.expenseId && expenseExists(saved.expenseId) ? saved.expenseId : undefined;
     if (!expenseId && saveExpense && value > 0) {
@@ -456,8 +479,12 @@ export default function ScanReceipt({
       total: value || 0,
       ...(fx.foreign ? { currency: fx.currency } : {}),
       items: (result.items ?? []).filter((_, index) => chosen[index]),
-      expenseId,
+      ...(number ? { number } : {}),
+      ...(time ? { time } : {}),
       ...(tripId ? { tripId } : {}),
+      // What was saved, and maybe corrected by hand, stays; only what was missing is added.
+      ...(old ? { merchant: old.merchant || title, date: old.date, total: old.total || value || 0, currency: old.currency, ...(old.items.length ? { items: old.items } : {}), ...(old.number ? { number: old.number } : {}), ...(old.time ? { time: old.time } : {}), ...(old.tripId ? { tripId: old.tripId } : {}) } : {}),
+      expenseId,
       ...(saved.photos ? { photos: saved.photos } : {}),
     };
 
@@ -511,7 +538,8 @@ export default function ScanReceipt({
     }
 
     (result.items ?? []).forEach((item, index) => {
-      if (chosen[index]) {
+      // Its products were already remembered the first time.
+      if (chosen[index] && !old) {
         // A price the reader left stuck to the name ("ציפס 24.90") is the price.
         const stuck = splitStuckPrice(item.name);
         const price = item.price || stuck.price;
@@ -527,7 +555,7 @@ export default function ScanReceipt({
       }
     });
 
-    if (saveExpense && value > 0 && !tripId) settleBoughtItems();
+    if (saveExpense && value > 0 && !tripId && !old) settleBoughtItems();
     setSavedInfo({ receiptId: saved.receiptId, hasPhoto: Boolean(saved.photos?.length) });
     setPhase("saved");
     onSaved?.();
@@ -718,7 +746,7 @@ export default function ScanReceipt({
           <div className="s-form">
             <ul className="s-outcomes" aria-label="מה נשמר">
               <li data-ok="true">
-                <strong>הקבלה נשמרה</strong> ב״הקבלות שלנו״ · {formatMonthOf(date)}
+                <strong>{updatedOld ? "זו קבלה שכבר צולמה, והיא עודכנה" : "הקבלה נשמרה"}</strong> {updatedOld ? "בלי לרשום אותה שוב" : tripId ? "בקבלות של הטיול" : "ב״הקבלות שלנו״"} · {formatMonthOf(date)}
                 {savedInfo?.hasPhoto ? ", עם הצילום המקורי" : ""}
               </li>
               <li data-ok={saveExpense && value > 0 ? "true" : "skip"}>
@@ -801,12 +829,37 @@ export default function ScanReceipt({
 
         {phase === "review" && result && (
           <div className="s-form">
-            {duplicate && (
-              <p className="s-warn" role="alert">
-                נראה שהקבלה הזו כבר נסרקה ונשמרה. כדי לא לרשום את ההוצאה פעמיים, ביטלנו את השמירה כהוצאה.
-                אפשר לסמן שוב אם זו קבלה אחרת.
+            {twin && (
+              <div className="s-match" role="group" aria-labelledby="scan-twin-title">
+                <p id="scan-twin-title" className="s-match-title" role="alert">
+                  {twin.level === "same" ? "הקבלה הזו כבר צולמה" : "ייתכן שהקבלה הזו כבר צולמה"}
+                </p>
+                <p className="s-match-item">
+                  {twin.receipt.merchant || "קבלה"} · <bdi>{receiptMoney(twin.receipt.total, twin.receipt.currency)}</bdi> · {formatFriendlyDate(twin.receipt.date)}
+                  {twin.receipt.time ? ` ${twin.receipt.time}` : ""}
+                  <br />
+                  זהה: {twin.equal.join(", ")}
+                  {twin.differ.length > 0 && <><br />שונה: {twin.differ.join(", ")}</>}
+                  {twin.level === "maybe" && !(number && twin.receipt.number) && <><br />{number ? "לקבלה השמורה" : "לקבלה הזו"} אין מספר קבלה, ולכן אי אפשר לדעת בוודאות.</>}
+                </p>
+                <label className="s-match-choice">
+                  <input type="radio" name="scan-twin" checked={twinAnswer === "same"} onChange={() => setTwinChoice("same")} />
+                  <span>זו אותה קבלה — לא לרשום שוב{tripId ? ", רק לוודא שהיא בטיול" : ""}</span>
+                </label>
+                <label className="s-match-choice">
+                  <input type="radio" name="scan-twin" checked={twinAnswer === "other"} onChange={() => setTwinChoice("other")} />
+                  <span>זו קבלה אחרת — לשמור גם אותה</span>
+                </label>
+              </div>
+            )}
+            {(number || time) && (
+              <p className="s-hint">
+                {number && <>מספר קבלה <bdi>{number}</bdi></>}
+                {number && time && " · "}
+                {time && `שעה ${time}`}
               </p>
             )}
+            {!oldExpense && (
             <label className="s-toggle">
               <input
                 type="checkbox"
@@ -815,6 +868,7 @@ export default function ScanReceipt({
               />
               <span>{tripId ? "לשמור כהוצאה בטיול" : "לשמור כהוצאה בכספים"}</span>
             </label>
+            )}
             {currentTrip && (
               <label className="s-toggle">
                 <input type="checkbox" checked={joinTrip} onChange={(event) => setJoinTrip(event.target.checked)} />
@@ -822,7 +876,7 @@ export default function ScanReceipt({
               </label>
             )}
 
-            {saveExpense &&
+            {saveExpense && !oldExpense &&
               (askInstallments ? (
                 <InstallmentsPicker
                   id="scan-installments-label"
@@ -837,7 +891,7 @@ export default function ScanReceipt({
                 </button>
               ))}
 
-            {match && (
+            {match && !oldExpense && !(twin && twinAnswer === null) && (
               <div className="s-match" role="group" aria-labelledby="scan-match-title">
                 <p id="scan-match-title" className="s-match-title">נראה שההוצאה הזו כבר רשומה</p>
                 <p className="s-match-item">
@@ -892,7 +946,7 @@ export default function ScanReceipt({
               </>
             )}
 
-            {items.length > 0 && (
+            {items.length > 0 && !isSame && (
               <>
                 <p className="s-label">
                   מוצרים שזיהינו — המסומנים ייכנסו ל״הקבועים שלנו״
@@ -930,9 +984,9 @@ export default function ScanReceipt({
               type="button"
               className="s-primary"
               onClick={() => void save()}
-              disabled={(!saveExpense && chosenCount === 0) || (saveExpense && !linking && !fx.ready)}
+              disabled={(twin && twinAnswer === null) || (!saveExpense && chosenCount === 0 && !isSame) || (saveExpense && !linking && !fx.ready)}
             >
-              אישור ושמירה
+              {twin && twinAnswer === null ? "קודם בחרו: אותה קבלה או אחרת" : isSame ? "אישור — בלי לרשום שוב" : "אישור ושמירה"}
             </button>
             <p className="s-hint s-center">שום דבר לא נשמר עד שתאשרו.</p>
           </div>

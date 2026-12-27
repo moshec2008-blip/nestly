@@ -40,6 +40,8 @@ const schema = {
     date: { type: "STRING", description: "Purchase or bill date as YYYY-MM-DD, empty if unknown" },
     total: { type: "NUMBER", description: "Final total paid, in the currency printed" },
     currency: { type: "STRING", description: "ISO 4217 code of the total, empty if the receipt does not show which" },
+    receiptNumber: { type: "STRING", description: "The printed number of this one receipt or transaction, empty if none" },
+    time: { type: "STRING", description: "Printed time of the purchase as HH:MM, 24 hours, empty if none" },
     category: { type: "STRING", enum: EXPENSE_CATEGORIES },
     items: {
       type: "ARRAY",
@@ -56,7 +58,7 @@ const schema = {
       },
     },
   },
-  required: ["isReceipt", "merchant", "total", "currency", "category", "items"],
+  required: ["isReceipt", "merchant", "total", "currency", "receiptNumber", "time", "category", "items"],
 };
 
 const prompt = `You read receipts, invoices and household bills, mostly Israeli and sometimes from abroad.
@@ -66,6 +68,11 @@ car insurance, test and repairs, and also public transport, Rav-Kav (רב־קו)
 currency is the ISO code of the total exactly as printed (₪ or NIS is ILS, zł is PLN, € is EUR); an Israeli
 receipt in Hebrew is ILS. When the same price is printed in two currencies, use the one that was charged, and
 never put one currency's code on another currency's number. If nothing shows the currency, leave it empty.
+receiptNumber identifies this one purchase, so that two receipts with the same total can be told apart: the receipt,
+invoice, transaction or ticket number (מספר קבלה, חשבונית מס/קבלה, מס' עסקה, nr paragonu, nr wydruku, nr biletu),
+copied exactly as printed. Never a company or tax number (ח.פ, עוסק מורשה, NIP, VAT), a phone, a card, a cash
+register, a branch or an approval code. If you are not sure which number it is, leave it empty; never invent one.
+time is the printed time of the purchase; leave it empty when none is printed.
 Use short, everyday Hebrew product names a family would
 write on a shopping list (no barcodes, no weights unless meaningful). Merge duplicate
 lines and sum their quantities. Put every item in its supermarket department

@@ -121,6 +121,13 @@ export default function ReceiptView({
       <p className="s-detail">
         סה״כ <strong>{receiptMoney(receipt.total, receipt.currency)}</strong>
       </p>
+      {(receipt.number || receipt.time) && (
+        <p className="s-hint">
+          {receipt.number && <>מספר קבלה <bdi>{receipt.number}</bdi></>}
+          {receipt.number && receipt.time && " · "}
+          {receipt.time && `שעה ${receipt.time}`}
+        </p>
+      )}
       {expense && (
         <p className="s-hint">
           רשומה בכספים כהוצאה אחת: {expense.title} · {formatMoneyExact(expense.amount)}

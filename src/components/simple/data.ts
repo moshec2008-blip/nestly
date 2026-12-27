@@ -563,6 +563,9 @@ export type ScannedReceipt = {
   photos?: string[];
   /** The receipt's currency when not shekels (total and prices are in it). */
   currency?: string;
+  /** The receipt's own printed number and time (HH:MM): what tells two equal purchases apart. */
+  number?: string;
+  time?: string;
   /** Scanned inside a trip. The linked expense, when there is one, decides which trip it belongs to. */
   tripId?: string;
 };
@@ -573,19 +576,10 @@ function isScannedReceipt(value: unknown): value is ScannedReceipt {
   return typeof item.id === "string" && typeof item.total === "number" && Array.isArray(item.items);
 }
 
-export function findSimilarReceipt(merchant: string, date: string, total: number): ScannedReceipt | undefined {
-  return readStorageArray<ScannedReceipt>(storageKeys.receipts, [], isScannedReceipt).find(
-    (receipt) =>
-      receipt.date === date &&
-      Math.abs(receipt.total - total) < 0.01 &&
-      receipt.merchant.trim() === merchant.trim()
-  );
-}
-
 /** Saves (or re-saves, by id) a scanned receipt. False when the device refused the write. */
 export function archiveReceipt(receipt: Omit<ScannedReceipt, "scannedAt">): boolean {
   return mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) => [
-    { ...receipt, scannedAt: new Date().toISOString() },
+    { ...receipt, scannedAt: current.find((item) => item.id === receipt.id)?.scannedAt ?? new Date().toISOString() },
     ...current.filter((item) => item.id !== receipt.id),
   ]);
 }

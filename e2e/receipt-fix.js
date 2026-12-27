@@ -15,7 +15,7 @@ const FIN = 'nestly:preview:beit-cohen-shor-finance-transactions', REC = 'nestly
   const p = await ctx.newPage(); const errs=[]; p.on('pageerror', e=>errs.push(e.message));
   const scan = async () => {
     await p.setInputFiles('input[capture]', __dirname + '/sample-receipt.png'); await p.waitForTimeout(600);
-    await p.click('text=סיימתי — לקרוא את הקבלה'); await p.waitForSelector('text=אישור ושמירה');
+    await p.click('text=סיימתי — לקרוא את הקבלה'); await p.waitForSelector('text=שום דבר לא נשמר עד שתאשרו');
   };
   await p.goto('http://localhost:3100/finance',{waitUntil:'networkidle'});
   await scan();
@@ -40,7 +40,9 @@ const FIN = 'nestly:preview:beit-cohen-shor-finance-transactions', REC = 'nestly
   await p.goto('http://localhost:3100/finance',{waitUntil:'networkidle'});
   await p.evaluate((REC) => { const o = Storage.prototype.setItem; window.__restore = () => (Storage.prototype.setItem = o); Storage.prototype.setItem = function(k,v){ if (k===REC) throw new Error('QuotaExceeded'); return o.call(this,k,v); }; }, REC);
   await scan();
-  await p.locator('.s-match input[type=radio]').last().check().catch(()=>{});
+  console.log('scanned again is recognised:', await p.locator('#scan-twin-title').innerText());
+  await p.click('text=זו קבלה אחרת'); await p.waitForTimeout(200);
+  if (await p.locator('input[name=scan-match]').count()) await p.locator('input[name=scan-match]').last().check();
   await p.click('text=אישור ושמירה'); await p.waitForSelector('[role=alert]');
   console.log('failure msg:', await p.locator('.s-sheet [role=alert]').innerText());
   await p.evaluate(() => window.__restore());
