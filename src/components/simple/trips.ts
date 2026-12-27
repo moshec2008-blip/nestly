@@ -28,6 +28,8 @@ export type Trip = {
   apart?: boolean;
   /** Expenses that looked like one payment recorded twice, and the family said they are right. */
   checkedCosts?: string[];
+  /** Expenses made during the trip that the family said are not part of it. */
+  skippedCosts?: string[];
   /** Tickets and bookings (see tripDocs.ts). */
   docs?: TripDoc[];
   createdAt: string;
@@ -63,11 +65,13 @@ export function isTrip(value: unknown): value is Trip {
 
 /** A first guess for a trip expense from the everyday category. */
 const TRIP_WORDS: Array<[string, RegExp]> = [
+  ["תחבורה", /חני|חנה|parking|parkomat/i],
+  ["לינה", /לינה|מלון|צימר|אכסני|הוסטל|נופש|booking|airbnb|hotel/i],
+  // Food before flights: a cafe at the airport, or "sandwiches for the flight", is food.
+  ["אוכל", /מסעד|קפה|פיצ|גלידה|מאפ|לחמני|סופר|שוק|מזנון|ארוח|restaura|cafe|coffee|piekarnia/i],
   ["טיסות", /טיס|אל על|ישראייר|ארקיע|נתב"ג|airline|airways|wizz|ryanair|easyjet|flight/i],
-  ["לינה", /מלון|צימר|אכסני|הוסטל|נופש|booking|airbnb|hotel/i],
   ["תחבורה", /השכרת רכב|רכבת|מונית|אוטובוס|דלק|חניה|רב.?קו|gett|uber/i],
-  ["אטרקציות", /כרטיס|פארק|מוזיאון|שמורה|אטרקצי|ספארי|גן חיות|סיור/i],
-  ["אוכל", /מסעד|קפה|פיצ|גלידה|מאפ|סופר|שוק|מזנון|ארוח/i],
+  ["אטרקציות", /רכבל|שלג|סקי|koleje linowe|cable car|כרטיס|פארק|מוזיאון|שמורה|אטרקצי|ספארי|גן חיות|סיור/i],
 ];
 
 /** Trip expense type from the business name, then from the month category. */
@@ -117,6 +121,29 @@ export function assignableExpenses(trip: Trip, transactions: FinanceTransaction[
   return transactions
     .filter((item) => item.type === "expense" && !item.tripId && item.date >= from && item.date <= to)
     .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** The trip the family is on at this date: only one with both dates, so nothing joins a trip by accident. */
+export function tripOn(trips: Trip[], date: string): Trip | undefined {
+  return trips.find((trip) => !trip.ended && trip.startDate && trip.endDate && trip.startDate <= date && date <= trip.endDate);
+}
+
+/** Paid during the trip but not in it (added from "+", or from the money screen). */
+export function missingExpenses(trip: Trip, transactions: FinanceTransaction[]): FinanceTransaction[] {
+  const { startDate, endDate, skippedCosts = [] } = trip;
+  if (!startDate || !endDate) return [];
+  return transactions
+    .filter((item) => item.type === "expense" && !item.tripId && item.date >= startDate && item.date <= endDate && !skippedCosts.includes(item.id))
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Receipts from around the trip that belong to no trip and whose expense does not exist. */
+export function looseReceipts(trip: Trip, receipts: ScannedReceipt[], transactions: FinanceTransaction[]): ScannedReceipt[] {
+  if (!trip.startDate) return [];
+  const shift = (date: string, days: number) => new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
+  const from = shift(trip.startDate, -30), to = shift(trip.endDate ?? trip.startDate, 30);
+  const ids = new Set(transactions.map((item) => item.id));
+  return receipts.filter((item) => !item.tripId && !(item.expenseId && ids.has(item.expenseId)) && item.date >= from && item.date <= to);
 }
 
 const NO_TRIPS: Trip[] = [];

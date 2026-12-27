@@ -9,6 +9,7 @@ import ScanReceipt from "@/components/simple/ScanReceipt";
 import { doubtfulGroups } from "@/components/simple/samePayment";
 import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
 import ReceiptView from "@/components/simple/ReceiptView";
+import TripCheck from "@/components/simple/TripCheck";
 import TripDocs from "@/components/simple/TripDocs";
 import TripImport from "@/components/simple/TripImport";
 import { AmountField, CurrencySelect, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
@@ -16,7 +17,6 @@ import { formatForeign, formatRate } from "@/components/simple/currency";
 import {
   TRIP_CATEGORIES,
   TRIP_MONTH_CATEGORY,
-  assignableExpenses,
   guessTripCategory,
   sortTrips,
   tripReceipts,
@@ -208,9 +208,8 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
   const { saveTrip, removeTrip } = useTrips();
   const access = useModuleAccess("finance", "edit");
   const canEdit = access === "edit";
-  const [sheet, setSheet] = useState<"expense" | "assign" | "edit" | "doubles" | null>(null);
+  const [sheet, setSheet] = useState<"expense" | "edit" | "doubles" | null>(null);
   const [selected, setSelected] = useState<FinanceTransaction | null>(null);
-  const [picked, setPicked] = useState<string[]>([]);
   const allReceipts = useReceipts();
   const receipts = useMemo(() => tripReceipts(trip.id, allReceipts, transactions), [trip.id, allReceipts, transactions]);
   const [openReceipt, setOpenReceipt] = useState<ScannedReceipt | null>(null);
@@ -222,18 +221,8 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
     [transactions, trip.id]
   );
   const doubtful = useMemo(() => doubtfulGroups(items, trip.checkedCosts).flat(), [items, trip.checkedCosts]);
-  const candidates = useMemo(() => assignableExpenses(trip, transactions, todayIso()), [trip, transactions]);
   const budget = trip.budget ?? 0;
   const isOver = summary.over > 0;
-
-  function assignPicked() {
-    picked.forEach((id) => {
-      const item = transactions.find((entry) => entry.id === id);
-      if (item) update(id, { tripId: trip.id, tripCategory: guessTripCategory(item.category, item.title), outsideMonth: trip.apart || undefined });
-    });
-    setPicked([]);
-    setSheet(null);
-  }
 
   return (
     <div className="s-stack">
@@ -313,6 +302,8 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
         </button>
       )}
 
+      {canEdit && <TripCheck trip={trip} receipts={allReceipts} />}
+
       <TripDocs trip={trip} canEdit={canEdit} receipts={receipts} onOpenReceipt={setOpenReceipt} />
 
       {canEdit && (
@@ -337,12 +328,6 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
             currency={trip.currency}
           />
           <TripImport trip={trip} />
-          {candidates.length > 0 && (
-            <button type="button" className="s-link-row" onClick={() => setSheet("assign")}>
-              שיוך הוצאה שכבר נרשמה, למשל מתדפיס
-              <span aria-hidden="true">‹</span>
-            </button>
-          )}
         </>
       )}
 
@@ -490,42 +475,6 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
               }}
             >
               מה שנשאר נכון
-            </button>
-          </div>
-        )}
-      </Sheet>
-
-      <Sheet open={sheet === "assign"} title="שיוך הוצאות לטיול" onClose={() => setSheet(null)}>
-        {sheet === "assign" && (
-          <div className="s-form">
-            <p className="s-hint">
-              הוצאות שכבר נרשמו{trip.startDate ? " סביב תאריכי הטיול" : " בחודשיים האחרונים"} ולא שייכות לטיול אחר. ההוצאה לא
-              מוכפלת — היא רק מסומנת כחלק מהטיול.
-            </p>
-            <ul className="s-list s-import-list">
-              {candidates.map((item) => (
-                <li key={item.id} className="s-import-row">
-                  <label className="s-import-check">
-                    <input
-                      type="checkbox"
-                      checked={picked.includes(item.id)}
-                      onChange={(event) =>
-                        setPicked((current) =>
-                          event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id)
-                        )
-                      }
-                    />
-                    <span className="s-import-main">
-                      <span className="s-row-title">{item.title}</span>
-                      <span className="s-row-sub">{formatFriendlyDate(item.date)}</span>
-                    </span>
-                    <span className="s-import-amount s-import-out">−{formatMoneyExact(item.amount)}</span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-            <button type="button" className="s-primary" disabled={picked.length === 0} onClick={assignPicked}>
-              {picked.length === 0 ? "לא נבחרו הוצאות" : `שיוך ${picked.length === 1 ? "הוצאה אחת" : `${picked.length} הוצאות`}`}
             </button>
           </div>
         )}

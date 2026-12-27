@@ -16,6 +16,7 @@ import { guessExpenseCategory, guessIncomeCategory, splitAmountLine } from "@/co
 import { REFUND_CATEGORY } from "@/components/simple/moneyMath";
 import InstallmentsPicker from "@/components/simple/InstallmentsPicker";
 import { AmountField, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
+import { TRIP_MONTH_CATEGORY, guessTripCategory, tripOn, useTrips } from "@/components/simple/trips";
 import { formatForeign } from "@/components/simple/currency";
 import { Chips, Sheet, handOverSheet, leavingSheet } from "@/components/simple/ui";
 import { Icon, type IconName } from "@/components/simple/icons";
@@ -103,6 +104,11 @@ export function MoneyForm({
   const [installments, setInstallments] = useState(1);
   const fx = useCurrencyChoice("ILS");
   const value = Number(amount.replace(/[^\d.]/g, ""));
+  const { trips } = useTrips();
+  const day = when === "today" ? todayIso() : when === "yesterday" ? addDays(todayIso(), -1) : date;
+  // During a trip an expense is part of it, unless switched off here. A preset form (a donation) is not.
+  const trip = type === "expense" && !presetCategory ? tripOn(trips, day) : undefined;
+  const [inTrip, setInTrip] = useState(true);
 
   function changeTitle(next: string) {
     setTitle(next);
@@ -151,7 +157,8 @@ export function MoneyForm({
       amount: shekels,
       ...(foreign ? { foreign } : {}),
       title: finalTitle,
-      category,
+      category: trip && inTrip ? TRIP_MONTH_CATEGORY : category,
+      ...(trip && inTrip ? { tripId: trip.id, tripCategory: guessTripCategory(category, finalTitle), outsideMonth: trip.apart } : {}),
       date: when === "today" ? todayIso() : when === "yesterday" ? addDays(todayIso(), -1) : date,
       ...(refundOf ? { refundOf } : {}),
       ...(type === "expense" && installments > 1 ? { installments } : {}),
@@ -189,6 +196,13 @@ export function MoneyForm({
       />
 
       <RateLine choice={fx} amount={finalValue} date={date} />
+
+      {trip && (
+        <label className="s-toggle">
+          <input type="checkbox" checked={inTrip} onChange={(event) => setInTrip(event.target.checked)} />
+          <span>חלק מהטיול: {trip.name}</span>
+        </label>
+      )}
 
       <button
         type="button"

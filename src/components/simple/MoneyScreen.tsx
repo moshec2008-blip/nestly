@@ -23,6 +23,8 @@ import ImportStatement from "@/components/simple/ImportStatement";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
 import ReceiptView, { ReceiptRow } from "@/components/simple/ReceiptView";
+import LostPhotos from "@/components/simple/LostPhotos";
+import { getSyncedFamilyId } from "@/lib/familySync/syncEngine";
 import { Chips, Empty, Sheet } from "@/components/simple/ui";
 import { Icon, type IconName } from "@/components/simple/icons";
 import { requestPlan, type PlanTarget } from "@/components/simple/planEvents";
@@ -409,6 +411,7 @@ export default function MoneyScreen() {
             )}
           </>
         )}
+        {getSyncedFamilyId() && <LostPhotos receipts={receipts} />}
       </section>
 
       <section className="s-card s-planning" data-tour="planning">

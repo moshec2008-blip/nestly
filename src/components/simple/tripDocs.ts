@@ -1,5 +1,6 @@
 "use client";
 
+import type { FinanceTransaction } from "@/data/finance";
 import { mutate } from "@/components/simple/data";
 import { isTrip, type Trip } from "@/components/simple/trips";
 import type { FamilyTask } from "@/data/tasks";
@@ -329,6 +330,17 @@ export function forOtherPeople(doc: TripDoc | undefined, passengers: string[]): 
   if (!doc?.passengers?.length || !passengers.length) return false;
   const known = new Set(doc.passengers.map(nameKey));
   return passengers.every((name) => !known.has(nameKey(name)));
+}
+
+/** Tickets of different people that point to one expense: the second one was probably never counted. */
+export function ticketsWithoutExpense(trip: Trip, transactions: FinanceTransaction[]): Array<{ doc: TripDoc; expense: FinanceTransaction }> {
+  const docs = tripDocs(trip);
+  return docs.flatMap((doc, index) => {
+    const expense = doc.expenseId ? transactions.find((item) => item.id === doc.expenseId) : undefined;
+    if (!expense || trip.checkedCosts?.includes(doc.id)) return [];
+    const first = docs.slice(0, index).find((item) => item.kind === doc.kind && item.expenseId === doc.expenseId);
+    return first && forOtherPeople(first, doc.passengers ?? []) ? [{ doc, expense }] : [];
+  });
 }
 
 /** The next flight that has not left yet. */

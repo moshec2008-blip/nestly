@@ -3032,6 +3032,8 @@ h3 .s-icon {
 .s-receipt-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--s-ink-soft); }
 .s-receipt-nav button:disabled { opacity: 0.35; }
 .t-doubles { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: start; font: inherit; cursor: pointer; }
+.t-ticket { display: grid; gap: 12px; }
+.t-ticket p { margin: 0; }
 .t-double { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--s-line); }
 .td-group { margin: 14px 18px 2px; font-size: 15px; font-weight: 700; color: var(--s-ink-soft); }
 

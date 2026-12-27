@@ -142,6 +142,38 @@ export async function loadReceiptPhoto(path: string): Promise<PhotoPage> {
   return { data: url.split(",")[1] ?? "", mimeType: blob.type || (/\.pdf(\.enc)?$/.test(path) ? "application/pdf" : "image/jpeg") };
 }
 
+export type LostPhoto = { id: string; date: string; paths: string[] };
+
+/** Stored receipt photos that no receipt points to. Travel documents are kept by their trip and are left out. */
+export function groupLostPhotos(files: Array<{ name: string; created_at?: string | null }>, familyId: string, known: string[], now: number): LostPhoto[] {
+  const receipts = new Set(known);
+  const found = new Map<string, LostPhoto>();
+  for (const file of files) {
+    const match = /^(.+)-\d+\.(?:jpg|pdf)(\.enc)?$/.exec(file.name);
+    const at = Date.parse(file.created_at ?? "");
+    // A photo from the last minutes may belong to a receipt that is still being saved.
+    if (!match || match[1].startsWith("trip-") || receipts.has(match[1]) || !(now - at > 10 * 60_000)) continue;
+    const photo = found.get(match[1]) ?? { id: match[1], date: new Date(at).toLocaleDateString("en-CA"), paths: [] };
+    photo.paths.push(`${familyId}/${file.name}`);
+    found.set(match[1], photo);
+  }
+  return [...found.values()]
+    // Kept both readable and encrypted: one picture, not two.
+    .map((photo) => ({ ...photo, paths: photo.paths.filter((path) => !path.endsWith(".enc") || !photo.paths.includes(path.slice(0, -4))).sort() }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export async function findPhotosWithoutReceipt(familyId: string, known: string[]): Promise<LostPhoto[]> {
+  const files: Array<{ name: string; created_at?: string | null }> = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await getSupabase().storage.from(BUCKET).list(familyId, { limit: 1000, offset });
+    if (error || !data) throw error ?? new Error("list");
+    files.push(...data);
+    if (data.length < 1000) break;
+  }
+  return groupLostPhotos(files, familyId, known, Date.now());
+}
+
 /** Delete stored originals (a travel document the family removed). */
 export async function removeReceiptPhotos(paths: string[]): Promise<void> {
   const local = paths.filter((path) => path.startsWith("local:"));

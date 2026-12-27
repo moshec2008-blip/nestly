@@ -25,7 +25,7 @@ import { splitInstallments } from "@/components/simple/installments";
 import { splitStuckPrice } from "@/components/simple/productMatch";
 import InstallmentsPicker from "@/components/simple/InstallmentsPicker";
 import { AmountField, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
-import { TRIP_CATEGORIES, TRIP_MONTH_CATEGORY, guessTripCategory } from "@/components/simple/trips";
+import { TRIP_CATEGORIES, TRIP_MONTH_CATEGORY, guessTripCategory, tripOn, useTrips } from "@/components/simple/trips";
 import { Chips, Sheet, leavingSheet, handOverSheet } from "@/components/simple/ui";
 import { Icon } from "@/components/simple/icons";
 import { savedProtectionNote, useE2EE } from "@/components/simple/EncryptionSheet";
@@ -136,8 +136,8 @@ export default function ScanReceipt({
   className = "s-big-action",
   dataTour,
   acceptDrops = false,
-  tripId,
-  tripApart,
+  tripId: givenTripId,
+  tripApart: givenApart,
   source = "camera",
   listen = false,
   currency: tripCurrency,
@@ -179,6 +179,12 @@ export default function ScanReceipt({
   const [installments, setInstallments] = useState(1);
   const [askInstallments, setAskInstallments] = useState(false);
   const fx = useCurrencyChoice(tripCurrency ?? "ILS");
+  // Scanned from "+" or from money while on a trip: part of the trip, unless switched off in the review.
+  const { trips } = useTrips();
+  const currentTrip = givenTripId ? undefined : tripOn(trips, date);
+  const [joinTrip, setJoinTrip] = useState(true);
+  const tripId = givenTripId ?? (joinTrip ? currentTrip?.id : undefined);
+  const tripApart = givenTripId ? givenApart : currentTrip?.apart;
   const [linkedOnSave, setLinkedOnSave] = useState(false);
   const { transactions, update } = useMoney();
   const [tripCategory, setTripCategory] = useState("אחר");
@@ -297,6 +303,7 @@ export default function ScanReceipt({
   /** Show what was read, for review (nothing is saved yet). */
   function applyResult(analysis: ScanResult) {
     setResult(analysis);
+    setJoinTrip(true);
     const printed = (analysis.currency ?? "").toUpperCase();
     // What is printed on the receipt decides; the trip's currency only fills in when nothing is.
     if ([...MAIN_CURRENCIES, ...OTHER_CURRENCIES].includes(printed)) fx.setCurrency(printed);
@@ -805,6 +812,12 @@ export default function ScanReceipt({
               />
               <span>לשמור כהוצאה בכספים</span>
             </label>
+            {currentTrip && (
+              <label className="s-toggle">
+                <input type="checkbox" checked={joinTrip} onChange={(event) => setJoinTrip(event.target.checked)} />
+                <span>חלק מהטיול: {currentTrip.name}</span>
+              </label>
+            )}
 
             {saveExpense &&
               (askInstallments ? (

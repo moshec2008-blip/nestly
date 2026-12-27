@@ -56,6 +56,8 @@
 
 ## מסמכי טיול
 - `src/components/simple/ReceiptView.tsx`: צפייה בקבלה (כל הצילומים, PDF, מעבר בין קבלות) ושורת קבלה; משמש את הכספים ואת הטיול. קבלות הטיול: `tripReceipts` ב־`trips.ts`.
+- `src/components/simple/TripCheck.tsx`: מה חסר בטיול (הוצאות מתאריכי הטיול שלא שויכו, כרטיס של נוסע שני בלי הוצאה) ושיוך. הוספה וסריקה בזמן טיול משויכות אליו כברירת מחדל (`tripOn`).
+- `src/components/simple/LostPhotos.tsx`: צילומים שנשמרו בלי קבלה, והחזרתם.
 - `src/components/simple/samePayment.ts`: זיהוי אותו מחיר במטבעות שונים (כרטיס שנקלט בדולר ובזלוטי) והבדיקה במסך הטיול.
 - `src/components/simple/TripDocs.tsx` (הוספה, בדיקה, צפייה) + `tripDocs.ts` (אזורי זמן, משך טיסה, תזכורות, שמירה). המסמכים נשמרים ב־`Trip.docs`; המקור ב־`receipt-photos` בשם `trip-<id>-n`.
 - הקריאה: `scan-receipt` עם `mode: "travel"`. שעות מחושבות בקוד, לא ב־AI. תזכורות הן משימות רגילות, עם `timeZone` כשהשעה לפי חו״ל (`send-reminders`).

@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { FinanceTransaction } from "@/data/finance";
 import type { ScannedReceipt } from "@/components/simple/data";
 import { doubtfulGroups } from "@/components/simple/samePayment";
-import { cleanReading } from "@/components/simple/tripDocs";
-import { tripReceipts } from "@/components/simple/trips";
+import { cleanReading, ticketsWithoutExpense } from "@/components/simple/tripDocs";
+import { groupLostPhotos } from "@/components/simple/receiptPhotos";
+import { guessTripCategory, missingExpenses, tripOn, tripReceipts, type Trip } from "@/components/simple/trips";
 
 const tx = (id: string, amount: number, foreign?: [string, number], tripCategory = "טיסות") =>
   ({ id, title: id, amount, type: "expense", date: "2027-01-10", tripId: "t", tripCategory, ...(foreign ? { foreign: { currency: foreign[0], amount: foreign[1], rate: amount / foreign[1] } } : {}) }) as unknown as FinanceTransaction;
@@ -29,4 +30,30 @@ it("a trip shows every receipt: scanned in it, or behind an expense assigned to 
   const other = { ...tx("moved", 5), tripId: undefined };
   const list = [receipt("linked", { expenseId: "usd" }), receipt("only-photo", { tripId: "t" }), receipt("expense-deleted", { tripId: "t", expenseId: "gone" }), receipt("taken-out", { tripId: "t", expenseId: "moved" }), receipt("home", {})];
   expect(tripReceipts("t", list, [tx("usd", 5), other]).map((item) => item.id)).toEqual(["linked", "only-photo", "expense-deleted"]);
+});
+
+describe("what a trip misses", () => {
+  const trip: Trip = { id: "t", name: "x", createdAt: "", startDate: "2027-01-10", endDate: "2027-01-13" };
+  const loose = (id: string, date: string) => ({ ...tx(id, 10), tripId: undefined, date });
+  it("points at expenses made during it, and only then", () => {
+    const list = [loose("in", "2027-01-13"), loose("before", "2027-01-09"), loose("skipped", "2027-01-11"), tx("already", 5)];
+    expect(missingExpenses({ ...trip, skippedCosts: ["skipped"] }, list).map((item) => item.id)).toEqual(["in"]);
+    expect(tripOn([{ ...trip, id: "undated", startDate: undefined }, trip], "2027-01-12")?.id).toBe("t");
+    expect(tripOn([trip], "2027-01-14")).toBeUndefined();
+  });
+  it("finds the second passenger's ticket that shares an expense", () => {
+    const doc = (id: string, name: string) => ({ id, kind: "flight" as const, title: id, flights: [], files: [], addedAt: "", passengers: [name], expenseId: "e" });
+    const docs = [doc("a", "ISRAELI/DAN MR"), doc("b", "ISRAELI/DANA MRS"), doc("again", "Dan Israeli")];
+    expect(ticketsWithoutExpense({ ...trip, docs }, [tx("e", 100)]).map((item) => item.doc.id)).toEqual(["b"]);
+    expect(ticketsWithoutExpense({ ...trip, docs, checkedCosts: ["b"] }, [tx("e", 100)])).toEqual([]);
+  });
+  it("knows a cafe at the airport is food", () => {
+    expect(["קפה טרמינל 3 נתב\"ג", "לחמניות לטיסה", "חניה רכבל", "אופנועי שלג"].map((title) => guessTripCategory("", title))).toEqual(["אוכל", "אוכל", "תחבורה", "אטרקציות"]);
+  });
+  it("lists photos no receipt points to, once each", () => {
+    const at = "2027-01-10T10:00:00Z";
+    const files = ["kept-1.jpg", "lost-1.jpg", "lost-1.jpg.enc", "lost-2.jpg", "trip-x-1.pdf"].map((name) => ({ name, created_at: at }));
+    expect(groupLostPhotos(files, "f", ["kept"], Date.parse(at) + 9e6)).toEqual([{ id: "lost", date: "2027-01-10", paths: ["f/lost-1.jpg", "f/lost-2.jpg"] }]);
+    expect(groupLostPhotos(files, "f", [], Date.parse(at) + 1000)).toEqual([]);
+  });
 });

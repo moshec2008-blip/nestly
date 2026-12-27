@@ -604,6 +604,11 @@ export function updateReceipt(id: string, patch: Partial<Pick<ScannedReceipt, "m
   );
 }
 
+/** Show a receipt that has no expense in a trip. */
+export function setReceiptTrip(id: string, tripId: string): boolean {
+  return mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) => current.map((item) => (item.id === id ? { ...item, tripId } : item)));
+}
+
 /** Remove a receipt. With `withExpense` the expense it created goes too; otherwise it stays, unlinked. */
 export function removeReceipt(id: string, withExpense: boolean): boolean {
   const expenseId = readStorageArray<ScannedReceipt>(storageKeys.receipts, [], isScannedReceipt).find(

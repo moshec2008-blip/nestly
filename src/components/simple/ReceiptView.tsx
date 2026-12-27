@@ -15,7 +15,7 @@ export function receiptMoney(amount: number, currency?: string) {
 }
 
 /** One original photo or PDF, shown at once; a tap opens it full size. */
-function Original({ path, index, count }: { path: string; index: number; count: number }) {
+export function Original({ path, index, count }: { path: string; index: number; count: number }) {
   const [state, setState] = useState<{ src: string; href: string; pdf: boolean } | "failed" | null>(null);
   const [attempt, setAttempt] = useState(0);
 
