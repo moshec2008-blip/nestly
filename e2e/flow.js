@@ -25,7 +25,7 @@ async function a11y(p, label) { if (!axe) return; await p.addScriptTag({ content
   await p.click('text=לראות את הקבלה'); await p.waitForURL('**/finance'); await p.waitForSelector('text=צילום הקבלה המקורי');
   console.log('opened sheet title:', await p.locator('.s-sheet-header h2').last().innerText());
   console.log('sheet hint:', await p.locator('.s-sheet .s-hint').first().innerText());
-  await p.click('text=צילום הקבלה המקורי'); const img = p.locator('img.s-receipt-photo'); await img.waitFor();
+  const img = p.locator('img.s-receipt-photo'); await img.waitFor();
   console.log('photo px:', await img.evaluate(i => i.naturalWidth + 'x' + i.naturalHeight));
   await a11y(p, 'receipt sheet');
   // 2) reload: still there, expense once

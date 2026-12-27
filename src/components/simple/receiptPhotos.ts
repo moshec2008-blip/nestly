@@ -120,6 +120,14 @@ export async function receiptPhotoUrl(path: string): Promise<string> {
   return data.signedUrl;
 }
 
+/** The link, and whether it is a PDF (which cannot be shown as a picture). */
+export async function openReceiptPhoto(path: string): Promise<{ url: string; pdf: boolean }> {
+  const url = await receiptPhotoUrl(path);
+  // A file kept on the device has no extension: its own type tells.
+  const pdf = path.startsWith("local:") ? (await (await fetch(url)).blob()).type === "application/pdf" : /\.pdf(\.enc)?$/.test(path);
+  return { url, pdf };
+}
+
 /** A stored original, ready to be read again. */
 export async function loadReceiptPhoto(path: string): Promise<PhotoPage> {
   const response = await fetch(await receiptPhotoUrl(path));

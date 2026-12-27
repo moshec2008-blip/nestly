@@ -27,11 +27,10 @@ const FIN = 'nestly:preview:beit-cohen-shor-finance-transactions', REC = 'nestly
   const sec = p.locator('[data-tour="receipts"]');
   await sec.scrollIntoViewIfNeeded();
   console.log('Dec shows:', (await sec.innerText()).replace(/\s+/g,' ').slice(0,140));
-  await sec.locator('text=לקבלה האחרונה').click(); await p.waitForTimeout(300);
   console.log('Nov row:', (await sec.locator('.s-row').first().innerText()).replace(/\s+/g,' '));
   await sec.locator('.s-row').first().click(); await p.waitForTimeout(300);
   console.log('sheet hint:', await p.locator('.s-sheet .s-hint').first().innerText());
-  await p.click('text=צילום הקבלה המקורי');
+
   const img = p.locator('img.s-receipt-photo'); await img.waitFor();
   console.log('photo loaded px:', await img.evaluate(i => i.naturalWidth+'x'+i.naturalHeight));
   await p.screenshot({path:'receipt-photo.png'});

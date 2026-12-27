@@ -2,11 +2,13 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { FinanceTransaction } from "@/data/finance";
-import { useMoney } from "@/components/simple/data";
+import { useMoney, useReceipts, type ScannedReceipt } from "@/components/simple/data";
 import { formatFriendlyDate, formatMoney, formatMoneyExact, todayIso } from "@/components/simple/format";
 import { Icon } from "@/components/simple/icons";
 import ScanReceipt from "@/components/simple/ScanReceipt";
+import { doubtfulGroups } from "@/components/simple/samePayment";
 import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
+import ReceiptView from "@/components/simple/ReceiptView";
 import TripDocs from "@/components/simple/TripDocs";
 import TripImport from "@/components/simple/TripImport";
 import { AmountField, CurrencySelect, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
@@ -17,6 +19,7 @@ import {
   assignableExpenses,
   guessTripCategory,
   sortTrips,
+  tripReceipts,
   tripSummary,
   useTrips,
   withoutTrip,
@@ -205,15 +208,20 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
   const { saveTrip, removeTrip } = useTrips();
   const access = useModuleAccess("finance", "edit");
   const canEdit = access === "edit";
-  const [sheet, setSheet] = useState<"expense" | "assign" | "edit" | null>(null);
+  const [sheet, setSheet] = useState<"expense" | "assign" | "edit" | "doubles" | null>(null);
   const [selected, setSelected] = useState<FinanceTransaction | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
+  const allReceipts = useReceipts();
+  const receipts = useMemo(() => tripReceipts(trip.id, allReceipts, transactions), [trip.id, allReceipts, transactions]);
+  const [openReceipt, setOpenReceipt] = useState<ScannedReceipt | null>(null);
+  const receiptOf = (expenseId?: string) => (expenseId ? receipts.find((receipt) => receipt.expenseId === expenseId) : undefined);
 
   const summary = useMemo(() => tripSummary(trip, transactions), [trip, transactions]);
   const items = useMemo(
     () => transactions.filter((item) => item.tripId === trip.id && item.type === "expense").sort((a, b) => b.date.localeCompare(a.date)),
     [transactions, trip.id]
   );
+  const doubtful = useMemo(() => doubtfulGroups(items, trip.checkedCosts).flat(), [items, trip.checkedCosts]);
   const candidates = useMemo(() => assignableExpenses(trip, transactions, todayIso()), [trip, transactions]);
   const budget = trip.budget ?? 0;
   const isOver = summary.over > 0;
@@ -294,7 +302,18 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
         ) : null}
       </section>
 
-      <TripDocs trip={trip} canEdit={canEdit} />
+      {canEdit && doubtful.length > 0 && (
+        <button type="button" className="s-warn t-doubles" onClick={() => setSheet("doubles")}>
+          <span>
+            <strong>ייתכן שתשלום נרשם יותר מפעם אחת</strong>
+            <br />
+            {doubtful.length} הוצאות דומות במטבעות שונים. לחצו לבדיקה.
+          </span>
+          <span aria-hidden="true">‹</span>
+        </button>
+      )}
+
+      <TripDocs trip={trip} canEdit={canEdit} receipts={receipts} onOpenReceipt={setOpenReceipt} />
 
       {canEdit && (
         <>
@@ -364,7 +383,14 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
               <li key={item.id}>
                 <button type="button" className="s-row s-row-button" onClick={() => setSelected(item)}>
                   <span className="s-row-main">
-                    <span className="s-row-title">{item.title}</span>
+                    <span className="s-row-title">
+                      {item.title}
+                      {receiptOf(item.id) && (
+                        <span className="s-has-receipt" role="img" aria-label="יש קבלה">
+                          <Icon name="receipt" size={14} />
+                        </span>
+                      )}
+                    </span>
                     <span className="s-row-sub">
                       {item.tripCategory ?? "אחר"} · {formatFriendlyDate(item.date)}
                       {item.foreign ? ` · ${formatForeign(item.foreign.amount, item.foreign.currency)}` : ""}
@@ -417,6 +443,58 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
         )}
       </Sheet>
 
+      <Sheet open={sheet === "doubles"} title="בדיקת הוצאות דומות" onClose={() => setSheet(null)}>
+        {sheet === "doubles" && (
+          <div className="s-form">
+            <p className="s-detail">
+              אותו מחיר יכול להופיע בכרטיס בשני מטבעות, ולהירשם כמה פעמים. השאירו הוצאה אחת לכל כרטיס או תשלום שבאמת שילמתם, ומחקו את השאר.
+            </p>
+            {doubtful.length === 0 && <p className="s-calm" role="status">הכול מסודר.</p>}
+            <ul className="s-list">
+              {doubtful.map((item) => {
+                const doc = trip.docs?.find((entry) => entry.expenseId === item.id);
+                const shown = item.foreign ? formatForeign(item.foreign.amount, item.foreign.currency) : formatMoneyExact(item.amount);
+                return (
+                  <li key={item.id} className="t-double">
+                    <span className="s-row-main">
+                      <span className="s-row-title">{item.title}</span>
+                      <span className="s-row-sub">
+                        <strong><bdi>{shown}</bdi></strong>
+                        {item.foreign ? <> = <bdi>{formatMoneyExact(item.amount)}</bdi></> : " (נרשם בשקלים)"}
+                      </span>
+                      <span className="s-row-sub">
+                        {[formatFriendlyDate(item.date), doc?.passengers?.length ? `על שם ${doc.passengers.join(", ")}` : doc ? "ממסמך" : receiptOf(item.id) ? "מקבלה" : "נרשם בלי מסמך"].join(" · ")}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="s-text-button s-text-danger"
+                      aria-label={`מחיקת ההוצאה ${item.title}, ${shown}`}
+                      onClick={() => {
+                        if (window.confirm(`למחוק את ההוצאה "${item.title}" על סך ${shown}? המסמך והקבלה יישארו.`)) remove(item.id);
+                      }}
+                    >
+                      מחיקה
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="s-detail">סך הטיול עכשיו: <strong>{formatMoney(summary.spent)}</strong></p>
+            <button
+              type="button"
+              className="s-primary"
+              onClick={() => {
+                if (doubtful.length) saveTrip({ ...trip, checkedCosts: [...(trip.checkedCosts ?? []), ...doubtful.map((item) => item.id)] });
+                setSheet(null);
+              }}
+            >
+              מה שנשאר נכון
+            </button>
+          </div>
+        )}
+      </Sheet>
+
       <Sheet open={sheet === "assign"} title="שיוך הוצאות לטיול" onClose={() => setSheet(null)}>
         {sheet === "assign" && (
           <div className="s-form">
@@ -453,6 +531,24 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
         )}
       </Sheet>
 
+      <Sheet
+        open={openReceipt !== null}
+        title={openReceipt ? `${openReceipt.merchant || "קבלה"} · ${formatFriendlyDate(openReceipt.date)}` : ""}
+        onClose={() => setOpenReceipt(null)}
+      >
+        {openReceipt && (
+          <ReceiptView
+            receipt={openReceipt}
+            list={receipts}
+            expense={openReceipt.expenseId ? transactions.find((item) => item.id === openReceipt.expenseId) : undefined}
+            canEdit={canEdit}
+            onOpen={setOpenReceipt}
+            onExpenseChange={update}
+            onClose={() => setOpenReceipt(null)}
+          />
+        )}
+      </Sheet>
+
       <Sheet open={selected !== null} title={selected?.title ?? ""} onClose={() => setSelected(null)}>
         {selected && (
           <div className="s-form">
@@ -473,6 +569,18 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
                 </>
               )}
             </p>
+            {receiptOf(selected.id) && (
+              <button
+                type="button"
+                className="s-big-action s-wide"
+                onClick={() => {
+                  setOpenReceipt(receiptOf(selected.id) ?? null);
+                  setSelected(null);
+                }}
+              >
+                <Icon name="receipt" /> פתיחת הקבלה
+              </button>
+            )}
             {canEdit && (
               <>
                 <ExpenseEditor

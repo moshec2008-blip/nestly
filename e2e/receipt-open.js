@@ -33,7 +33,7 @@ const clean = (t) => t.replace(/\s+/g, ' ').trim();
   console.log('new expense button:', clean(await p.locator('.s-sheet button:has-text("פתיחת הקבלה")').innerText()));
   await a11y(p, 'expense sheet');
   await p.click('.s-sheet button:has-text("פתיחת הקבלה")'); await p.waitForSelector('text=צילום הקבלה המקורי');
-  await p.click('text=צילום הקבלה המקורי'); const img = p.locator('img.s-receipt-photo'); await img.waitFor();
+  const img = p.locator('img.s-receipt-photo'); await img.waitFor();
   console.log('photo after reload px:', await img.evaluate(i => i.naturalWidth + 'x' + i.naturalHeight), '| items listed:', await p.locator('.s-scan-items li').count());
   if (name === 'iPhone') await p.screenshot({ path: __dirname + '/out/receipt-open-iPhone.png' });
   await a11y(p, 'receipt sheet');

@@ -168,6 +168,8 @@ export type ReadDoc = {
   endDate: string;
   total: number;
   currency: string;
+  /** False: no currency was found beside the price, and the family has to choose it. */
+  currencyRead: boolean;
   flights: TripFlight[];
   fileNames: string[];
   /** Separate tickets or bills that make up the total (two passengers, two tickets). */
@@ -225,8 +227,10 @@ export function cleanReading(raw: Record<string, unknown> | null | undefined): R
     // Two tickets for one flight are one flight.
     .filter((flight, index, all) => all.findIndex((item) => item.number === flight.number && item.from === flight.from && item.to === flight.to && item.departDate === flight.departDate && item.departTime === flight.departTime) === index)
     .sort((a, b) => `${a.departDate}${a.departTime}`.localeCompare(`${b.departDate}${b.departTime}`));
-  const code = text(raw?.currency, 3).toUpperCase();
-  const currency = /^[A-Z]{3}$/.test(code) ? code : "ILS";
+  const firstPayment = (Array.isArray(raw?.payments) ? raw.payments[0] : undefined) as Record<string, unknown> | undefined;
+  const code = (text(raw?.currency, 3) || text(firstPayment?.currency, 3)).toUpperCase();
+  const currencyRead = /^[A-Z]{3}$/.test(code);
+  const currency = currencyRead ? code : "ILS";
   const payments = readPayments(raw?.payments, currency);
   // One price: the document's total. Several: added up here, not by the reading.
   const total = payments.length > 1 ? payments.reduce((sum, item) => sum + item.amount, 0) : Number(raw?.total);
@@ -241,6 +245,7 @@ export function cleanReading(raw: Record<string, unknown> | null | undefined): R
     endDate: isDate(raw?.endDate) ? raw.endDate : (flights[flights.length - 1]?.arriveDate ?? ""),
     total: total > 0 ? Math.round(total * 100) / 100 : 0,
     currency,
+    currencyRead,
     payments,
     flights,
     fileNames: (Array.isArray(raw?.files) ? raw.files : []).slice(0, 6).map((name) => text(name, 60)),

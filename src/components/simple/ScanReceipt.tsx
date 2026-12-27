@@ -29,6 +29,8 @@ import { TRIP_CATEGORIES, TRIP_MONTH_CATEGORY, guessTripCategory } from "@/compo
 import { Chips, Sheet, leavingSheet, handOverSheet } from "@/components/simple/ui";
 import { Icon } from "@/components/simple/icons";
 import { savedProtectionNote, useE2EE } from "@/components/simple/EncryptionSheet";
+import { MAIN_CURRENCIES, OTHER_CURRENCIES } from "@/components/simple/currency";
+import { priceOf, samePriceOtherCurrency } from "@/components/simple/samePayment";
 import { saveReceiptPhotos } from "@/components/simple/receiptPhotos";
 import { flushFamilySync, getSyncedFamilyId } from "@/lib/familySync/syncEngine";
 import { StageError, reportScanFailure, sendForReading, withLimit } from "@/components/simple/scanTransport";
@@ -42,6 +44,8 @@ type ScanResult = {
   merchant: string;
   date?: string;
   total: number;
+  /** ISO code printed on the receipt, empty when none was found. */
+  currency?: string;
   category: string;
   items: ScanItem[];
 };
@@ -293,6 +297,9 @@ export default function ScanReceipt({
   /** Show what was read, for review (nothing is saved yet). */
   function applyResult(analysis: ScanResult) {
     setResult(analysis);
+    const printed = (analysis.currency ?? "").toUpperCase();
+    // What is printed on the receipt decides; the trip's currency only fills in when nothing is.
+    if ([...MAIN_CURRENCIES, ...OTHER_CURRENCIES].includes(printed)) fx.setCurrency(printed);
     setAmount(analysis.total ? String(analysis.total) : "");
     setTitle(analysis.merchant ?? "");
     setCategory(
@@ -384,16 +391,22 @@ export default function ScanReceipt({
   }
 
   const value = Number(amount.replace(/[^\d.]/g, ""));
+  const inTrip =
+    phase === "review" && saveExpense && tripId && value > 0
+      ? transactions.find((item) => item.type === "expense" && item.tripId === tripId && item.tripCategory === tripCategory && !linkedIds.has(item.id) &&
+          samePriceOtherCurrency(priceOf(item), { amount: value, currency: fx.currency, shekels: fx.convert(value).shekels }))
+      : undefined;
   const match =
+    inTrip ??
     // A receipt in another currency never equals a shekel line, so no match is looked for.
-    phase === "review" && saveExpense && !fx.foreign
+    (phase === "review" && saveExpense && !fx.foreign
       ? findMatchingExpense(
           // In installments the card charges the first payment, not the total.
           { amount: installments > 1 && value > 0 ? splitInstallments(value, installments, date)[0].amount : value, date, title },
           transactions,
           linkedIds
         )
-      : undefined;
+      : undefined);
   const linking = Boolean(match) && useExisting;
 
   async function save() {
@@ -435,6 +448,7 @@ export default function ScanReceipt({
       ...(fx.foreign ? { currency: fx.currency } : {}),
       items: (result.items ?? []).filter((_, index) => chosen[index]),
       expenseId,
+      ...(tripId ? { tripId } : {}),
       ...(saved.photos ? { photos: saved.photos } : {}),
     };
 

@@ -174,7 +174,6 @@ const ok = (label, cond, extra = '') => console.log((cond ? 'PASS ' : 'FAIL ') +
   ok('receipts row on server is an envelope', receipts.body?.[0]?.value?.nestly_enc === 1);
   // Through the app: open the receipt and its photo.
   await A1.p.goto(URL0 + `/finance?receipt=r-sample`, { waitUntil: 'networkidle' }); await A1.p.waitForTimeout(2500);
-  await A1.p.click('text=צילום הקבלה המקורי').catch(() => {});
   const img = A1.p.locator('img.s-receipt-photo');
   const shown = await img.waitFor({ timeout: 10000 }).then(() => img.evaluate((i) => i.naturalWidth > 0)).catch(() => false);
   ok('photo decrypts and shows in the app', shown);

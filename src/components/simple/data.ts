@@ -416,12 +416,21 @@ export function useMoney() {
 
   /** Removes one transaction; a purchase split here into installments goes with all its payments. */
   const remove = useCallback(
-    (id: string) =>
-      mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => {
+    (id: string) => {
+      // The scanned receipt stays, and stays in its trip.
+      const tripId = readStorageArray<FinanceTransaction>(storageKeys.finance, [], isFinanceTransaction).find((item) => item.id === id)?.tripId;
+      if (tripId)
+        mutate<ScannedReceipt>(storageKeys.receipts, isScannedReceipt, (current) =>
+          current.some((receipt) => receipt.expenseId === id && receipt.tripId !== tripId)
+            ? current.map((receipt) => (receipt.expenseId === id ? { ...receipt, tripId } : receipt))
+            : current
+        );
+      return mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => {
         const group = current.find((item) => item.id === id)?.installment?.group;
         const whole = group && !group.startsWith("statement:");
         return current.filter((item) => item.id !== id && !(whole && item.installment?.group === group));
-      }),
+      });
+    },
     []
   );
 
@@ -554,6 +563,8 @@ export type ScannedReceipt = {
   photos?: string[];
   /** The receipt's currency when not shekels (total and prices are in it). */
   currency?: string;
+  /** Scanned inside a trip. The linked expense, when there is one, decides which trip it belongs to. */
+  tripId?: string;
 };
 
 function isScannedReceipt(value: unknown): value is ScannedReceipt {

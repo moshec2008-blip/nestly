@@ -22,21 +22,15 @@ import MonthSummary from "@/components/simple/MonthSummary";
 import ImportStatement from "@/components/simple/ImportStatement";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
-import ReceiptActions from "@/components/simple/ReceiptActions";
+import ReceiptView, { ReceiptRow } from "@/components/simple/ReceiptView";
 import { Chips, Empty, Sheet } from "@/components/simple/ui";
 import { Icon, type IconName } from "@/components/simple/icons";
 import { requestPlan, type PlanTarget } from "@/components/simple/planEvents";
 import { useModuleAccess } from "@/components/simple/wealth";
-import { receiptPhotoUrl } from "@/components/simple/receiptPhotos";
 import { useTrips } from "@/components/simple/trips";
 import { REFUND_CATEGORY, moneyTotals } from "@/components/simple/moneyMath";
 import { installmentLabel } from "@/components/simple/installments";
 import { formatForeign, formatRate } from "@/components/simple/currency";
-
-/** A receipt shows its own currency (a receipt from abroad). */
-function receiptMoney(amount: number, currency?: string) {
-  return currency ? formatForeign(amount, currency) : formatMoneyExact(amount);
-}
 
 function monthKey(year: number, month: number) {
   return `${year}-${String(month + 1).padStart(2, "0")}`;
@@ -61,6 +55,7 @@ function ActiveTripLink() {
 }
 
 const RECENT = 5;
+const RECEIPTS_STEP = 8;
 
 /** Scroll to a section and move keyboard focus to its heading, so the next Tab continues from there. */
 function jumpTo(event: React.MouseEvent, headingId: string) {
@@ -157,12 +152,10 @@ export default function MoneyScreen() {
   const { trips } = useTrips();
   const [receiptQuery, setReceiptQuery] = useState("");
   const [openReceipt, setOpenReceipt] = useState<ScannedReceipt | null>(null);
-  const [photo, setPhoto] = useState<{ url: string } | { error: string } | "loading" | null>(null);
+  // All receipts by default (the newest first); "החודש" follows the month on top.
+  const [receiptScope, setReceiptScope] = useState<"all" | "month">("all");
+  const [receiptsShown, setReceiptsShown] = useState(RECEIPTS_STEP);
 
-  function showReceipt(receipt: ScannedReceipt | null) {
-    setPhoto(null);
-    setOpenReceipt(receipt);
-  }
 
   // After a scan, "לראות את הקבלה" opens the receipt in its month: by event
   // when already here, or by ?receipt=<id> when arriving from another screen.
@@ -183,7 +176,6 @@ export default function MoneyScreen() {
     const timer = window.setTimeout(() => {
       const [year, month] = target.date.split("-").map(Number);
       if (year && month) setCursor({ year, month: month - 1 });
-      setPhoto(null);
       setOpenReceipt(target);
       setWanted(null);
       if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
@@ -191,16 +183,19 @@ export default function MoneyScreen() {
     return () => window.clearTimeout(timer);
   }, [wanted, receipts]);
 
-  async function showPhoto(path: string) {
-    setPhoto("loading");
-    try {
-      setPhoto({ url: await receiptPhotoUrl(path) });
-    } catch {
-      setPhoto({ error: "לא הצלחנו לפתוח את הצילום. בדקו את החיבור ונסו שוב." });
-    }
-  }
-
   const key = monthKey(cursor.year, cursor.month);
+  const receiptText = receiptQuery.trim();
+  const listedReceipts = useMemo(
+    () =>
+      receipts
+        .filter((receipt) =>
+          receiptText
+            ? receipt.merchant.includes(receiptText) || receipt.items.some((item) => item.name.includes(receiptText))
+            : receiptScope === "all" || receipt.date.startsWith(key)
+        )
+        .sort((a, b) => b.date.localeCompare(a.date)),
+    [receipts, receiptText, receiptScope, key]
+  );
   const isCurrentMonth = cursor.year === now.getFullYear() && cursor.month === now.getMonth();
 
   const monthItems = useMemo(
@@ -385,58 +380,33 @@ export default function MoneyScreen() {
                 onChange={(event) => setReceiptQuery(event.target.value)}
                 placeholder="חיפוש לפי חנות או מוצר, בכל החודשים"
               />
+              {!receiptText && (
+                <Chips
+                  options={[
+                    { id: "all", label: "כל הקבלות" },
+                    { id: "month", label: formatMonth(cursor.year, cursor.month) },
+                  ]}
+                  value={receiptScope}
+                  onChange={setReceiptScope}
+                />
+              )}
             </div>
-            {(() => {
-              const query = receiptQuery.trim();
-              const shown = (
-                query
-                  ? receipts.filter(
-                      (receipt) =>
-                        receipt.merchant.includes(query) || receipt.items.some((item) => item.name.includes(query))
-                    )
-                  : receipts.filter((receipt) => receipt.date.startsWith(key))
-              ).sort((a, b) => b.date.localeCompare(a.date));
-
-              if (shown.length === 0) {
-                // A receipt is filed by the date printed on it, so it can sit in another month.
-                const latest = query ? undefined : [...receipts].sort((a, b) => b.date.localeCompare(a.date))[0];
-                const [latestYear, latestMonth] = latest ? latest.date.split("-").map(Number) : [];
-                return (
-                  <div className="s-calm">
-                    <p>{query ? "לא נמצאה קבלה כזו." : "לא נסרקו קבלות בחודש הזה."}</p>
-                    {latest && latestYear && latestMonth ? (
-                      <button
-                        type="button"
-                        className="s-text-button"
-                        onClick={() => setCursor({ year: latestYear, month: latestMonth - 1 })}
-                      >
-                        לקבלה האחרונה ({formatMonth(latestYear, latestMonth - 1)}) ‹
-                      </button>
-                    ) : null}
-                  </div>
-                );
-              }
-
-              return (
-                <ul className="s-list">
-                  {shown.map((receipt) => (
-                    <li key={receipt.id}>
-                      <button type="button" className="s-row s-row-button" onClick={() => showReceipt(receipt)}>
-                        <span className="s-row-main">
-                          <span className="s-row-title">{receipt.merchant || "קבלה"}</span>
-                          <span className="s-row-sub">
-                            {formatFriendlyDate(receipt.date)} · {receipt.items.length} מוצרים
-                            {receipt.photos?.length ? " · יש צילום" : ""}
-                          </span>
-                        </span>
-                        <span className="s-money-amount">{receiptMoney(receipt.total, receipt.currency)}</span>
-                        <span className="s-chev" aria-hidden="true">‹</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              );
-            })()}
+            {listedReceipts.length === 0 ? (
+              <p className="s-calm">{receiptText ? "לא נמצאה קבלה כזו." : "לא נסרקו קבלות בחודש הזה."}</p>
+            ) : (
+              <ul className="s-list">
+                {listedReceipts.slice(0, receiptsShown).map((receipt) => (
+                  <li key={receipt.id}>
+                    <ReceiptRow receipt={receipt} onOpen={() => setOpenReceipt(receipt)} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {listedReceipts.length > receiptsShown && (
+              <button type="button" className="s-text-button s-center" onClick={() => setReceiptsShown((count) => count + 30)}>
+                עוד קבלות ({listedReceipts.length - receiptsShown})
+              </button>
+            )}
           </>
         )}
       </section>
@@ -467,65 +437,17 @@ export default function MoneyScreen() {
       <Sheet
         open={openReceipt !== null}
         title={openReceipt ? `${openReceipt.merchant || "קבלה"} · ${formatFriendlyDate(openReceipt.date)}` : ""}
-        onClose={() => showReceipt(null)}
+        onClose={() => setOpenReceipt(null)}
       >
         {openReceipt && (
-          <div className="s-form">
-            <p className="s-detail">
-              סה״כ <strong>{receiptMoney(openReceipt.total, openReceipt.currency)}</strong>
-            </p>
-            {(() => {
-              const expense = openReceipt.expenseId
-                ? transactions.find((item) => item.id === openReceipt.expenseId)
-                : undefined;
-              return expense ? (
-                <p className="s-hint">
-                  רשומה בכספים כהוצאה אחת: {expense.title} · {formatMoneyExact(expense.amount)}
-                </p>
-              ) : null;
-            })()}
-            {openReceipt.photos?.length ? (
-              photo && typeof photo === "object" && "url" in photo ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={photo.url} alt="צילום הקבלה המקורי" className="s-receipt-photo" />
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="s-big-action s-wide"
-                    disabled={photo === "loading"}
-                    onClick={() => void showPhoto(openReceipt.photos![0])}
-                  >
-                    <Icon name="camera" /> {photo === "loading" ? "פותחים…" : "צילום הקבלה המקורי"}
-                  </button>
-                  {photo && typeof photo === "object" && "error" in photo && (
-                    <p className="s-detail" role="alert">{photo.error}</p>
-                  )}
-                </>
-              )
-            ) : (
-              <p className="s-hint">לקבלה הזו לא נשמר צילום (נסרקה לפני שהצילומים נשמרו).</p>
-            )}
-            <ul className="s-list s-scan-items">
-              {openReceipt.items.map((item, index) => (
-                <li key={`${item.name}-${index}`} className="s-row">
-                  <span className="s-row-main">
-                    <span className="s-row-title">{item.name}</span>
-                    {item.quantity > 1 && <span className="s-row-sub">×{item.quantity}</span>}
-                  </span>
-                  {item.price ? <span className="s-money-amount">{receiptMoney(item.price, openReceipt.currency)}</span> : null}
-                </li>
-              ))}
-            </ul>
-            <ReceiptActions
-              key={openReceipt.id}
-              receipt={openReceipt}
-              expense={openReceipt.expenseId ? transactions.find((item) => item.id === openReceipt.expenseId) : undefined}
-              onExpenseChange={update}
-              onChanged={setOpenReceipt}
-              onRemoved={() => showReceipt(null)}
-            />
-          </div>
+          <ReceiptView
+            receipt={openReceipt}
+            list={listedReceipts}
+            expense={openReceipt.expenseId ? transactions.find((item) => item.id === openReceipt.expenseId) : undefined}
+            onOpen={setOpenReceipt}
+            onExpenseChange={update}
+            onClose={() => setOpenReceipt(null)}
+          />
         )}
       </Sheet>
 
@@ -584,7 +506,7 @@ export default function MoneyScreen() {
                   className="s-big-action s-wide"
                   onClick={() => {
                     setSelected(null);
-                    showReceipt(receipt);
+                    setOpenReceipt(receipt);
                   }}
                 >
                   <Icon name="receipt" /> פתיחת הקבלה

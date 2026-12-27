@@ -38,7 +38,8 @@ const schema = {
     isReceipt: { type: "BOOLEAN", description: "true if the image is a receipt, invoice or bill" },
     merchant: { type: "STRING", description: "Store or supplier name, in Hebrew if printed in Hebrew" },
     date: { type: "STRING", description: "Purchase or bill date as YYYY-MM-DD, empty if unknown" },
-    total: { type: "NUMBER", description: "Final total paid in ILS" },
+    total: { type: "NUMBER", description: "Final total paid, in the currency printed" },
+    currency: { type: "STRING", description: "ISO 4217 code of the total, empty if the receipt does not show which" },
     category: { type: "STRING", enum: EXPENSE_CATEGORIES },
     items: {
       type: "ARRAY",
@@ -48,20 +49,23 @@ const schema = {
           name: { type: "STRING", description: "Short everyday product name in Hebrew, e.g. חלב 3%" },
           quantity: { type: "NUMBER", description: "Count, or weight in kg for items sold by weight" },
           unit: { type: "STRING", enum: ["unit", "kg"], description: "kg when the line is sold by weight" },
-          price: { type: "NUMBER", description: "Line total in ILS" },
+          price: { type: "NUMBER", description: "Line total, in the same currency" },
           department: { type: "STRING", enum: DEPARTMENTS, description: "Supermarket department" },
         },
         required: ["name", "quantity"],
       },
     },
   },
-  required: ["isReceipt", "merchant", "total", "category", "items"],
+  required: ["isReceipt", "merchant", "total", "currency", "category", "items"],
 };
 
-const prompt = `You read Israeli receipts, invoices and household bills.
-Return the merchant, the date, the final total in shekels, the best matching category,
+const prompt = `You read receipts, invoices and household bills, mostly Israeli and sometimes from abroad.
+Return the merchant, the date, the final total with its currency, the best matching category,
 and the purchased line items. The category "רכב" covers all transport: fuel, parking,
 car insurance, test and repairs, and also public transport, Rav-Kav (רב־קו), trains and taxis.
+currency is the ISO code of the total exactly as printed (₪ or NIS is ILS, zł is PLN, € is EUR); an Israeli
+receipt in Hebrew is ILS. When the same price is printed in two currencies, use the one that was charged, and
+never put one currency's code on another currency's number. If nothing shows the currency, leave it empty.
 Use short, everyday Hebrew product names a family would
 write on a shopping list (no barcodes, no weights unless meaningful). Merge duplicate
 lines and sum their quantities. Put every item in its supermarket department
@@ -99,6 +103,10 @@ title: a short Hebrew name that tells this booking apart from others: what it is
 e.g. "טיסה לרומא", "מלון Hilton ברומא", "השכרת רכב Hertz ברומא". total is the final amount for the whole
 document including taxes, and currency is its ISO code. issueDate is when it was issued or paid.
 startDate and endDate are the first and last day it covers.
+Currency: tickets often print one price in two currencies (fare in USD, equivalent paid in PLN). They are the SAME
+price: use one of them for the total and for every payment, preferring the line that says total. currency is the
+code printed beside that very number. Never write ILS unless ILS, NIS or ₪ is printed beside it; if no currency
+is printed, leave currency empty.
 payments: every separate price in the files, one entry per ticket or bill. Two tickets of two passengers are TWO
 payments, even when the price, the flight and the booking code are the same. A price that is only a part (fare,
 taxes) is not a payment, and the same payment shown again (the same ticket number, or a receipt for a booking

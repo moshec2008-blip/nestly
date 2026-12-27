@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
-import { mutate } from "@/components/simple/data";
+import { mutate, type ScannedReceipt } from "@/components/simple/data";
 import { isFinanceTransaction, type FinanceTransaction } from "@/data/finance";
 import { usePersistentArrayState } from "@/hooks/usePersistentArrayState";
 import { storageKeys } from "@/lib/storageKeys";
@@ -26,6 +26,8 @@ export type Trip = {
   currency?: string;
   /** A separate account: its expenses are not counted in the monthly budget. */
   apart?: boolean;
+  /** Expenses that looked like one payment recorded twice, and the family said they are right. */
+  checkedCosts?: string[];
   /** Tickets and bookings (see tripDocs.ts). */
   docs?: TripDoc[];
   createdAt: string;
@@ -151,6 +153,14 @@ export function useTrips() {
 }
 
 /** Take an expense out of its trip (an expense created for the trip goes back to "אחר"). */
+/** Every receipt of the trip, newest first: scanned in it, or behind an expense that was assigned to it. */
+export function tripReceipts(tripId: string, receipts: ScannedReceipt[], transactions: FinanceTransaction[]): ScannedReceipt[] {
+  const tripOf = new Map(transactions.map((item) => [item.id, item.tripId]));
+  return receipts
+    .filter((receipt) => (receipt.expenseId && tripOf.has(receipt.expenseId) ? tripOf.get(receipt.expenseId) : receipt.tripId) === tripId)
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.scannedAt ?? "").localeCompare(a.scannedAt ?? ""));
+}
+
 export function withoutTrip(item: FinanceTransaction): FinanceTransaction {
   const rest = { ...item };
   delete rest.tripId;

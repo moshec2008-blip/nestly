@@ -3,14 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import { getSyncedFamilyId } from "@/lib/familySync/syncEngine";
 import { AmountField, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
-import { addExpenseNow, useMoney, useMyName, useTasks } from "@/components/simple/data";
+import { addExpenseNow, useMoney, useMyName, useTasks, type ScannedReceipt } from "@/components/simple/data";
 import { formatFriendlyDate, formatMoneyExact, todayIso } from "@/components/simple/format";
 import { ExpenseEditor } from "@/components/simple/ExpenseEdit";
-import { formatForeign } from "@/components/simple/currency";
+import { currencyName, formatForeign } from "@/components/simple/currency";
 import { Icon } from "@/components/simple/icons";
 import { loadReceiptPhoto, receiptPhotoUrl, removeReceiptPhotos, saveReceiptPhotos } from "@/components/simple/receiptPhotos";
+import { ReceiptRow } from "@/components/simple/ReceiptView";
 import { toJpegBase64 } from "@/components/simple/ScanReceipt";
 import { sendForReading } from "@/components/simple/scanTransport";
+import { priceOf, samePrice } from "@/components/simple/samePayment";
 import { TRIP_MONTH_CATEGORY, type Trip } from "@/components/simple/trips";
 import {
   DOC_KINDS,
@@ -109,7 +111,10 @@ function DocReview({ trip, reading, pages, note, doc, onDone }: { trip: Trip; re
   const [naming, setNaming] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const fx = useCurrencyChoice(reading.total ? reading.currency : (trip.currency ?? "ILS"));
+  // No currency beside the price: the trip's own is offered, and has to be confirmed.
+  const openedWith = reading.total && reading.currencyRead ? reading.currency : (trip.currency ?? "ILS");
+  const fx = useCurrencyChoice(openedWith);
+  const [currencyChosen, setCurrencyChosen] = useState(false);
 
   const sum = Math.round(Number(amount.replace(/[^\d.]/g, "")) * 100) / 100 || 0;
   // The same payment may already be in the trip (typed by hand, or from a statement).
@@ -120,8 +125,10 @@ function DocReview({ trip, reading, pages, note, doc, onDone }: { trip: Trip; re
       item.type === "expense" &&
       item.tripId === trip.id &&
       sum > 0 &&
-      (fx.foreign ? item.foreign?.currency === fx.currency && Math.abs(item.foreign.amount - sum) < 0.01 : !item.foreign && Math.abs(item.amount - sum) < 0.01)
+      (item.tripCategory === kindOf(kind).category || priceOf(item).currency === fx.currency) &&
+      samePrice(priceOf(item), { amount: sum, currency: fx.currency, shekels: fx.convert(sum).shekels })
   );
+  const currencyUnsure = !doc && sum > 0 && !reading.currencyRead && reading.total > 0 && !currencyChosen && fx.currency === openedWith;
   const expenseChoice = expense === "auto" ? (existing ? "link" : "new") : expense;
   const sameDoc = tripDocs(trip).find((item) => item.id !== doc?.id && item.kind === kind && bookingRef.trim() && item.bookingRef === bookingRef.trim() && !forOtherPeople(item, reading.passengers));
   const willAdd = !doc && expenseChoice === "new" && sum > 0;
@@ -304,6 +311,14 @@ function DocReview({ trip, reading, pages, note, doc, onDone }: { trip: Trip; re
         <legend>הוצאה בטיול</legend>
         <p className="s-hint">המטבע מופיע ליד הסכום. לוחצים עליו כדי להחליף.</p>
         <AmountField choice={fx} value={amount} onChange={(event) => setAmount(event.target.value)} />
+        {currencyUnsure && expenseChoice === "new" && (
+          <div className="s-detail" role="alert">
+            לא מצאנו במסמך באיזה מטבע המחיר. בחרו מטבע ליד הסכום, או{" "}
+            <button type="button" className="s-text-button" onClick={() => setCurrencyChosen(true)}>
+              אישור: {currencyName(fx.currency)}
+            </button>
+          </div>
+        )}
         {reading.payments.length > 1 && (
           <p className="s-detail" role="status">
             {reading.payments.length} כרטיסים או תשלומים:{" "}
@@ -334,7 +349,8 @@ function DocReview({ trip, reading, pages, note, doc, onDone }: { trip: Trip; re
         )}
         {existing && expenseChoice === "link" && (
           <p className="s-hint">
-            אותו סכום כבר מופיע בטיול: {existing.title}, {formatFriendlyDate(existing.date)}.
+            {priceOf(existing).currency === fx.currency ? "אותו סכום כבר מופיע בטיול" : "נראה שזה אותו מחיר במטבע אחר, והוא כבר מופיע בטיול"}: {existing.title},{" "}
+            <bdi>{formatForeign(priceOf(existing).amount, priceOf(existing).currency)}</bdi>, {formatFriendlyDate(existing.date)}. כרטיס של נוסע נוסף? בחרו ״לרשום הוצאה נוספת״.
           </p>
         )}
       </fieldset>
@@ -371,7 +387,7 @@ function DocReview({ trip, reading, pages, note, doc, onDone }: { trip: Trip; re
 
       {error && <p className="s-detail" role="alert">{error}</p>}
       {willAdd && !fx.ready && <p className="s-hint">חסר שער להמרה. אפשר להקליד שער, או לבחור ״לא לרשום״.</p>}
-      <button type="button" className="s-primary" disabled={saving || !title.trim() || (willAdd && !fx.ready)} onClick={() => void save()}>
+      <button type="button" className="s-primary" disabled={saving || !title.trim() || (willAdd && (!fx.ready || currencyUnsure))} onClick={() => void save()}>
         {saving ? "שומרים…" : doc ? "שמירת השינויים" : "שמירה בטיול"}
       </button>
     </div>
@@ -512,8 +528,11 @@ function DocView({ trip, doc, canEdit, onClose }: { trip: Trip; doc: TripDoc; ca
   );
 }
 
-/** Tickets and bookings of a trip: the next flight on top, every document one tap away. */
-export default function TripDocs({ trip, canEdit }: { trip: Trip; canEdit: boolean }) {
+const RECEIPTS_STEP = 6;
+
+/** Everything on paper in a trip: the next flight on top, then bookings, then every receipt that was scanned. */
+export default function TripDocs({ trip, canEdit, receipts, onOpenReceipt }: { trip: Trip; canEdit: boolean; receipts: ScannedReceipt[]; onOpenReceipt: (receipt: ScannedReceipt) => void }) {
+  const [shown, setShown] = useState(RECEIPTS_STEP);
   const input = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const [now] = useState(() => Date.now());
@@ -563,13 +582,13 @@ export default function TripDocs({ trip, canEdit }: { trip: Trip; canEdit: boole
     setStage("review");
   }
 
-  if (docs.length === 0 && !canEdit) return null;
+  if (docs.length + receipts.length === 0 && !canEdit) return null;
 
   return (
     <section className="s-card" aria-labelledby="trip-docs-title">
       <header className="s-card-header">
         <h2 id="trip-docs-title">מסמכי הטיול</h2>
-        {docs.length > 0 && <span className="s-count">{docs.length}</span>}
+        {docs.length + receipts.length > 0 && <span className="s-count">{docs.length + receipts.length}</span>}
       </header>
       {next && (
         <button type="button" className="td-next" onClick={() => setOpenId(next.doc.id)}>
@@ -577,6 +596,7 @@ export default function TripDocs({ trip, canEdit }: { trip: Trip; canEdit: boole
           <FlightLine flight={next.flight} />
         </button>
       )}
+      {docs.length > 0 && receipts.length > 0 && <h3 className="td-group">כרטיסים והזמנות</h3>}
       {docs.length > 0 ? (
         <ul className="s-list">
           {docs.map((doc) => (
@@ -594,8 +614,25 @@ export default function TripDocs({ trip, canEdit }: { trip: Trip; canEdit: boole
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="s-calm">כרטיס טיסה, מלון או ביטוח: מעלים קובץ, והפרטים, ההוצאה והתזכורות מוכנים לאישור.</p>
+      ) : receipts.length > 0 ? null : (
+        <p className="s-calm">כרטיס טיסה, מלון או ביטוח: מעלים קובץ, והפרטים, ההוצאה והתזכורות מוכנים לאישור. גם כל קבלה שתצלמו בטיול תופיע כאן.</p>
+      )}
+      {receipts.length > 0 && (
+        <>
+          <h3 className="td-group">קבלות ({receipts.length})</h3>
+          <ul className="s-list">
+            {receipts.slice(0, shown).map((receipt) => (
+              <li key={receipt.id}>
+                <ReceiptRow receipt={receipt} onOpen={() => onOpenReceipt(receipt)} />
+              </li>
+            ))}
+          </ul>
+          {receipts.length > shown && (
+            <button type="button" className="s-text-button s-center" onClick={() => setShown(receipts.length)}>
+              עוד קבלות ({receipts.length - shown})
+            </button>
+          )}
+        </>
       )}
       {canEdit && (
         <>
