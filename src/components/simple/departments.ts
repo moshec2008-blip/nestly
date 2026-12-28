@@ -52,6 +52,17 @@ const RULES: Array<[Department, string[]]> = [
 /** Best guess from the product name; "אחר" when nothing matches. */
 export function guessDepartment(title: string): Department {
   const text = title.trim();
+  // A Hebrew product name opens with what it is: "מיץ ענבים" is a drink and "רסק עגבניות" is a can, not vegetables.
+  // Frozen is the exception: it is written at the end.
+  if (!text.includes("קפוא")) {
+    let best: { department: Department; length: number } | null = null;
+    for (const [department, words] of RULES) {
+      for (const word of words) {
+        if (text.startsWith(word) && word.length > (best?.length ?? 0)) best = { department, length: word.length };
+      }
+    }
+    if (best) return best.department;
+  }
   for (const [department, words] of RULES) {
     if (words.some((word) => text.includes(word))) {
       return department;

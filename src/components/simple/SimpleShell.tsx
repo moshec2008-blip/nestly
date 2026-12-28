@@ -89,6 +89,7 @@ export default function SimpleShell({
   action,
   tour,
   tagline,
+  wide,
 }: {
   title: string;
   /** A short line under the title (the app slogan on a home with no family name). */
@@ -96,6 +97,8 @@ export default function SimpleShell({
   children: ReactNode;
   action?: ReactNode;
   tour?: TourId;
+  /** On a computer, use the width of the screen (two columns). */
+  wide?: boolean;
 }) {
   const pathname = usePathname();
   const { session, membership } = useFamily();
@@ -227,7 +230,7 @@ export default function SimpleShell({
   const initial = name.trim().charAt(0).toUpperCase() || "☰";
 
   return (
-    <div className="s-app" dir="rtl" lang="he">
+    <div className="s-app" data-wide={wide ? "true" : undefined} dir="rtl" lang="he">
       <SyncBadge />
       <PeekBanner />
       <header className="s-topbar">

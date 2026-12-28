@@ -14,8 +14,8 @@ const clean = (t) => t.replace(/\s+/g, ' ').trim();
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto('http://localhost:3100/shopping', { waitUntil: 'networkidle' }); await p.waitForTimeout(400);
   for (const t of ['קטשופ אסם','מלפפון פרמיום','חומץ 5%','גבינה']) {
-    const row = p.locator('.s-row', { has: p.locator(`.s-row-title:text-is("${t}")`) });
-    const sub = row.locator('.s-row-sub'); console.log(t, '->', (await sub.count()) ? clean(await sub.first().innerText()) : '(no price)');
+    const row = p.locator('.k-spot', { has: p.locator(`.k-name:text-is("${t}")`) });
+    const price = clean(await row.locator('.k-price').innerText()); console.log(t, '->', price || '(no price)');
   }
   if (name === 'iPhone') await p.screenshot({ path: __dirname + '/out/prices-iPhone.png' });
   console.log('errors:', errs.length); await ctx.close();

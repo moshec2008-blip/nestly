@@ -1,25 +1,35 @@
 /* Nestly simple screens — standalone design layer (no legacy overrides). */
 
 .s-app {
-  --s-canvas: #f5f4f0;
+  /* Nestly palette, see DESIGN.md */
+  --s-canvas: #ffffff;
   --s-surface: #ffffff;
-  --s-ink: #15171c;
+  --s-quiet: #f3f5f9;
+  --s-ink: #1f2340;
   --s-ink-soft: #565d6b;
   --s-ink-faint: #676d7b;
   --s-line: rgba(21, 23, 28, 0.08);
   --s-fill: rgba(21, 23, 28, 0.05);
   --s-primary: #1f2340; /* the logo navy */
   --s-on-primary: #ffffff;
-  --s-accent: #8a5c10;
-  --s-accent-soft: #f6ead2;
+  --s-accent: #9a4a00;
+  --s-accent-soft: #fff1e0;
+  --s-apricot: #f9a24b;
   --s-in: #137a55;
   --s-in-soft: #e2f3eb;
   --s-out: #c0392b;
   --s-out-soft: #fbe6e3;
   --s-warn-soft: #fff4e0;
   --s-radius: 22px;
-  --s-shadow: 0 1px 2px rgba(21, 23, 28, 0.04), 0 8px 24px rgba(21, 23, 28, 0.06);
+  --s-shadow: 0 0 0 1px rgba(31, 35, 64, 0.08), 0 6px 20px rgba(31, 35, 64, 0.05);
   --s-bar-h: 64px;
+  /* The kitchen cupboard keeps its colours by day and by night. */
+  --k-night: #1f2340;
+  --k-wood: #28335a;
+  --k-edge: #465580;
+  --k-inside: #11162b;
+  --k-on-night: #dfe3f5;
+  --k-dim: #c5cbe6;
 
   min-height: 100dvh;
   background: var(--s-canvas);
@@ -34,6 +44,7 @@
   .s-app {
     --s-canvas: #0f1013;
     --s-surface: #1a1c21;
+    --s-quiet: #23262e;
     --s-ink: #f3f1ec;
     --s-ink-soft: #b4b0a8;
     --s-ink-faint: #8d8a84;
@@ -960,6 +971,10 @@
   color: var(--s-ink);
 }
 
+.s-app:not(.v-app) .s-tab[aria-current="page"] svg {
+  fill: color-mix(in srgb, var(--s-apricot) 85%, transparent);
+}
+
 .s-tab-add {
   justify-content: flex-end;
   padding-bottom: 6px;
@@ -1799,7 +1814,7 @@
 .t-bubble .t-step {
   font-size: 13px;
   font-weight: 700;
-  color: #8a5c10;
+  color: #9a4a00;
 }
 
 .t-actions {
@@ -1839,34 +1854,6 @@
 }
 
 /* ---- Prices ---- */
-.s-estimate {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  margin: 4px 18px 6px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: var(--s-fill);
-}
-
-.s-estimate span {
-  font-size: 15px;
-  color: var(--s-ink-soft);
-}
-
-.s-estimate strong {
-  font-size: 22px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-
-.s-estimate small {
-  flex-basis: 100%;
-  font-size: 13px;
-  color: var(--s-ink-faint);
-}
-
 .s-price-line {
   display: inline-flex;
   flex-wrap: wrap;
@@ -1899,11 +1886,6 @@
 .s-trend[data-dir="same"] {
   background: var(--s-fill);
   color: var(--s-ink-soft);
-}
-
-.s-newlist {
-  color: var(--s-ink-soft);
-  font-size: 17px;
 }
 
 .s-button-note {
@@ -2468,7 +2450,7 @@
 }
 
 .s-row-sub[data-stale="true"] {
-  color: #8a5c10;
+  color: var(--s-accent);
 }
 
 .w-progress {
@@ -3254,9 +3236,6 @@ h3 .s-icon {
   gap: 6px;
 }
 
-.s-finish {
-  border-top: 0;
-}
 .s-paid-done {
   margin: 0;
 }
@@ -3465,11 +3444,6 @@ h3 .s-icon {
   cursor: pointer;
 }
 /* Sending the list: at the top of the list, where it is seen */
-.s-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
 .s-share-pill {
   display: inline-flex;
   align-items: center;
@@ -4033,10 +4007,6 @@ h3 .s-icon {
   display: none;
 }
 
-.s-shop-entries {
-  margin-top: 4px;
-}
-
 /* Guide video */
 .s-guide { display: grid; gap: 12px; justify-items: center; }
 .s-guide-video { width: 100%; height: 100%; border-radius: 16px; background: #1f2340; object-fit: contain; }
@@ -4360,3 +4330,124 @@ p.v-preview { margin: 0; font-size: 16px; }
   --v-edge: #747b8a;
 }
 .v-credit { margin: 20px 0 4px; text-align: center; font-size: 15px; color: var(--s-ink-soft); }
+
+/* ---- Shopping: the kitchen cupboard ----
+   A shelf for each department: its board carries the name and lights what stands under it. A missing product is in
+   the light; once bought, its light goes out. The state is the circle: empty is missing, a check is bought. */
+.k-screen { display: flex; flex-direction: column; gap: 12px; }
+.k-main, .k-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.k-side { margin-top: 8px; }
+.k-tabs .s-chips { display: inline-flex; flex-wrap: nowrap; gap: 4px; padding: 4px; border-radius: 999px; background: var(--s-quiet); }
+.k-tabs .s-chip { border-color: transparent; background: transparent; color: var(--s-ink-soft); }
+.k-tabs .s-chip[data-active="true"] { background: var(--s-primary); color: var(--s-on-primary); }
+.k-main .s-addbar { padding: 4px; border: 2px solid var(--s-primary); border-radius: 999px; box-shadow: none; }
+.k-main .s-addbar:focus-within { outline: 3px solid var(--s-apricot); outline-offset: 2px; }
+.k-main .s-addbar-input { min-height: 44px; padding: 0 16px; font-size: 18px; }
+.s-app .k-main .s-addbar-input:focus-visible { outline: none; }
+.k-main .s-addbar-input::placeholder { color: var(--s-ink-soft); }
+.k-main .s-addbar-button, .k-main .s-addbar-button[data-empty="true"] { width: 44px; height: 44px; border-radius: 50%; background: var(--s-primary); color: var(--s-on-primary) !important; }
+.k-main .s-tip { margin: 0; }
+
+.k-cupboard { position: relative; margin: 6px -8px 0; overflow: hidden; overflow-anchor: none; border-radius: 14px; background: var(--k-wood); color: #fff; }
+.k-cupboard p, .k-cupboard h2, .k-cupboard h3 { margin: 0; }
+.k-cornice { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 12px; }
+.k-cornice h2 { font-size: 30px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; color: #fff; }
+.k-cornice h2 b { font-weight: 800; color: var(--s-apricot); font-variant-numeric: tabular-nums; }
+.k-cornice p { margin-top: 3px; font-size: 15px; letter-spacing: -0.01em; color: var(--k-on-night); }
+.s-share-pill.k-share { min-height: 44px; background: var(--k-inside); color: #fff; font-size: 16px; flex-shrink: 0; }
+.k-body { position: relative; border-inline: 6px solid var(--k-wood); background: var(--k-inside); }
+.k-shelf { min-width: 0; background: var(--k-inside); }
+.k-shelf h3 { padding: 5px 8px 6px; border-top: 1px solid var(--k-edge); background: var(--k-wood); font-size: 15px; font-weight: 600; line-height: 1.3; color: #fff; }
+.k-row { display: flex; }
+.k-row + .k-row, .k-panel + .k-row { border-top: 3px solid var(--k-edge); }
+.k-spot { position: relative; isolation: isolate; display: flex; flex: 1 1 0; min-width: 0; min-height: 60px; color: var(--k-night); }
+/* The light falls from the board and fades to the sides: the fade tells two products apart, not a line. */
+.k-spot::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(#ffc98d, rgba(255, 201, 141, 0) 16px), radial-gradient(ellipse 62% 135% at 50% 30%, #fff6ea 45%, #ffe6c8 80%, #f8d0a0 100%); transition: opacity 280ms ease-out; }
+.k-spot[data-state="bought"] { color: #fff; }
+.k-spot[data-state="bought"]::before { opacity: 0; }
+.s-app .k-tap { display: flex; flex: 1; align-items: center; gap: 7px; min-width: 0; padding: 5px 9px 5px 0; border: 0; background: transparent; color: inherit; text-align: start; }
+.k-mark { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border: 2px solid var(--k-night); border-radius: 50%; background: #fffaf3; }
+.k-spot[data-state="bought"] .k-mark { border-color: var(--s-apricot); background: var(--s-apricot); color: var(--k-night); }
+.k-text { min-width: 0; flex: 1; }
+.k-name { display: block; font-size: 17px; font-weight: 700; line-height: 1.15; overflow-wrap: break-word; }
+.k-price { display: block; font-size: 14px; line-height: 1.3; color: #565d6b; font-variant-numeric: tabular-nums; }
+.k-spot[data-state="bought"] .k-price { color: var(--k-dim); }
+.k-spot .s-trend { background: transparent; color: inherit; font-size: 13px; }
+.s-app .k-qty { display: grid; flex: none; place-items: center; min-width: 50px; padding: 0 4px 0 6px; border: 0; background: transparent; color: inherit; }
+.s-app .k-qty[data-unit="kg"] { min-width: 74px; }
+.k-amount { min-width: 34px; height: 32px; padding: 0 7px; border: 1.5px solid transparent; border-radius: 999px; color: var(--k-dim); font-size: 15px; font-weight: 500; line-height: 29px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+button.k-qty .k-amount { border-color: #a8937a; color: var(--k-night); font-weight: 600; }
+button.k-qty[data-many] .k-amount { border-color: var(--k-night); background: var(--k-night); color: #fff; font-weight: 700; }
+button.k-qty[aria-expanded="true"] .k-amount { border-color: var(--s-apricot); background: var(--s-apricot); color: var(--k-night); }
+.k-photo { width: 40px; height: 40px; object-fit: contain; }
+.k-spot[data-pop="true"] .k-mark svg, .k-spot[data-pop="true"] .k-photo { animation: k-lift 280ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+@keyframes k-lift { from { transform: translateY(-6px); opacity: 0; } }
+.k-probe { position: absolute; top: 0; inset-inline-start: 0; visibility: hidden; pointer-events: none; }
+.s-app .k-cupboard :focus-visible { outline: 3px solid var(--s-apricot); outline-offset: -3px; }
+.s-app .k-spot[data-state="missing"] :focus-visible { outline-color: var(--k-night); }
+
+.k-done { display: flex; flex-wrap: wrap; padding: 0 4px; }
+.s-app .k-done button { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px; border: 0; background: transparent; color: var(--k-dim); font-size: 16px; text-align: start; }
+.k-done svg { flex: none; width: 16px; height: 16px; color: var(--s-apricot); }
+.k-done small { font-size: 14px; }
+.k-offer { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; }
+.s-app .k-offer button { flex: 1 1 40%; min-height: 52px; padding: 0 14px; border: 1.5px solid var(--k-edge); border-radius: 4px; background: transparent; color: #fff; font-size: 16px; font-weight: 500; text-align: start; }
+.k-more { padding: 10px 10px 4px; }
+.k-more h3 { padding: 0 6px; font-size: 15px; font-weight: 600; color: var(--k-on-night); }
+.k-more div { display: flex; flex-wrap: wrap; gap: 0 4px; }
+.s-app .k-more button { min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: #fff; font-size: 16px; font-weight: 500; }
+.k-offer button > span, .k-more button > span { color: var(--s-apricot); font-weight: 700; }
+
+.k-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: #fff; color: var(--k-night); }
+.k-step, .k-unit { display: flex; align-items: center; border-radius: 999px; background: #f3f5f9; }
+.s-app .k-step button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; font-size: 22px; font-weight: 600; line-height: 1; }
+.k-step button:disabled { opacity: 0.35; cursor: default; }
+.k-step output { min-width: 34px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.s-app .k-unit button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: #565d6b; font-size: 15px; font-weight: 600; }
+.s-app .k-unit button[aria-checked="true"] { color: var(--k-night); text-decoration: underline 3px var(--s-apricot); text-underline-offset: 6px; }
+.s-app .k-remove { min-height: 44px; margin-inline-start: auto; padding: 0 10px; border: 0; background: transparent; color: #c0392b; font-weight: 600; }
+.k-cupboard .k-detail { flex-basis: 100%; font-size: 15px; color: #565d6b; }
+
+.k-plinth { display: flex; align-items: center; justify-content: space-between; min-height: 12px; padding: 0 16px; color: var(--k-on-night); font-size: 16px; }
+.s-app .k-plinth button { min-height: 48px; margin-inline-end: -10px; padding: 0 10px; border: 0; background: transparent; color: #fff; font-weight: 600; }
+.k-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* The undo takes the place of the tab bar for a few seconds, so it never covers a product. */
+.k-undo { position: fixed; inset: auto 0 0; z-index: 41; display: flex; align-items: center; justify-content: center; gap: 18px; min-height: calc(var(--s-bar-h) + 1px); padding: 0 16px env(safe-area-inset-bottom); border-top: 1px solid var(--s-line); background: var(--s-surface); color: var(--s-ink); font-weight: 600; }
+.k-undo span { min-width: 0; overflow-wrap: anywhere; }
+.s-app .k-undo button { flex: none; min-height: 48px; padding: 0 24px; border: 0; border-radius: 999px; background: var(--s-primary); color: var(--s-on-primary); font-weight: 700; }
+.s-app:has(.k-undo) .s-tabbar { visibility: hidden; }
+
+.s-app .k-finish { width: 100%; min-height: 56px; padding: 8px 20px; border: 0; border-radius: 999px; background: var(--s-quiet); color: var(--s-ink); font-weight: 700; }
+.s-app .k-tool { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 8px 4px; border: 0; background: transparent; color: var(--s-ink); font-weight: 600; text-align: start; }
+.s-app .k-tool ~ .k-tool { border-top: 1px solid var(--s-line); }
+.k-tool > span { flex: 1; }
+.k-tool small { display: block; font-size: 15px; font-weight: 400; color: var(--s-ink-soft); }
+.k-tool::after { content: ""; flex-shrink: 0; width: 9px; height: 9px; margin-inline-end: 6px; border: solid var(--s-ink-soft); border-width: 0 0 2px 2px; transform: rotate(45deg); }
+
+@media (hover: hover) and (pointer: fine) {
+  .s-app .k-tool:hover { background: var(--s-quiet); }
+  .s-app .k-offer button:hover, .s-app .k-more button:hover, .s-app .k-done button:hover { background: rgba(255, 255, 255, 0.08); }
+  .s-share-pill.k-share:hover { background: var(--k-night); }
+}
+@media (max-width: 350px) {
+  .k-cornice p { min-height: 44px; }
+}
+@media (min-width: 900px) {
+  .s-app[data-wide="true"] .s-main, .s-app[data-wide="true"] .s-topbar-inner { max-width: 1088px; }
+  .k-screen[data-view="list"] { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px 56px; align-items: start; }
+  .k-screen[data-view="list"] > .k-tabs { grid-column: 1 / -1; }
+  .k-screen[data-view="regulars"] > .s-stack { max-width: 640px; }
+  .k-side { margin-top: 0; }
+  .k-cupboard { margin-inline: 0; }
+  .k-body { display: flex; flex-wrap: wrap; gap: 0 6px; background: var(--k-wood); }
+  .k-shelf { flex: var(--n) 1 calc(var(--n) * 200px); }
+  .k-shelf[data-full] { flex-basis: 100%; }
+  .k-spot { min-height: 64px; }
+}
+@media (prefers-color-scheme: dark) {
+  .k-cupboard { box-shadow: 0 0 0 1px var(--k-edge); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .k-spot::before { transition: none; }
+  .k-spot .k-mark svg, .k-spot .k-photo { animation: none !important; }
+}

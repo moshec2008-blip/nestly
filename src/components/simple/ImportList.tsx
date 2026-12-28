@@ -101,7 +101,7 @@ export default function ImportList({ className = "s-secondary-button" }: { class
   return (
     <>
       <button type="button" className={`${className} s-import-list`} onClick={() => setOpen(true)}>
-        <Icon name="file" /> ייבוא רשימה
+        <Icon name="file" /> <span>ייבוא רשימה</span>
       </button>
       <Sheet
         open={open}
