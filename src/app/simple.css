@@ -4313,10 +4313,11 @@ button.k-qty[aria-expanded="true"] .k-amount { border-color: var(--s-apricot); b
 .m-cell::before, .m-over::before { content: ""; width: 0; height: 100%; }
 .m-cell > span, .m-over > span { padding: 0 8px 6px; }
 /* A divider is a shadow, not a border, so it never adds to the width of a narrow compartment. */
-.m-cell + .m-cell { box-shadow: inset -1px 0 #6473a8; }
+.m-cell + .m-cell { box-shadow: inset -1px 0 #9aa8da; }
 .m-cell[data-lit] { background: linear-gradient(#ffd3a1 0, #ffdcb4 8px, #ffe8cf 8px, #fff3e4 100%); box-shadow: none; color: var(--k-night); font-weight: 700; }
 .m-spill { position: absolute; inset-block: 0; width: 46%; background: linear-gradient(90deg, #f9a24b4d, #f9a24b14 45%, #f9a24b00); pointer-events: none; }
-.m-over { min-width: 3px; background: linear-gradient(#cc5a4f 0, #c4534a 8px, #a5392f 8px, #b8443a 100%); color: #fff; font-weight: 600; }
+/* Above the front's shadow, so the red stays clear down to the edge. */
+.m-over { position: relative; z-index: 1; min-width: 3px; background: linear-gradient(#f58d80 0, #ee8073 8px, #cb4539 8px, #cd473b 100%); color: #fff; font-weight: 600; }
 
 /* The front stands before the box; the light inside touches its upper edge. */
 .m-front { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; background: #303d69; box-shadow: 0 -5px 7px -3px #0a0e2099, inset 0 1px 0 #6473a8; }

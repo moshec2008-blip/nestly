@@ -18,7 +18,7 @@ const top = async (p, sel) => (await p.locator(sel).count()) ? p.locator(sel).fi
  // ── a busy month, with a receipt and an active trip
  let { p, errs } = await open(b, true, true, true);
  const hero = (await p.locator('.s-hero-money').innerText()).replace(/\s+/g, ' ');
- ok(/יצא|נשאר/.test(hero) && /בתקציב|מהתקציב/.test(hero), '1. how much went out: the hero card with the budget line', hero);
+ ok(/יצא|נשאר/.test(hero) && /בתקציב|מעל תקציב/.test(hero), '1. how much went out: the hero card with the budget line', hero);
  const pos = { hero: await top(p, '.s-hero-money'), actions: await top(p, '[data-tour="money-buttons"]'), entries: await top(p, '.s-entries'), summary: await top(p, '.s-summary'), tx: await top(p, '#transactions'), receipts: await top(p, '#receipts'), planning: await top(p, '.s-planning') };
  console.log('  y:', JSON.stringify(pos));
  const sorted = Object.values(pos).every((v, i, a) => v > 0 && (i === 0 || v > a[i - 1]));
