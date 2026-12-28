@@ -11,13 +11,14 @@ import {
   useReceipts,
   type ScannedReceipt,
 } from "@/components/simple/data";
-import { formatFriendlyDate, formatMoney, formatMoneyExact, formatSigned, formatMonth, todayIso } from "@/components/simple/format";
+import { formatFriendlyDate, formatMoneyExact, formatSigned, formatMonth, todayIso } from "@/components/simple/format";
 import { MoneyForm } from "@/components/simple/QuickAdd";
 import BudgetCard, { BudgetMini } from "@/components/simple/BudgetCard";
 import SetAsideCard from "@/components/simple/SetAsideCard";
 import FixedCard from "@/components/simple/FixedCard";
 import ReportButton from "@/components/simple/ReportButton";
 import FileDrop from "@/components/simple/FileDrop";
+import MoneyDrawer from "@/components/simple/MoneyDrawer";
 import MonthSummary from "@/components/simple/MonthSummary";
 import ImportStatement from "@/components/simple/ImportStatement";
 import ScanReceipt from "@/components/simple/ScanReceipt";
@@ -26,11 +27,11 @@ import ReceiptView, { ReceiptRow } from "@/components/simple/ReceiptView";
 import LostPhotos from "@/components/simple/LostPhotos";
 import { getSyncedFamilyId } from "@/lib/familySync/syncEngine";
 import { Chips, Empty, Sheet } from "@/components/simple/ui";
-import { Icon, type IconName } from "@/components/simple/icons";
+import { Icon } from "@/components/simple/icons";
 import { requestPlan, type PlanTarget } from "@/components/simple/planEvents";
 import { useModuleAccess } from "@/components/simple/wealth";
 import { generalReceipts, useTrips } from "@/components/simple/trips";
-import { REFUND_CATEGORY, moneyTotals } from "@/components/simple/moneyMath";
+import { REFUND_CATEGORY } from "@/components/simple/moneyMath";
 import { installmentLabel } from "@/components/simple/installments";
 import { formatForeign, formatRate } from "@/components/simple/currency";
 
@@ -51,7 +52,7 @@ function ActiveTripLink() {
       <span>
         <Icon name="plane" /> {active.name} · הטיול הפעיל
       </span>
-      <span aria-hidden="true">‹</span>
+      <span className="s-chev" aria-hidden="true">‹</span>
     </Link>
   );
 }
@@ -69,34 +70,27 @@ function jumpTo(event: React.MouseEvent, headingId: string) {
   window.history.replaceState(window.history.state, "", `#${(heading.closest("section")?.id ?? "")}`);
 }
 
-/** The four places people look for first, always visible. */
-function Entries({ transactions, receipts }: { transactions: number; receipts: number }) {
+/** The places people look for, always visible: two on this screen, two of their own. */
+function Entries({ receipts }: { receipts: number }) {
   const balances = useModuleAccess("wealth", "none");
-  const tile = (icon: IconName, label: string, count?: number) => (
-    <>
-      <Icon name={icon} size={22} />
-      <span className="s-entry-label">{label}</span>
-      {count !== undefined && <span className="s-entry-count">{count}</span>}
-    </>
-  );
   return (
-    <nav className="s-entries" aria-label="כניסות מהירות" data-tour="entries">
-      <a href="#transactions" className="s-entry s-entry-transactions" onClick={(event) => jumpTo(event, "transactions-title")}>{tile("card", "תנועות", transactions)}</a>
-      <a href="#receipts" className="s-entry s-entry-receipts" onClick={(event) => jumpTo(event, "receipts-title")}>{tile("receipt", "קבלות", receipts)}</a>
-      <Link href="/trips" className="s-entry s-trips-link">{tile("plane", "טיולים")}</Link>
+    <nav className="s-entries" aria-label="קיצורים" data-tour="entries">
+      <a href="#receipts" className="s-entry-receipts" onClick={(event) => jumpTo(event, "receipts-title")}>קבלות <small>{receipts}</small></a>
+      <a href="#planning" className="s-entry-planning" onClick={(event) => jumpTo(event, "planning-title")}>תכנון</a>
+      <Link href="/trips" className="s-trips-link">טיולים</Link>
       {balances !== null && balances !== "none" && (
-        <Link href="/wealth" className="s-entry s-entry-balances" data-tour="wealth">{tile("scale", "יתרות וחובות")}</Link>
+        <Link href="/wealth" className="s-entry-balances" data-tour="wealth">יתרות וחובות</Link>
       )}
     </nav>
   );
 }
 
 /** Planning tools by the names people search for; each opens its own form. */
-const PLANNING: Array<{ id: PlanTarget; label: string; icon: IconName }> = [
-  { id: "budget", label: "תקציב חודשי", icon: "target" },
-  { id: "fixed", label: "תשלומים קבועים", icon: "calendar" },
-  { id: "event", label: "תקציב לאירוע", icon: "star" },
-  { id: "setaside", label: "מעשרות והפרשות", icon: "coins" },
+const PLANNING: Array<{ id: PlanTarget; label: string; hint: string }> = [
+  { id: "budget", label: "תקציב חודשי", hint: "כמה מתכננים להוציא בחודש" },
+  { id: "fixed", label: "תשלומים קבועים", hint: "למשל ארנונה, ועד בית וביטוח" },
+  { id: "event", label: "תקציב לאירוע", hint: "שמחה או הוצאה גדולה" },
+  { id: "setaside", label: "מעשרות והפרשות", hint: "כמה להפריש, ומה כבר ניתן" },
 ];
 
 export default function MoneyScreen() {
@@ -212,9 +206,6 @@ export default function MoneyScreen() {
     [key, transactions]
   );
 
-  const { income, expense } = useMemo(() => moneyTotals(monthItems), [monthItems]);
-  const left = income - expense;
-
   const shownItems = useMemo(() => (allEntries ? monthItems : monthItems.slice(0, RECENT)), [allEntries, monthItems]);
   const byDay = useMemo(() => {
     const groups = new Map<string, FinanceTransaction[]>();
@@ -235,215 +226,199 @@ export default function MoneyScreen() {
   }
 
   return (
-    <div className="s-stack">
-      <div className="s-month" data-tour="month">
-        <button type="button" className="s-icon-button" onClick={() => shiftMonth(-1)} aria-label="החודש הקודם">
-          ›
-        </button>
-        <span className="s-month-label">{formatMonth(cursor.year, cursor.month)}</span>
-        <button
-          type="button"
-          className="s-icon-button"
-          onClick={() => shiftMonth(1)}
-          disabled={isCurrentMonth}
-          aria-label="החודש הבא"
-        >
-          ‹
-        </button>
-      </div>
-
-      <section className="s-hero-money">
-        <p className="s-hero-label">{income === 0 ? "יצא החודש" : left >= 0 ? "נשאר החודש" : "חריגה החודש"}</p>
-        <p className="s-hero-amount" data-negative={income > 0 && left < 0 ? "true" : undefined}>
-          {formatMoney(income === 0 ? expense : Math.abs(left))}
-        </p>
-        <div className="s-hero-split">
-          <div>
-            <span className="s-dot s-dot-in" aria-hidden="true" />
-            נכנס <strong>{formatMoney(income)}</strong>
+    <div className="m-screen">
+      <MoneyDrawer
+        items={monthItems}
+        month={
+          <div className="m-month" data-tour="month">
+            <button type="button" onClick={() => shiftMonth(-1)} aria-label="החודש הקודם">
+              <span className="m-arrow">›</span>
+            </button>
+            <span className="m-month-name" aria-live="polite">{formatMonth(cursor.year, cursor.month)}</span>
+            <button type="button" onClick={() => shiftMonth(1)} disabled={isCurrentMonth} aria-label="החודש הבא">
+              <span className="m-arrow">‹</span>
+            </button>
           </div>
-          <div>
-            <span className="s-dot s-dot-out" aria-hidden="true" />
-            יצא <strong>{formatMoney(expense)}</strong>
-          </div>
+        }
+        budget={<BudgetMini month={key} />}
+        actions={
+          <>
+            <button type="button" className="m-action s-big-out" onClick={() => setAdding("expense")}>
+              <span aria-hidden="true">−</span> הוספת הוצאה
+            </button>
+            <ScanReceipt className="m-action m-scan" dataTour="scan" acceptDrops />
+            <p className="m-drop-hint">אפשר גם לגרור לכאן קבלות, תדפיסים וקובצי Excel.</p>
+          </>
+        }
+      />
+      <div className="m-under">
+        <div className="m-quiet">
+          <button type="button" className="m-income" onClick={() => setAdding("income")}>
+            <span aria-hidden="true">+</span> הוספת הכנסה
+          </button>
+          <ScanReceipt
+            className="m-gallery"
+            source="files"
+            label={
+              <>
+                <Icon name="file" size={18} /> קבלה מהגלריה או מקובץ
+              </>
+            }
+          />
         </div>
-        <BudgetMini month={key} />
-      </section>
-
-      {/* The month first: what went out, where, and the last entries. Planning tools sit in one entry below. */}
-      <div className="s-row-2" data-tour="money-buttons">
-        <button type="button" className="s-big-action s-big-out" onClick={() => setAdding("expense")}>
-          <span aria-hidden="true">−</span> הוספת הוצאה
-        </button>
-        <ScanReceipt className="s-big-action" dataTour="scan" acceptDrops />
+        <Entries receipts={ownReceipts.length} />
       </div>
-      <div className="s-row-2 s-secondary-actions">
-        <button type="button" className="s-big-action s-big-in" onClick={() => setAdding("income")}>
-          <span aria-hidden="true">+</span> הוספת הכנסה
-        </button>
-        <ScanReceipt
-          className="s-link-row"
-          source="files"
-          label={<span>מהגלריה או מקובץ</span>}
-        />
-      </div>
-      <p className="s-drop-hint">אפשר גם לגרור לכאן קבלות, תדפיסים וקובצי Excel מהמחשב.</p>
       <FileDrop />
-
-      <Entries transactions={monthItems.length} receipts={ownReceipts.length} />
       <ActiveTripLink />
 
-      <section className="s-planning-strip" aria-labelledby="planning-strip-title">
-        <h2 id="planning-strip-title" className="s-strip-title">תכנון</h2>
-        <div className="s-chips">
-          {PLANNING.map((item) => (
-            <button key={item.id} type="button" className="s-chip s-plan-chip" onClick={() => plan(item.id)}>
-              <Icon name={item.icon} size={16} /> {item.label}
-            </button>
-          ))}
-        </div>
-      </section>
+      <div className="m-cols">
+        <MonthSummary items={monthItems} hidden={selected !== null} onOpenTransaction={setSelected} />
 
-      <MonthSummary items={monthItems} hidden={selected !== null} onOpenTransaction={setSelected} />
-
-      <section className="s-card" id="transactions" aria-labelledby="transactions-title">
-        <header className="s-card-header">
-          <h2 id="transactions-title" tabIndex={-1}>{allEntries ? "כל התנועות" : "תנועות אחרונות"}</h2>
-          <span className="s-count">{monthItems.length}</span>
-        </header>
-        {byDay.length === 0 ? (
-          <Empty icon="📒" title="עוד אין כאן כלום" text="לחצו על ״הוצאה״ או ״הכנסה״ כדי לרשום את הראשונה." />
-        ) : (
-          byDay.map(([date, list]) => (
-            <div key={date}>
-              <p className="s-day">{formatFriendlyDate(date)}</p>
-              <ul className="s-list">
-                {list.map((item) => (
-                  <li key={item.id}>
-                    <button type="button" className="s-row s-row-button" onClick={() => setSelected(item)}>
-                      <span className="s-row-main">
-                        <span className="s-row-title">
-                          {item.title}
-                          {receiptOf.has(item.id) && (
-                            <span className="s-has-receipt" role="img" aria-label="יש קבלה">
-                              <Icon name="receipt" size={14} />
-                            </span>
-                          )}
-                        </span>
-                        {(item.title !== item.category || item.installment || item.foreign) && (
-                          <span className="s-row-sub">
-                            {item.title !== item.category ? categoryLabel(item.category) : ""}
-                            {item.title !== item.category && item.installment ? " · " : ""}
-                            {installmentLabel(item)}
-                            {item.foreign ? `${item.title !== item.category || item.installment ? " · " : ""}${formatForeign(item.foreign.amount, item.foreign.currency)}` : ""}
-                          </span>
-                        )}
-                      </span>
-                      <span className="s-money-amount" data-type={item.type}>
-                        {formatSigned(item.type === "income" ? "+" : "−", item.amount)}
-                      </span>
-                      <span className="s-chev" aria-hidden="true">‹</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))
-        )}
-        {monthItems.length > RECENT && (
-          <button type="button" className="s-text-button s-center" aria-expanded={allEntries} aria-controls="transactions" onClick={() => setAllEntries((open) => !open)}>
-            {allEntries ? "הצגת התנועות האחרונות בלבד" : `לכל התנועות · ${monthItems.length} ‹`}
-          </button>
-        )}
-        <div className="s-tools-row">
-          <ImportStatement className="s-text-button" />
-          <ReportButton month={key} className="s-text-button s-report-link" />
-        </div>
-      </section>
-
-      <section className="s-card" data-tour="receipts" id="receipts" aria-labelledby="receipts-title">
-        <header className="s-card-header">
-          <h2 id="receipts-title" tabIndex={-1}>
-            <Icon name="receipt" /> הקבלות שלנו
-          </h2>
-          <span className="s-count">{ownReceipts.length}</span>
-        </header>
-        {ownReceipts.length === 0 ? (
-          <Empty
-            icon="🧾"
-            title="עוד לא נסרקו קבלות"
-            text="כל קבלה שתצלמו תישמר כאן לפי חודש, עם כל המוצרים והמחירים."
-          />
-        ) : (
-          <>
-            <div className="s-pad-x">
-              <input
-                id="receipts-search"
-                className="s-input"
-                value={receiptQuery}
-                onChange={(event) => setReceiptQuery(event.target.value)}
-                placeholder="חיפוש לפי חנות או מוצר, בכל החודשים"
-              />
-              {!receiptText && (
-                <Chips
-                  options={[
-                    { id: "all", label: "כל הקבלות" },
-                    { id: "month", label: formatMonth(cursor.year, cursor.month) },
-                  ]}
-                  value={receiptScope}
-                  onChange={setReceiptScope}
-                />
-              )}
-            </div>
-            {listedReceipts.length === 0 ? (
-              <p className="s-calm">{receiptText ? "לא נמצאה קבלה כזו." : "לא נסרקו קבלות בחודש הזה."}</p>
+        <div className="m-side">
+          <section className="m-section" id="transactions" aria-labelledby="transactions-title">
+            <h2 id="transactions-title" tabIndex={-1}>{allEntries ? "כל התנועות" : "תנועות אחרונות"}</h2>
+            {byDay.length === 0 ? (
+              <Empty icon="📒" title="עוד אין כאן כלום" text="לחצו על ״הוספת הוצאה״ או ״הוספת הכנסה״ כדי לרשום את הראשונה." />
             ) : (
-              <ul className="s-list">
-                {listedReceipts.slice(0, receiptsShown).map((receipt) => (
-                  <li key={receipt.id}>
-                    <ReceiptRow receipt={receipt} onOpen={() => setOpenReceipt(receipt)} />
-                  </li>
-                ))}
-              </ul>
+              byDay.map(([date, list]) => (
+                <div key={date}>
+                  <p className="s-day">{formatFriendlyDate(date)}</p>
+                  <ul className="s-list">
+                    {list.map((item) => (
+                      <li key={item.id}>
+                        <button type="button" className="s-row s-row-button" onClick={() => setSelected(item)}>
+                          <span className="s-row-main">
+                            <span className="s-row-title">
+                              {item.title}
+                              {receiptOf.has(item.id) && (
+                                <span className="s-has-receipt" role="img" aria-label="יש קבלה">
+                                  <Icon name="receipt" size={14} />
+                                </span>
+                              )}
+                            </span>
+                            {(item.title !== item.category || item.installment || item.foreign) && (
+                              <span className="s-row-sub">
+                                {item.title !== item.category ? categoryLabel(item.category) : ""}
+                                {item.title !== item.category && item.installment ? " · " : ""}
+                                {installmentLabel(item)}
+                                {item.foreign ? `${item.title !== item.category || item.installment ? " · " : ""}${formatForeign(item.foreign.amount, item.foreign.currency)}` : ""}
+                              </span>
+                            )}
+                          </span>
+                          <span className="s-money-amount" data-type={item.type}>
+                            {formatSigned(item.type === "income" ? "+" : "−", item.amount)}
+                          </span>
+                          <span className="s-chev" aria-hidden="true">‹</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))
             )}
-            {listedReceipts.length > receiptsShown && (
-              <button type="button" className="s-text-button s-center" onClick={() => setReceiptsShown((count) => count + 30)}>
-                עוד קבלות ({listedReceipts.length - receiptsShown})
+            {monthItems.length > RECENT && (
+              <button type="button" className="s-text-button s-center" aria-expanded={allEntries} aria-controls="transactions" onClick={() => setAllEntries((open) => !open)}>
+                {allEntries ? "הצגת התנועות האחרונות בלבד" : <>לכל התנועות, {monthItems.length} <span className="s-chev" aria-hidden="true">‹</span></>}
               </button>
             )}
-          </>
-        )}
-        {tripReceiptCount > 0 && (
-          <Link href="/trips" className="s-link-row s-trip-receipts">
-            <span>{tripReceiptCount === 1 ? "קבלה אחת של טיול שמורה בטיול" : `${tripReceiptCount} קבלות של טיולים שמורות בטיולים`}</span>
-            <span aria-hidden="true">‹</span>
-          </Link>
-        )}
-        {getSyncedFamilyId() && <LostPhotos receipts={receipts} />}
-      </section>
+            <div className="s-tools-row">
+              <ImportStatement className="s-text-button" />
+              <ReportButton month={key} className="s-text-button s-report-link" />
+            </div>
+          </section>
 
-      <section className="s-card s-planning" data-tour="planning">
-        <button
-          type="button"
-          className="s-planning-toggle"
-          aria-expanded={planningOpen}
-          aria-controls="planning-panel"
-          onClick={() => setPlanningOpen((open) => !open)}
-        >
-          <span>
-            <strong>תכנון וניהול · פירוט</strong>
-            <span className="s-row-sub">תקציב חודשי, תשלומים קבועים, מעשרות, הפרשות ותקציבי אירועים</span>
-          </span>
-          <span className="s-chev" aria-hidden="true" data-open={planningOpen ? "true" : undefined}>‹</span>
-        </button>
-        {planningOpen && (
-          <div id="planning-panel" className="s-planning-panel s-stack">
-            <FixedCard />
-            <BudgetCard month={key} isCurrentMonth={isCurrentMonth} />
-            <SetAsideCard />
-          </div>
-        )}
-      </section>
+          <section className="m-section" data-tour="receipts" id="receipts" aria-labelledby="receipts-title">
+            <h2 id="receipts-title" tabIndex={-1}>הקבלות שלנו</h2>
+            {ownReceipts.length === 0 ? (
+              <Empty
+                icon="🧾"
+                title="עוד לא נסרקו קבלות"
+                text="כל קבלה שתצלמו תישמר כאן לפי חודש, עם כל המוצרים והמחירים."
+              />
+            ) : (
+              <>
+                <div className="m-find">
+                  <input
+                    id="receipts-search"
+                    aria-label="חיפוש קבלה"
+                    className="s-input"
+                    value={receiptQuery}
+                    onChange={(event) => setReceiptQuery(event.target.value)}
+                    placeholder="חיפוש לפי חנות או מוצר, בכל החודשים"
+                  />
+                  {!receiptText && (
+                    <Chips
+                      options={[
+                        { id: "all", label: "כל הקבלות" },
+                        { id: "month", label: formatMonth(cursor.year, cursor.month) },
+                      ]}
+                      value={receiptScope}
+                      onChange={setReceiptScope}
+                    />
+                  )}
+                </div>
+                {listedReceipts.length === 0 ? (
+                  <p className="s-calm">{receiptText ? "לא נמצאה קבלה כזו." : "לא נסרקו קבלות בחודש הזה."}</p>
+                ) : (
+                  <ul className="s-list">
+                    {listedReceipts.slice(0, receiptsShown).map((receipt) => (
+                      <li key={receipt.id}>
+                        <ReceiptRow receipt={receipt} onOpen={() => setOpenReceipt(receipt)} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {listedReceipts.length > receiptsShown && (
+                  <button type="button" className="s-text-button s-center" onClick={() => setReceiptsShown((count) => count + 30)}>
+                    עוד קבלות, {listedReceipts.length - receiptsShown}
+                  </button>
+                )}
+              </>
+            )}
+            {tripReceiptCount > 0 && (
+              <Link href="/trips" className="s-link-row s-trip-receipts">
+                <span>{tripReceiptCount === 1 ? "קבלה אחת של טיול שמורה בטיול" : `${tripReceiptCount} קבלות של טיולים שמורות בטיולים`}</span>
+                <span className="s-chev" aria-hidden="true">‹</span>
+              </Link>
+            )}
+            {getSyncedFamilyId() && <LostPhotos receipts={receipts} />}
+          </section>
+
+        </div>
+
+        <section className="m-section s-planning" id="planning" data-tour="planning" aria-labelledby="planning-title">
+          <h2 id="planning-title" tabIndex={-1}>תכנון</h2>
+          <ul className="s-list">
+            {PLANNING.map((item) => (
+              <li key={item.id}>
+                <button type="button" className="s-row s-row-button s-plan-chip" onClick={() => plan(item.id)}>
+                  <span className="s-row-main">
+                    <span className="s-row-title">{item.label}</span>
+                    <span className="s-row-sub">{item.hint}</span>
+                  </span>
+                  <span className="s-chev" aria-hidden="true">‹</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="s-text-button s-planning-toggle"
+            aria-expanded={planningOpen}
+            aria-controls="planning-panel"
+            onClick={() => setPlanningOpen((open) => !open)}
+          >
+            {planningOpen ? "הסתרת הפירוט" : <>הצגת כל הפירוט <span className="s-chev" aria-hidden="true">‹</span></>}
+          </button>
+          {planningOpen && (
+            <div id="planning-panel" className="s-planning-panel s-stack">
+              <FixedCard />
+              <BudgetCard month={key} isCurrentMonth={isCurrentMonth} />
+              <SetAsideCard />
+            </div>
+          )}
+        </section>
+      </div>
 
       <Sheet
         open={openReceipt !== null}
@@ -531,7 +506,7 @@ export default function MoneyScreen() {
             })()}
             {selected.type === "expense" && (
               <RefundOnExpense
-                key={selected.id}
+                key={`refund-${selected.id}`}
                 expense={selected}
                 onSave={(amount) => {
                   add({

@@ -9,7 +9,7 @@ import { spendingAmount, spendingCategory } from "@/components/simple/moneyMath"
 import { Sheet } from "@/components/simple/ui";
 
 /**
- * Where the month's money went: total expenses, every category as a bar
+ * Where the month's money went: every category with its share of the spending
  * (largest first), and a tap opens the category by business and its expenses.
  */
 export default function MonthSummary({
@@ -23,7 +23,7 @@ export default function MonthSummary({
   onOpenTransaction: (item: FinanceTransaction) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
-  const { total, categories } = useMemo(() => categoryTotals(items), [items]);
+  const { categories } = useMemo(() => categoryTotals(items), [items]);
 
   const inCategory = useMemo(
     () => (open ? items.filter((item) => spendingCategory(item) === open) : []),
@@ -37,17 +37,11 @@ export default function MonthSummary({
   if (categories.length === 0) return null;
 
   return (
-    <section className="s-card s-summary" aria-labelledby="summary-title" data-tour="summary">
-      <header className="s-card-header">
-        <h2 id="summary-title">סיכום החודש</h2>
+    <section className="m-section s-summary" aria-labelledby="summary-title" data-tour="summary">
+      <header>
+        <h2 id="summary-title">על מה יצא הכסף</h2>
+        <p id="summary-caption">אחוז מתוך מה שיצא</p>
       </header>
-      <p className="s-summary-total">
-        יצא <strong>{formatMoney(total)}</strong>
-        <span> · {categories.length === 1 ? "קטגוריה אחת" : `${categories.length} קטגוריות`}</span>
-      </p>
-      <p className="s-summary-caption" id="summary-caption">
-        הוצאות לפי קטגוריה · הפס מראה איזה חלק מכלל ההוצאות
-      </p>
       <ul className="s-summary-list" aria-labelledby="summary-caption">
         {categories.map((row) => (
           <li key={row.category}>
@@ -57,20 +51,10 @@ export default function MonthSummary({
               onClick={() => setOpen(row.category)}
               aria-label={`${categoryLabel(row.category)}: ${formatMoney(row.total)}, ${Math.round(row.share * 100)} אחוז. לפירוט`}
             >
-              <span className="s-bar-text">
-                <span>{categoryLabel(row.category)}</span>
-                <span className="s-summary-amount">
-                  <strong>{formatMoney(row.total)}</strong>
-                  <span className="s-summary-share">{Math.round(row.share * 100)}%</span>
-                  <span className="s-summary-go" aria-hidden="true">‹</span>
-                </span>
-              </span>
-              <span className="s-bar-track" aria-hidden="true">
-                <span
-                  className="s-bar-fill"
-                  style={{ width: `${Math.max(2, row.share * 100)}%` }}
-                />
-              </span>
+              <span>{categoryLabel(row.category)}</span>
+              <strong>{formatMoney(row.total)}</strong>
+              <span className="s-summary-share">{Math.round(row.share * 100)}%</span>
+              <span className="s-chev" aria-hidden="true">‹</span>
             </button>
           </li>
         ))}

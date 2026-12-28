@@ -28,8 +28,8 @@ let fail = 0; const ok = (c, m, d) => { console.log(c ? 'PASS' : 'FAIL', m, c ? 
  ok(/36\.50/.test(fx) && /10[\s\u200f\u200e]*\$/.test(fx), 'foreign currency expense: ₪36.50 and the original $10', fx);
  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
  // keyboard: the entries move focus with the scroll
- await p.focus('.s-entry-transactions'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
- ok(await p.evaluate(() => document.activeElement?.id === 'transactions-title'), '"תנועות" moves keyboard focus to its heading');
+ await p.focus('.s-entry-planning'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+ ok(await p.evaluate(() => document.activeElement?.id === 'planning-title'), '"תכנון" moves keyboard focus to its heading');
  await p.focus('.s-entry-receipts'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
  ok(await p.evaluate(() => document.activeElement?.id === 'receipts-title'), '"קבלות" moves keyboard focus to its heading');
  ok(await p.evaluate(() => { const r = document.getElementById('receipts-title').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; }), 'and the heading is in view');
