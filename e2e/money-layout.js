@@ -1,4 +1,4 @@
-// Money screen: month + actions → four entries → planning strip → summary → recent entries → receipts → folded details.
+// Money screen: the drawer (month, amount, daily actions) → entries → categories → recent entries → receipts → planning and its folded details.
 const { chromium, devices } = require('playwright');
 const FIN = 'nestly:preview:beit-cohen-shor-finance-transactions', REC = 'nestly:preview:nestly-receipts', BUD = 'nestly:preview:beit-cohen-shor-finance-budget', TRIPS = 'nestly:preview:beit-cohen-shor-finance-trips';
 let fail = 0; const ok = (c, m, d) => { console.log(c ? 'PASS' : 'FAIL', m, c ? '' : (d || '')); if (!c) fail++; };
@@ -18,17 +18,17 @@ const top = async (p, sel) => (await p.locator(sel).count()) ? p.locator(sel).fi
  // ── a busy month, with a receipt and an active trip
  let { p, errs } = await open(b, true, true, true);
  const hero = (await p.locator('.s-hero-money').innerText()).replace(/\s+/g, ' ');
- ok(/יצא|נשאר/.test(hero) && /מתוך תקציב/.test(hero), '1. how much went out: the hero card with the budget line', hero);
- const pos = { hero: await top(p, '.s-hero-money'), actions: await top(p, '[data-tour="money-buttons"]'), entries: await top(p, '.s-entries'), strip: await top(p, '.s-planning-strip'), summary: await top(p, '.s-summary'), tx: await top(p, '#transactions'), receipts: await top(p, '#receipts'), panel: await top(p, '.s-planning') };
+ ok(/יצא|נשאר/.test(hero) && /בתקציב|מהתקציב/.test(hero), '1. how much went out: the hero card with the budget line', hero);
+ const pos = { hero: await top(p, '.s-hero-money'), actions: await top(p, '[data-tour="money-buttons"]'), entries: await top(p, '.s-entries'), summary: await top(p, '.s-summary'), tx: await top(p, '#transactions'), receipts: await top(p, '#receipts'), planning: await top(p, '.s-planning') };
  console.log('  y:', JSON.stringify(pos));
  const sorted = Object.values(pos).every((v, i, a) => v > 0 && (i === 0 || v > a[i - 1]));
- ok(sorted, 'order: month, actions, entries, planning, summary, recent entries, receipts, folded details');
- ok(pos.entries < 560 && pos.strip < 760, 'the entries and planning are on the first screens, before the long lists', JSON.stringify(pos));
- const names = (await p.locator('.s-entries .s-entry-label').allInnerTexts());
- ok(names.join('|') === 'תנועות|קבלות|טיולים|יתרות וחובות', 'four visible entries by name', names.join('|'));
- ok(await p.locator('.s-entry-label').evaluateAll(els => els.every(e => e.scrollWidth <= e.clientWidth + 1)), 'entry names are not clipped');
- ok(await p.locator('.s-chip.s-plan-chip').evaluateAll(els => els.every(e => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().right <= innerWidth && e.getBoundingClientRect().left >= 0)), 'planning names are not clipped');
- ok((await p.locator('.s-planning-strip').innerText()).replace(/\s+/g, ' ').includes('תקציב חודשי') && (await p.locator('.s-planning-strip').innerText()).includes('תקציב לאירוע') && (await p.locator('.s-planning-strip').innerText()).includes('תשלומים קבועים'), 'planning names: monthly budget, fixed payments, event budget');
+ ok(sorted, 'order: the drawer, actions, entries, categories, recent entries, receipts, planning');
+ ok(pos.entries < 560 && pos.summary < 700, 'the entries and the categories are on the first screen', JSON.stringify(pos));
+ const names = (await p.locator('.s-entries a').allInnerTexts()).map(t => t.replace(/[\s\d]+$/, ''));
+ ok(names.join('|') === 'קבלות|תכנון|טיולים|יתרות וחובות', 'four visible entries by name', names.join('|'));
+ ok(await p.locator('.s-entries a').evaluateAll(els => els.every(e => e.scrollWidth <= e.clientWidth + 1)), 'entry names are not clipped');
+ ok(await p.locator('.s-plan-chip').evaluateAll(els => els.every(e => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().right <= innerWidth && e.getBoundingClientRect().left >= 0)), 'planning names are not clipped');
+ ok((await p.locator('.s-planning .s-list').first().innerText()).replace(/\s+/g, ' ').includes('תקציב חודשי') && (await p.locator('.s-planning .s-list').first().innerText()).includes('תקציב לאירוע') && (await p.locator('.s-planning .s-list').first().innerText()).includes('תשלומים קבועים'), 'planning names: monthly budget, fixed payments, event budget');
  ok(await p.locator('a.s-active-trip').getAttribute('href') === '/trips?id=trip1' && /אילת בחנוכה/.test(await p.locator('a.s-active-trip').innerText()), 'active trip shortcut by name, straight to the trip');
  ok(await p.locator('a.s-trips-link').getAttribute('href') === '/trips', 'the permanent "טיולים" entry is there too');
  // busy month: 5 recent, then all
