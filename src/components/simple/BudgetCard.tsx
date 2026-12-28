@@ -151,8 +151,8 @@ export function BudgetMini({ month }: { month: string }) {
   const isOver = status.over > 0;
   return (
     <p className="m-budget" data-over={isOver ? "true" : undefined}>
-      {isOver ? "חריגה מהתקציב:" : "נותר בתקציב:"} <strong>{formatMoney(isOver ? status.over : status.left)}</strong> מתוך{" "}
-      {formatMoney(status.budget)}
+      {isOver ? "חריגה של" : "נותר בתקציב:"} <strong>{formatMoney(isOver ? status.over : status.left)}</strong>{" "}
+      {isOver ? "מעל תקציב של" : "מתוך"} {formatMoney(status.budget)}
     </p>
   );
 }
