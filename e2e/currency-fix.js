@@ -62,7 +62,7 @@ async function run(b, scheme) {
   await p.click('.s-sheet >> text=/עריכת ההוצאה|עריכת הקבלה/'); await p.selectOption('.s-sheet .s-currency-pick', 'USD'); await p.waitForSelector('.s-sheet .s-rate-line:has-text("150")'); await p.click('.s-sheet >> text=שמירת השינויים'); await p.waitForTimeout(200);
   check((await tx('x3')).amount === 150 && (await get(REC))[0].currency === 'USD', `${scheme}: expense and its receipt together`, JSON.stringify([await tx('x3'), await get(REC)]));
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
-  await p.click('.s-card:has-text("הקבלות שלנו") .s-row-button >> nth=0'); await p.click('.s-sheet >> text=עריכת הקבלה'); await p.selectOption('.s-sheet .s-currency-pick', 'ILS'); await p.click('.s-sheet >> text=שמירת השינויים'); await p.waitForTimeout(200);
+  await p.click('#receipts .s-row-button >> nth=0'); await p.click('.s-sheet >> text=עריכת הקבלה'); await p.selectOption('.s-sheet .s-currency-pick', 'ILS'); await p.click('.s-sheet >> text=שמירת השינויים'); await p.waitForTimeout(200);
   check((await tx('x3')).amount === 50 && !(await tx('x3')).foreign && !(await get(REC))[0].currency, `${scheme}: from the receipt too`);
   check(!errs.length, `${scheme}: no page errors`, errs.join('|')); await ctx.close();
 }

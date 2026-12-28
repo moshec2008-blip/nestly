@@ -12,7 +12,7 @@ async function a11y(p, label) { if (!axe) return;
 }
 const stored = (p) => p.evaluate((FIN) => JSON.parse(localStorage.getItem(FIN)), FIN);
 async function fromFiles(p, where) {
-  const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.locator('button.s-link-row:has-text("מהגלריה או מקובץ")').first().click()]);
+  const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.locator('button:has-text("מהגלריה או מקובץ")').first().click()]);
   const camera = await chooser.element().getAttribute('capture');
   await chooser.setFiles(__dirname + '/sample-receipt.png');
   const ok = await p.locator('text=סיימתי — לקרוא את הקבלה').waitFor({ timeout: 5000 }).then(() => true, () => false);
@@ -90,7 +90,7 @@ async function fromFiles(p, where) {
     await fromFiles(p, 'money');
     await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
     // 5. The trip as a separate account: listed in the trip only, not counted in the month.
-    const monthText = async () => (await p.locator('.s-summary').first().innerText()).replace(/\s+/g, ' ');
+    const monthText = async () => (await p.locator('.s-hero-money').first().innerText()).replace(/\s+/g, ' ');
     const before = await monthText();
     check(/4,051/.test(before), 'by default the trip counts in the month (851 + 3,200)', before.slice(0, 120));
     await p.goto('http://localhost:3100/trips', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);

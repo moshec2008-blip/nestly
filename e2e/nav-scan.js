@@ -44,13 +44,13 @@ const check = (ok, label, extra = '') => { if (!ok) fails++; console.log(`${ok ?
 
   // 2. Shopping: direct scan + "pick from regulars", and the saved screen switches the view in place.
   await p.click('.s-chip:has-text("הרשימה")'); await p.waitForTimeout(300);
-  const entries = (await p.locator('.s-shop-entries').innerText()).replace(/\s+/g, ' ');
+  const entries = (await p.locator('.k-tools').innerText()).replace(/\s+/g, ' ');
   check(/סריקת קבלת סופר/.test(entries) && /בחרו מהקבועים/.test(entries), 'shopping: "scan a supermarket receipt" and "pick from regulars" side by side', entries);
   await p.screenshot({ path: __dirname + '/out/nav-shopping.png' });
-  await p.click('.s-shop-entries button:has-text("בחרו מהקבועים")'); await p.waitForTimeout(300);
+  await p.click('.k-tools button:has-text("בחרו מהקבועים")'); await p.waitForTimeout(300);
   check(await p.locator('.s-chip[aria-checked="true"]:has-text("הקבועים שלנו")').count() === 1, '"pick from regulars" opens them');
   await p.click('.s-chip:has-text("הרשימה")'); await p.waitForTimeout(300);
-  await p.click('.s-shop-entries button:has-text("סריקת קבלת סופר")'); await p.waitForTimeout(300);
+  await p.click('.k-tools button:has-text("סריקת קבלת סופר")'); await p.waitForTimeout(300);
   await pick();
   await p.locator('.s-sheet a:has-text("ב״הקבועים שלנו״")').click(); await p.waitForTimeout(500);
   check(new URL(p.url()).pathname === '/shopping' && await p.locator('.s-chip[aria-checked="true"]:has-text("הקבועים שלנו")').count() === 1, 'from the saved screen: switches to regulars in place (same page)');

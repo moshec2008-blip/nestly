@@ -18,8 +18,8 @@ const exp = (p) => p.evaluate((FIN) => JSON.parse(localStorage.getItem(FIN) || '
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto('http://localhost:3100/shopping', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
   await p.click('[aria-label="סימון חלב כנקנה"]'); await p.click('[aria-label="סימון לחם כנקנה"]'); await p.waitForTimeout(300);
-  console.log('with 1 left -> finish button:', await p.locator('.s-finish').count(), '| prompt:', await p.locator('.s-paid').count());
-  await p.click('.s-finish'); await p.waitForSelector('.s-paid');
+  console.log('with 1 left -> finish button:', await p.locator('.k-finish').count(), '| prompt:', await p.locator('.s-paid').count());
+  await p.click('.k-finish'); await p.waitForSelector('.s-paid');
   console.log('prompt:', (await p.locator('.s-paid-title').innerText()), '|', await p.locator('.s-paid .s-hint').innerText(), '| placeholder', await p.locator('.s-paid input[aria-label="כמה יצא"]').getAttribute('placeholder'));
   if (name === 'iPhone') { await p.locator('.s-paid').scrollIntoViewIfNeeded(); await p.screenshot({ path: __dirname + '/out/paid-shop.png' }); }
   await a11y(p, '/shopping prompt');
@@ -27,7 +27,7 @@ const exp = (p) => p.evaluate((FIN) => JSON.parse(localStorage.getItem(FIN) || '
   await p.click('.s-paid button[type=submit]'); await p.waitForTimeout(300);
   console.log('done line:', await p.locator('.s-paid-done').innerText(), '| prompt left:', await p.locator('.s-paid').count());
   await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(300);
-  console.log('after reload prompt/finish:', await p.locator('.s-paid').count(), await p.locator('.s-finish').count(), '| expenses:', await exp(p));
+  console.log('after reload prompt/finish:', await p.locator('.s-paid').count(), await p.locator('.k-finish').count(), '| expenses:', await exp(p));
   // tasks
   await p.goto('http://localhost:3100/tasks', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
   await p.locator('li:has-text("לקנות מתנה לסבתא") button').first().click(); await p.waitForTimeout(200);
