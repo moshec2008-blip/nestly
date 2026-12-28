@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   formatQuantity,
   priceTrend,
@@ -23,6 +23,8 @@ import ScanReceipt from "@/components/simple/ScanReceipt";
 import ImportList from "@/components/simple/ImportList";
 import PaidPrompt from "@/components/simple/PaidPrompt";
 import { addDays, todayIso } from "@/components/simple/format";
+import Cupboard from "@/components/simple/Cupboard";
+import { buildShelves } from "@/components/simple/cupboardShelves";
 import SwipeRow from "@/components/simple/SwipeRow";
 import { Icon } from "@/components/simple/icons";
 import { priceSourceFor } from "@/components/simple/productMatch";
@@ -234,6 +236,7 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
   const [clearing, setClearing] = useState(false);
   const { regulars } = useRegulars();
   const [showBought, setShowBought] = useState(false);
+  const now = useState(() => Date.now())[0];
 
   const toBuy = items.filter((item) => !item.purchased);
   const bought = items
@@ -249,8 +252,6 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
   });
   const estimateTotal = estimates.reduce<number>((sum, value) => sum + (value ?? 0), 0);
   const unknownPrices = estimates.filter((value) => value === null).length;
-  const onList = new Set(toBuy.map((item) => item.title.trim()));
-
   // Bought in the last days and not yet accounted for: ask once "כמה יצא?".
   const since = addDays(todayIso(), -3);
   const unsettled = bought.filter((item) => !item.settled && (item.purchasedAt ?? "").slice(0, 10) >= since);
@@ -263,68 +264,42 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
     const trend = priceTrend(priceOf(item.title));
     return sum + (trend ? trend.price * quantityOf(item) : 0);
   }, 0);
-  const suggestions = (regulars.length > 0 ? regulars.map((r) => r.title) : items.length === 0 ? STARTERS : [])
-    .filter((title) => !onList.has(title))
-    .slice(0, 6);
+  // What was bought lately stands in the cupboard; older purchases wait in their own list.
+  const isRecent = (item: (typeof items)[number]) => (item.purchasedAt ?? "").slice(0, 10) >= since;
+  const older = bought.filter((item) => !isRecent(item));
+  // The list keeps the newest first; on a shelf it stands last, so nothing moves aside for it.
+  const inCupboard = items.filter((item) => !item.purchased || isRecent(item)).reverse();
+  const known = new Set(items.map((item) => item.title.trim()));
+  const usual = regulars.filter((regular) => !known.has(regular.title.trim()) && !isNotBoughtLately(regular, now));
+  const suggestions = regulars.length > 0 ? usual : items.length === 0 ? STARTERS.map((title) => ({ title })) : [];
+  const { shelves, more } = buildShelves(inCupboard, suggestions);
 
-  // Ways to fill the list. With items to buy they go under the list, so in the store the list comes first.
-  const helpers = (
-    <>
-      <div className="s-row-2 s-shop-entries">
-        <ScanReceipt
-          className="s-secondary-button"
-          label={
-            <>
-              <Icon name="camera" /> סריקת קבלת סופר
-            </>
-          }
-        />
-        <button type="button" className="s-secondary-button" onClick={openRegulars}>
-          <Icon name="star" /> בחרו מהקבועים
-        </button>
-      </div>
-      <ImportList className="s-secondary-button s-center" />
+  function noteFor(item: (typeof items)[number]) {
+    const source = priceOf(item.title);
+    const trend = priceTrend(source);
+    const addedBy = item.buyer ? `נוסף ע״י ${item.buyer}` : null;
+    if (!trend || !source) return { detail: addedBy };
+    // Matched by similar words: the price is a guess, and the open quantity says from which product.
+    const guessed = source.title !== item.title.trim();
+    return {
+      price: (
+        <>
+          {guessed && "כ־"}
+          {money.format(trend.price * quantityOf(item))} <Trend change={trend.change} />
+        </>
+      ),
+      detail: [guessed ? `המחיר משוער, לפי ״${source.title}״` : null, addedBy].filter(Boolean).join(" · ") || null,
+    };
+  }
 
-      {regulars.length < 8 && (
-        <button type="button" className="s-promo" onClick={openRegulars}>
-          <span className="s-promo-icon">
-            <Icon name="star" />
-          </span>
-          <span className="s-promo-text">
-            <strong>הקבועים שלנו</strong>
-            <span>צלמו קבלה מהסופר פעם אחת, והאפליקציה תלמד לבד מה אתם קונים, לפי מחלקות.</span>
-          </span>
-          <span className="s-promo-chevron" aria-hidden="true">‹</span>
-        </button>
-      )}
+  const unknownNote =
+    unknownPrices === 0 ? "" : unknownPrices === 1 ? "אחד בלי מחיר" : `${unknownPrices} בלי מחיר`;
+  const allBought = toBuy.length === 0 && inCupboard.length > 0;
 
-      {suggestions.length > 0 && (
-        <div>
-          <p className="s-label">{regulars.length > 0 ? "מהקבועים שלנו" : "הצעות מהירות"}</p>
-          <div className="s-chips">
-            {suggestions.map((title) => (
-              <button key={title} type="button" className="s-chip" onClick={() => add(title)}>
-                + {title}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </>
-  );
-
-  // Keyed, so moving them keeps their state (an open receipt scan stays open).
-  const helpersSlot = <Fragment key="helpers">{helpers}</Fragment>;
-  const listSlot = (
-    <Fragment key="list">
-        <section className="s-card" data-tour="shop-list">
-          <header className="s-card-header">
-            <h2>לקנות</h2>
-            <div className="s-header-actions">
-              {toBuy.length > 0 && (
-                <a
-                  className="s-share-pill"
-                  href={whatsappLink(
+  const share = (
+    <a
+      className="s-share-pill k-share"
+      href={whatsappLink(
                 groupedToBuy.map(([department, list]) => [
                   department,
                   list.map((item) =>
@@ -336,69 +311,94 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
                   ),
                 ])
               )}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <Icon name="send" size={16} /> שליחה בוואטסאפ
-                </a>
-              )}
-              <span className="s-count">{toBuy.length}</span>
-            </div>
-          </header>
-          {toBuy.length > 0 && estimateTotal > 0 && (
-            <div className="s-estimate">
-              <span>צפי לקנייה</span>
-              <strong>{wholeMoney.format(Math.round(estimateTotal))}</strong>
-              {unknownPrices > 0 && (
-                <small>{unknownPrices === 1 ? "מוצר אחד בלי מחיר ידוע" : `${unknownPrices} מוצרים בלי מחיר ידוע`}</small>
-              )}
-            </div>
-          )}
-          {toBuy.length === 0 ? (
-            <Empty icon="🧺" title="הרשימה ריקה" text="כתבו למעלה מה חסר, או בחרו מ״הקבועים שלנו״." />
-          ) : (
-            groupedToBuy.map(([department, list]) => (
-              <div key={department}>
-                <p className="s-dept">{department}</p>
-                <ul className="s-list">
-                  {list.map((item) => (
-                    <li key={item.id} className="s-row" data-long={item.title.length > 24 ? "true" : undefined}>
-                      <CheckCircle checked={false} onToggle={() => toggle(item.id)} label={`סימון ${item.title} כנקנה`} />
-                      <button type="button" className="s-row-main" onClick={() => toggle(item.id)}>
-                        <span className="s-row-title">{item.title}</span>
-                        {(() => {
-                          const source = priceOf(item.title);
-                          const trend = priceTrend(source);
-                          if (!trend || !source) {
-                            return item.buyer ? <span className="s-row-sub">נוסף ע״י {item.buyer}</span> : null;
-                          }
-                          return (
-                            <span className="s-row-sub s-price-line">
-                              {money.format(trend.price * quantityOf(item))}
-                              <Trend change={trend.change} />
-                              {/* Matched by similar words: say which product the price is from. */}
-                              {source.title !== item.title.trim() && <span> · משוער, לפי ״{source.title}״</span>}
-                            </span>
-                          );
-                        })()}
-                      </button>
-                      <Stepper
-                        value={quantityOf(item)}
-                        unit={unitOf(item)}
-                        onChange={(value) => setQuantity(item.id, value)}
-                        onUnitChange={
-                          WEIGHABLE_DEPARTMENTS.has(department) ? (unit) => setUnit(item.id, unit) : undefined
-                        }
-                        label={item.title}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))
-          )}
-        </section>
+      target="_blank"
+      rel="noreferrer"
+      aria-label="שליחה בוואטסאפ"
+    >
+      <Icon name="send" size={18} /> וואטסאפ
+    </a>
+  );
 
+  return (
+    <>
+      <div className="k-main">
+        <AddBar placeholder="מה צריך לקנות?" onAdd={(title) => add(title)} dataTour="shop-add" />
+        {toBuy.length < 3 && inCupboard.length === toBuy.length && <p className="s-tip">אפשר כמה מוצרים יחד, עם פסיק: חלב, לחם, ביצים</p>}
+        <Cupboard
+          shelves={shelves}
+          more={toBuy.length > 0 ? more.slice(0, 6) : []}
+          title={
+            toBuy.length > 0 ? (
+              <>
+                חסרים <b>{toBuy.length}</b>
+              </>
+            ) : allBought ? (
+              "הארון מלא"
+            ) : (
+              "מה חסר בבית?"
+            )
+          }
+          subtitle={
+            toBuy.length > 0
+              ? estimateTotal > 0
+                ? [`בערך ${wholeMoney.format(Math.round(estimateTotal))}`, unknownNote].filter(Boolean).join(", ")
+                : "עוד אין מחירים. סרקו קבלה"
+              : allBought
+                ? "כל מה שהיה ברשימה נקנה"
+                : shelves.length > 0
+                  ? "לחצו על מה שחסר, או כתבו אותו למעלה"
+                  : "כתבו למעלה מה חסר"
+          }
+          action={toBuy.length > 0 ? share : undefined}
+          noteFor={noteFor}
+          onToggle={toggle}
+          onAdd={(title) => add(title)}
+          onQuantity={setQuantity}
+          onUnit={setUnit}
+          footer={
+            bought.length > 0 && (
+              <>
+                <span>{bought.length === 1 ? "נקנה מוצר אחד" : `נקנו ${bought.length} מוצרים`}</span>
+                <button type="button" onClick={clearBought} aria-label="ניקוי מה שנקנה">
+                  ניקוי
+                </button>
+              </>
+            )
+          }
+        />
+        {older.length > 0 && (
+          <section className="s-card s-card-quiet">
+            <header className="s-card-header">
+              <button type="button" className="s-disclosure" onClick={() => setShowBought((v) => !v)} aria-expanded={showBought}>
+                <h2>מקניות קודמות</h2>
+                <span className="s-count">{older.length}</span>
+                <span className="s-chevron" data-open={showBought ? "true" : undefined} aria-hidden="true">‹</span>
+              </button>
+            </header>
+          {showBought && (
+            <ul className="s-list">
+              {older.map((item) => (
+                <li key={item.id} className="s-row s-row-done">
+                  <CheckCircle checked onToggle={() => toggle(item.id)} label={`החזרת ${item.title} לרשימה`} />
+                  <button type="button" className="s-row-main" onClick={() => toggle(item.id)}>
+                    <span className="s-row-title">
+                      {item.title}
+                      {unitOf(item) === "kg"
+                        ? ` · ${formatQuantity(quantityOf(item), "kg")}`
+                        : quantityOf(item) > 1
+                          ? ` ×${quantityOf(item)}`
+                          : ""}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          </section>
+        )}
+      </div>
+
+      <div className="k-side">
         {recorded !== null && (
           <p className="s-saved-line s-paid-done" role="status">
             ✓ {money.format(recorded)} נרשמו בכספים כהוצאה על הקנייה
@@ -406,9 +406,8 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
         )}
 
         {unsettled.length > 0 && toBuy.length > 0 && !finishing && (
-          <button type="button" className="s-link-row s-card s-finish" onClick={() => setFinishing(true)}>
-            <span>סיימנו לקנות — לרשום כמה יצא</span>
-            <span aria-hidden="true">‹</span>
+          <button type="button" className="k-finish" onClick={() => setFinishing(true)}>
+            סיימנו לקנות — לרשום כמה יצא
           </button>
         )}
 
@@ -458,53 +457,31 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
             }}
           />
         )}
-    </Fragment>
-  );
 
-  return (
-    <>
-      <AddBar placeholder="מה צריך לקנות?" onAdd={(title) => add(title)} dataTour="shop-add" />
-      {toBuy.length < 3 && <p className="s-tip">אפשר כמה מוצרים יחד, עם פסיק: חלב, לחם, ביצים</p>}
-      {toBuy.length === 0 ? [helpersSlot, listSlot] : [listSlot, helpersSlot]}
-
-      {bought.length > 0 && (
-        <section className="s-card s-card-quiet">
-          <header className="s-card-header">
-            <button type="button" className="s-disclosure" onClick={() => setShowBought((v) => !v)} aria-expanded={showBought}>
-              <h2>נקנו</h2>
-              <span className="s-count">{bought.length}</span>
-              <span className="s-chevron" data-open={showBought ? "true" : undefined} aria-hidden="true">‹</span>
+        <div className="k-tools">
+          <ScanReceipt
+            className="k-tool"
+            label={
+              <>
+                <Icon name="camera" />
+                <span>
+                  סריקת קבלת סופר
+                  {regulars.length < 8 && <small>האפליקציה לומדת ממנה מה אתם קונים</small>}
+                </span>
+              </>
+            }
+          />
+          <button type="button" className="k-tool" onClick={openRegulars}>
+            <Icon name="star" /> <span>בחרו מהקבועים</span>
+          </button>
+          <ImportList className="k-tool" />
+          {items.length > 0 && (
+            <button type="button" className="k-tool" onClick={() => setClearing(true)}>
+              <Icon name="restart" /> <span>רשימה חדשה לשבוע</span>
             </button>
-            <button type="button" className="s-text-button" onClick={clearBought}>
-              ניקוי
-            </button>
-          </header>
-          {showBought && (
-            <ul className="s-list">
-              {bought.map((item) => (
-                <li key={item.id} className="s-row s-row-done">
-                  <CheckCircle checked onToggle={() => toggle(item.id)} label={`החזרת ${item.title} לרשימה`} />
-                  <button type="button" className="s-row-main" onClick={() => toggle(item.id)}>
-                    <span className="s-row-title">
-                      {item.title}
-                      {unitOf(item) === "kg"
-                        ? ` · ${formatQuantity(quantityOf(item), "kg")}`
-                        : quantityOf(item) > 1
-                          ? ` ×${quantityOf(item)}`
-                          : ""}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
           )}
-        </section>
-      )}
-      {items.length > 0 && (
-        <button type="button" className="s-big-action s-wide s-newlist" onClick={() => setClearing(true)}>
-          🧹 רשימה חדשה לשבוע
-        </button>
-      )}
+        </div>
+      </div>
 
       <Sheet open={clearing} title="רשימה חדשה" onClose={() => setClearing(false)}>
         <div className="s-form">
@@ -779,8 +756,8 @@ export default function ShoppingScreen() {
   }, []);
 
   return (
-    <div className="s-stack">
-      <div data-tour="regulars-tab">
+    <div className="k-screen" data-view={view}>
+      <div className="k-tabs" data-tour="regulars-tab">
         <Chips
           options={[
             { id: "list", label: "הרשימה" },
@@ -797,7 +774,13 @@ export default function ShoppingScreen() {
           onChange={setView}
         />
       </div>
-      {view === "list" ? <ListView openRegulars={() => setView("regulars")} /> : <RegularsView />}
+      {view === "list" ? (
+        <ListView openRegulars={() => setView("regulars")} />
+      ) : (
+        <div className="s-stack">
+          <RegularsView />
+        </div>
+      )}
     </div>
   );
 }
