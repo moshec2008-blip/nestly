@@ -359,7 +359,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
               <ul>
                 {items.map((item) => (
                   <li key={item.id}>
-                    <button type="button" className="t-line" onClick={() => setSelected(item)}>
+                    <button type="button" className="t-line s-row-button" onClick={() => setSelected(item)}>
                       <span className="t-line-main">
                         <span className="s-row-title">
                           {item.title}
@@ -369,7 +369,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
                             </span>
                           )}
                         </span>
-                        <small>
+                        <small className="s-row-sub">
                           {item.tripCategory ?? "אחר"} · {formatFriendlyDate(item.date)}
                           {item.foreign ? ` · ${formatForeign(item.foreign.amount, item.foreign.currency)}` : ""}
                         </small>
