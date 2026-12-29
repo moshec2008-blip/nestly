@@ -3792,7 +3792,6 @@ button.k-qty[aria-expanded="true"] .k-amount { border-color: var(--s-apricot); b
   .s-app[data-wide="true"] .s-main, .s-app[data-wide="true"] .s-topbar-inner { max-width: 1088px; }
   .k-screen[data-view="list"] { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px 56px; align-items: start; }
   .k-screen[data-view="list"] > .k-tabs { grid-column: 1 / -1; }
-  .k-screen[data-view="regulars"] > .s-stack { max-width: 640px; }
   .k-side { margin-top: 0; }
   .k-cupboard { margin-inline: 0; }
   .k-body { display: flex; flex-wrap: wrap; gap: 0 6px; background: var(--k-wood); }
@@ -3806,6 +3805,85 @@ button.k-qty[aria-expanded="true"] .k-amount { border-color: var(--s-apricot); b
 @media (prefers-reduced-motion: reduce) {
   .k-spot::before { transition: none; }
   .k-spot .k-mark svg, .k-spot .k-photo { animation: none !important; }
+}
+
+/* ---- Shopping, our regulars: the same cupboard, asleep ----
+   What the family usually buys stands in the dark. A tap lights a product: it is on the list. Its place is kept for
+   the lit size from the start (the hidden copy in ::after), so nothing around it moves. */
+.k-tabs .s-chip b { display: inline-block; min-width: 24px; margin-inline-start: 4px; padding: 0 6px; border-radius: 999px; background: var(--s-apricot); color: var(--k-night); font-size: 16px; font-weight: 700; line-height: 24px; text-align: center; }
+.k-screen[data-view="regulars"] .k-tabs { position: sticky; top: calc(64px + env(safe-area-inset-top)); z-index: 5; margin: -6px 0; padding: 6px 0; background: var(--s-canvas); box-shadow: -8px 0 var(--s-canvas), 8px 0 var(--s-canvas); }
+.r-view { display: flex; flex-direction: column; }
+.r-find { height: 56px; padding: 4px; border: 2px solid var(--s-primary); border-radius: 999px; box-shadow: none; }
+.r-find:focus-within { outline: 3px solid var(--s-apricot); outline-offset: 2px; }
+.r-find .s-addbar-input { min-height: 44px; padding: 0 14px; font-size: 18px; }
+.s-app .r-find .s-addbar-input:focus-visible { outline: none; }
+.r-find .s-addbar-input::placeholder { color: var(--s-ink-soft); }
+.s-app .r-clear { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--s-ink); }
+.r-tools { display: flex; justify-content: space-between; }
+.s-app .r-tool { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px; border: 0; background: transparent; color: var(--s-ink); font-weight: 600; }
+.r-cupboard { margin-top: 0; }
+.r-cupboard .k-cornice h2 { font-size: 28px; }
+.r-cupboard .k-cornice p { font-size: 16px; }
+.r-cupboard ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 6px; padding: 0; background: var(--k-inside); list-style: none; }
+.r-shelf h3 { display: flex; justify-content: space-between; padding: 5px 14px 6px; border-top: 1px solid var(--k-edge); font-size: 16px; font-weight: 600; line-height: 1.3; }
+.r-shelf h3 small, .r-door .r-lit { color: var(--s-apricot); font-size: 16px; font-weight: 400; }
+.r-spot { position: relative; display: grid; min-width: 0; border-bottom: 1px solid #2b3560; }
+.r-spot:nth-child(even) { border-inline-start: 1px solid #2b3560; }
+.r-spot:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.r-spot::after { content: attr(data-name); grid-area: 1 / 1; visibility: hidden; padding: 5px 12px 44px; font-size: 18px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; pointer-events: none; }
+.s-app .r-tap { grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 12px; border: 0; background: transparent; color: #fff; font-size: 17px; line-height: 1.25; text-align: start; }
+.r-tap > span { min-width: 0; }
+.r-tap b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.r-tap i { align-self: center; color: var(--s-apricot); font-style: normal; font-weight: 700; }
+.r-tap small { display: block; color: #b3bcdc; font-size: 15px; font-variant-numeric: tabular-nums; }
+.r-tap .s-trend { padding: 0; background: transparent; color: inherit; font-size: inherit; font-weight: 400; }
+[data-editing="true"] .r-tap::after { content: ""; flex: none; width: 8px; height: 8px; margin-inline-start: auto; border: solid var(--k-dim); border-width: 0 0 2px 2px; transform: rotate(45deg); }
+.r-spot[data-lit="true"] { align-content: space-between; border-color: #e6bb88; background: linear-gradient(#ffdcb4, rgba(255, 220, 180, 0) 10px), radial-gradient(ellipse 75% 150% at 50% 30%, #fff6ea 50%, #ffeedb 85%, #fde3c4); color: var(--k-night); }
+.s-app .r-name { grid-area: 1 / 1; align-self: stretch; min-width: 0; padding: 5px 12px 44px; border: 0; background: transparent; color: inherit; font-size: 18px; font-weight: 800; line-height: 1.2; text-align: start; overflow-wrap: anywhere; }
+.r-qty { position: absolute; inset: auto 2px 0; display: flex; align-items: center; justify-content: space-between; height: 44px; }
+.r-qty output { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.s-app .r-qty button { display: grid; place-items: center; min-width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: inherit; font-size: 24px; font-weight: 600; line-height: 1; }
+.s-app .r-qty .r-unit { min-width: 0; font-size: 16px; font-weight: 700; }
+.r-unit > span { display: flex; align-items: center; gap: 3px; height: 32px; padding: 0 6px; border: 1.5px solid #a8937a; border-radius: 999px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.r-door > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 54px; padding: 0 16px; background: #303d69; box-shadow: inset 0 1px 0 #6473a8; font-weight: 600; cursor: pointer; list-style: none; }
+.r-door > summary::-webkit-details-marker { display: none; }
+.r-door > summary span { flex: 1; }
+.r-door > summary span small { color: var(--k-on-night); font-size: 16px; font-weight: 400; }
+.r-door > summary::after { content: ""; width: 9px; height: 9px; border: solid var(--k-on-night); border-width: 0 0 2px 2px; transform: rotate(45deg); }
+.r-door[open] > summary::after { transform: rotate(-45deg); }
+.k-cupboard .r-door p { padding: 10px 16px; color: var(--k-on-night); font-size: 16px; }
+.r-door[open] { padding-bottom: 6px; }
+.r-add { padding: 14px 16px; }
+.r-add h2 { margin-bottom: 10px; font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+.s-app .r-add button { width: 100%; min-height: 48px; padding: 8px 20px; border: 0; border-radius: 999px; background: #fff; color: var(--k-night); font-weight: 700; overflow-wrap: anywhere; }
+.s-app .r-go { width: 100%; min-height: 52px; margin-top: 16px; padding: 0 24px; border: 0; border-radius: 999px; background: var(--s-primary); color: var(--s-on-primary); font-weight: 700; }
+.s-app .r-go[data-in="cupboard"] { display: none; }
+.r-sheet p { margin: 0 0 14px; color: var(--s-ink-soft); }
+.r-sheet .s-trend { background: transparent; color: inherit; }
+.r-sheet h3 { margin: 0 0 8px; font-size: 17px; font-weight: 700; }
+.s-app .r-delete { min-height: 48px; margin-top: 14px; padding: 0; border: 0; background: transparent; color: var(--s-out); font-weight: 700; }
+@media (hover: hover) and (pointer: fine) {
+  .s-app .r-tap:hover { background: rgba(255, 255, 255, 0.07); }
+}
+@media (max-width: 350px) {
+  .s-app .r-tap { gap: 6px; padding-inline: 8px; }
+  .r-tap small { font-size: 14px; }
+  .r-unit svg { display: none; }
+  .r-unit > span { padding: 0 5px; }
+  .s-app .r-qty button { min-width: 42px; font-size: 22px; }
+  .s-app .r-qty .r-unit { font-size: 15px; }
+  .r-cupboard .k-cornice p { min-height: 0; }
+  .k-tabs .s-chip { padding-inline: 12px; }
+}
+@media (min-width: 900px) {
+  .r-top { display: flex; align-items: center; gap: 28px; margin-bottom: 18px; }
+  .r-find { width: 560px; }
+  .r-tools { gap: 20px; }
+  .r-cupboard ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .r-spot:nth-child(n) { grid-column: auto; border-inline-start: 1px solid #2b3560; }
+  .r-spot:nth-child(4n + 1) { border-inline-start: 0; }
+  .s-app .r-go { display: none; }
+  .s-app .r-go[data-in="cupboard"] { display: block; flex: none; width: auto; margin: 0; background: #fff; color: var(--k-night); }
 }
 
 /* ---- Money: the drawer ----
