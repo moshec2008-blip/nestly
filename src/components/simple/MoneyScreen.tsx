@@ -75,11 +75,11 @@ function Entries({ receipts }: { receipts: number }) {
   const balances = useModuleAccess("wealth", "none");
   return (
     <nav className="s-entries" aria-label="קיצורים" data-tour="entries">
-      <a href="#receipts" className="s-entry-receipts" onClick={(event) => jumpTo(event, "receipts-title")}>קבלות <small>{receipts}</small></a>
-      <a href="#planning" className="s-entry-planning" onClick={(event) => jumpTo(event, "planning-title")}>תכנון</a>
-      <Link href="/trips" className="s-trips-link">טיולים</Link>
+      <a href="#receipts" className="s-entry-receipts" onClick={(event) => jumpTo(event, "receipts-title")}><Icon name="receipt" />קבלות{receipts > 0 && <small>{receipts}</small>}</a>
+      <a href="#planning" className="s-entry-planning" onClick={(event) => jumpTo(event, "planning-title")}><Icon name="target" />תכנון</a>
+      <Link href="/trips" className="s-trips-link"><Icon name="plane" />טיולים</Link>
       {balances !== null && balances !== "none" && (
-        <Link href="/wealth" className="s-entry-balances" data-tour="wealth">יתרות וחובות</Link>
+        <Link href="/wealth" className="s-entry-balances" data-tour="wealth"><Icon name="scale" />יתרות וחובות</Link>
       )}
     </nav>
   );

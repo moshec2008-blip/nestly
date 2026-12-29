@@ -9,6 +9,7 @@ import { receiptMoney } from "@/components/simple/ReceiptView";
 import { samePaymentIn, priceOf } from "@/components/simple/samePayment";
 import { assignableExpenses, guessTripCategory, looseReceipts, missingExpenses, useTrips, type Trip } from "@/components/simple/trips";
 import { saveTripDoc, ticketsWithoutExpense, type TripDoc } from "@/components/simple/tripDocs";
+import { Icon } from "@/components/simple/icons";
 import { Sheet } from "@/components/simple/ui";
 
 const paid = (item: FinanceTransaction) => (item.foreign ? formatForeign(item.foreign.amount, item.foreign.currency) : formatMoneyExact(item.amount));
@@ -93,8 +94,9 @@ function AssignForm({ trip, receipts, onDone }: { trip: Trip; receipts: ScannedR
   );
 }
 
-/** What the trip still misses: expenses made during it, and a second passenger's ticket with no expense of its own. */
-export default function TripCheck({ trip, receipts }: { trip: Trip; receipts: ScannedReceipt[] }) {
+/** `ask` waits for an answer and stands above the trip; `link` is the quiet way in, among the other ways to add.
+ * What the trip still misses: expenses made during it, and a second passenger's ticket with no expense of its own. */
+export default function TripCheck({ trip, receipts, part }: { trip: Trip; receipts: ScannedReceipt[]; part: "ask" | "link" }) {
   const { transactions } = useMoney();
   const { saveTrip } = useTrips();
   const [open, setOpen] = useState(false);
@@ -121,7 +123,7 @@ export default function TripCheck({ trip, receipts }: { trip: Trip; receipts: Sc
 
   return (
     <>
-      {tickets.map(({ doc, expense }) => (
+      {part === "ask" && tickets.map(({ doc, expense }) => (
         <section key={doc.id} className="s-warn t-ticket" aria-label="כרטיס שלא נרשם בהוצאות">
           <p>
             <strong>שני כרטיסים, הוצאה אחת</strong>
@@ -138,7 +140,7 @@ export default function TripCheck({ trip, receipts }: { trip: Trip; receipts: Sc
           </div>
         </section>
       ))}
-      {missing.length > 0 ? (
+      {missing.length > 0 ? part === "ask" && (
         <button type="button" className="s-warn t-doubles" onClick={() => setOpen(true)}>
           <span>
             <strong>{missing.length === 1 ? "הוצאה אחת מתאריכי הטיול לא משויכת אליו" : `${missing.length} הוצאות מתאריכי הטיול לא משויכות אליו`}</strong>
@@ -148,8 +150,9 @@ export default function TripCheck({ trip, receipts }: { trip: Trip; receipts: Sc
           <span aria-hidden="true">‹</span>
         </button>
       ) : (
-        (others.length > 0 || loose.length > 0) && (
+        part === "link" && (others.length > 0 || loose.length > 0) && (
           <button type="button" className="s-link-row" onClick={() => setOpen(true)}>
+            <Icon name="link" />
             שיוך הוצאה או קבלה שכבר נרשמה
             <span aria-hidden="true">‹</span>
           </button>

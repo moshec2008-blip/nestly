@@ -585,11 +585,9 @@ export default function TripDocs({ trip, canEdit, receipts, onOpenReceipt }: { t
   if (docs.length + receipts.length === 0 && !canEdit) return null;
 
   return (
-    <section className="s-card" aria-labelledby="trip-docs-title">
-      <header className="s-card-header">
-        <h2 id="trip-docs-title">מסמכי הטיול</h2>
-        {docs.length + receipts.length > 0 && <span className="s-count">{docs.length + receipts.length}</span>}
-      </header>
+    <>
+    <section className="td-paper" aria-labelledby="trip-docs-title">
+      <h2 id="trip-docs-title">מסמכי הטיול</h2>
       {next && (
         <button type="button" className="td-next" onClick={() => setOpenId(next.doc.id)}>
           <span className="td-next-label">הטיסה הבאה</span>
@@ -602,7 +600,7 @@ export default function TripDocs({ trip, canEdit, receipts, onOpenReceipt }: { t
           {docs.map((doc) => (
             <li key={doc.id}>
               <button type="button" className="s-row s-row-button" onClick={() => setOpenId(doc.id)}>
-                <span aria-hidden="true">{kindOf(doc.kind).icon}</span>
+                <Icon name={doc.kind === "flight" ? "plane" : "file"} />
                 <span className="s-row-main">
                   <span className="s-row-title">{doc.title}</span>
                   <span className="s-row-sub">
@@ -636,8 +634,8 @@ export default function TripDocs({ trip, canEdit, receipts, onOpenReceipt }: { t
       )}
       {canEdit && (
         <>
-          <button type="button" className="s-secondary-button td-add" onClick={() => input.current?.click()}>
-            <Icon name="file" size={18} /> הוספת כרטיס או הזמנה
+          <button type="button" className="td-add" onClick={() => input.current?.click()}>
+            <span aria-hidden="true">+</span> הוספת כרטיס או הזמנה
           </button>
           <input
             ref={input}
@@ -655,6 +653,7 @@ export default function TripDocs({ trip, canEdit, receipts, onOpenReceipt }: { t
         </>
       )}
       {problem && <p className="s-detail" role="alert">{problem}</p>}
+    </section>
 
       <Sheet open={stage !== "idle"} title={stage === "reading" ? "קוראים את המסמך" : "בדיקה לפני שמירה"} onClose={close}>
         {stage === "reading" && <p className="s-calm" role="status">קוראים את הפרטים מהמסמך… זה לוקח כמה שניות.</p>}
@@ -663,6 +662,6 @@ export default function TripDocs({ trip, canEdit, receipts, onOpenReceipt }: { t
       <Sheet open={Boolean(opened)} title={opened?.title ?? ""} onClose={() => setOpenId(null)}>
         {opened && <DocView key={opened.id} trip={trip} doc={opened} canEdit={canEdit} onClose={() => setOpenId(null)} />}
       </Sheet>
-    </section>
+    </>
   );
 }
