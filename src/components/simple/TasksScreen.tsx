@@ -6,8 +6,10 @@ import { useTasks } from "@/components/simple/data";
 import { useTaskToggle } from "@/components/simple/taskPayment";
 import { addDays, formatFriendlyDate, todayIso } from "@/components/simple/format";
 import { TaskForm } from "@/components/simple/QuickAdd";
-import { CheckCircle, Empty, Sheet } from "@/components/simple/ui";
-import { Icon } from "@/components/simple/icons";
+import { CheckCircle, Sheet } from "@/components/simple/ui";
+import { dayName, shortDate, taskWhen } from "@/components/simple/weekRack";
+
+const NEAR = ["late", "today", "tomorrow"];
 
 type Group = { id: string; title: string; items: FamilyTask[] };
 
@@ -15,37 +17,32 @@ function sortTasks(a: FamilyTask, b: FamilyTask) {
   return (a.dueDate || "9999").localeCompare(b.dueDate || "9999") || (a.time ?? "").localeCompare(b.time ?? "");
 }
 
-export function TaskRow({
-  task,
-  onToggle,
-  onOpen,
-}: {
-  task: FamilyTask;
-  onToggle: () => void;
-  onOpen: () => void;
-}) {
+function TaskRow({ task, today, onToggle, onOpen }: { task: FamilyTask; today: string; onToggle: () => void; onOpen: () => void }) {
   const done = task.status === "done";
-  const isAppointment = task.kind === "appointment";
-  // A תור: the hour first and clear, the place on its own line.
-  const details = [task.time ? (isAppointment ? task.time : `בשעה ${task.time}`) : null, task.owner ? `של ${task.owner}` : null].filter(Boolean);
+  const when = taskWhen(task, today);
+  const rest = [task.place, task.owner ? `של ${task.owner}` : ""].filter(Boolean).join(" · ");
 
   return (
-    <li className={done ? "s-row s-row-done" : "s-row"}>
+    <li className="w-task" data-done={done ? "true" : undefined}>
       <CheckCircle checked={done} onToggle={onToggle} label={done ? `החזרת ${task.title}` : `סימון ${task.title} כבוצע`} />
-      <button type="button" className="s-row-main" onClick={onOpen}>
-        <span className="s-row-title">
-          {isAppointment && <Icon name="clock" size={16} className="s-icon-inline" />}
-          {task.title}
-        </span>
-        {details.length > 0 && (
-          <span className={isAppointment && task.time ? "s-row-sub s-appt-when" : "s-row-sub"}>{details.join(" · ")}</span>
+      <button type="button" className="w-task-main" onClick={onOpen}>
+        <span className="w-task-title">{task.title}</span>
+        {(when || rest) && (
+          <span className="w-task-sub">
+            {when && <strong>{when}</strong>}
+            {when && rest ? " · " : ""}
+            {rest}
+          </span>
         )}
-        {task.place && <span className="s-row-sub s-appt-place">{task.place}</span>}
       </button>
     </li>
   );
 }
 
+/**
+ * The whole rack, along the wall: one rail, and a hook for every stretch of time.
+ * The light falls on the nearest one that has something; what is overdue hangs above it in red.
+ */
 export default function TasksScreen() {
   const { remove } = useTasks();
   const { tasks, toggle, followUp } = useTaskToggle();
@@ -53,8 +50,9 @@ export default function TasksScreen() {
   const [selected, setSelected] = useState<FamilyTask | null>(null);
   const [showDone, setShowDone] = useState(false);
 
+  const today = todayIso();
+
   const groups = useMemo<Group[]>(() => {
-    const today = todayIso();
     const tomorrow = addDays(today, 1);
     const week = addDays(today, 7);
     const open = tasks.filter((t) => t.status === "open").sort(sortTasks);
@@ -69,7 +67,9 @@ export default function TasksScreen() {
     ];
 
     return result.filter((group) => group.items.length > 0);
-  }, [tasks]);
+  }, [tasks, today]);
+  const lit = groups.find((group) => group.id !== "late" && group.id !== "anytime")?.id;
+  const columns = [groups.filter((group) => NEAR.includes(group.id)), groups.filter((group) => !NEAR.includes(group.id))].filter((column) => column.length > 0);
 
   const done = tasks
     .filter((t) => t.status === "done")
@@ -78,53 +78,56 @@ export default function TasksScreen() {
   return (
     <div className="s-stack">
       {followUp}
-      <div className="s-row-2" data-tour="task-buttons">
-        <button type="button" className="s-big-action" onClick={() => setAdding("task")}>
-          <Icon name="check" /> משימה
-        </button>
-        <button type="button" className="s-big-action" onClick={() => setAdding("appointment")}>
-          <Icon name="calendar" /> תור
-        </button>
-      </div>
-
-      {groups.length === 0 ? (
-        <section className="s-card">
-          <Empty icon="🌿" title="אין משימות פתוחות" text="כל הכבוד! אפשר להוסיף משימה או תור בכפתורים למעלה." />
-        </section>
-      ) : (
-        groups.map((group) => (
-          <section key={group.id} className="s-card" data-tone={group.id === "late" ? "warn" : undefined}>
-            <header className="s-card-header">
-              <h2>{group.title}</h2>
-              <span className="s-count">{group.items.length}</span>
-            </header>
-            <ul className="s-list">
-              {group.items.map((task) => (
-                <TaskRow
-                  key={task.id}
-                  task={task}
-                  onToggle={() => toggle(task.id)}
-                  onOpen={() => setSelected(task)}
-                />
-              ))}
-            </ul>
-          </section>
-        ))
-      )}
+      <section className="w-board" data-columns={columns.length} aria-label="משימות ותורים פתוחים">
+        <div className="m-front w-front" data-tour="task-buttons">
+          <button type="button" className="m-action" onClick={() => setAdding("task")}>
+            <span aria-hidden="true">+</span> משימה
+          </button>
+          <button type="button" className="m-action m-scan" onClick={() => setAdding("appointment")}>
+            <span aria-hidden="true">+</span> תור
+          </button>
+        </div>
+        {groups.length === 0 ? (
+          <div className="w-free">
+            <h2>אין משימות פתוחות</h2>
+            <p>כל הכבוד! אפשר להוסיף משימה או תור בכפתורים למעלה.</p>
+          </div>
+        ) : (
+          <div className="w-cols">
+            {columns.map((column) => (
+              <div key={column[0].id}>
+                {column.map((group) => (
+                  <section key={group.id} className="w-group" data-id={group.id} data-lit={group.id === lit ? "true" : undefined}>
+                    <h2>
+                      <span className="w-hook">{group.items.length}</span>
+                      {group.title}
+                      {(group.id === "today" || group.id === "tomorrow") && <small>{dayName(group.items[0].dueDate)}, {shortDate(group.items[0].dueDate)}</small>}
+                    </h2>
+                    <ul>
+                      {group.items.map((task) => (
+                        <TaskRow key={task.id} task={task} today={today} onToggle={() => toggle(task.id)} onOpen={() => setSelected(task)} />
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {done.length > 0 && (
-        <section className="s-card s-card-quiet">
-          <header className="s-card-header">
-            <button type="button" className="s-disclosure" onClick={() => setShowDone((v) => !v)} aria-expanded={showDone}>
-              <h2>בוצעו</h2>
-              <span className="s-count">{done.length}</span>
+        <section className="w-done">
+          <h2>
+            <button type="button" onClick={() => setShowDone((v) => !v)} aria-expanded={showDone}>
+              בוצעו <small>{done.length}</small>
               <span className="s-chevron" data-open={showDone ? "true" : undefined} aria-hidden="true">‹</span>
             </button>
-          </header>
+          </h2>
           {showDone && (
-            <ul className="s-list">
+            <ul>
               {done.slice(0, 30).map((task) => (
-                <TaskRow key={task.id} task={task} onToggle={() => toggle(task.id)} onOpen={() => setSelected(task)} />
+                <TaskRow key={task.id} task={task} today={today} onToggle={() => toggle(task.id)} onOpen={() => setSelected(task)} />
               ))}
             </ul>
           )}

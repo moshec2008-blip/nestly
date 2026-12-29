@@ -1,23 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
 import { useMoney, useMyName, useShopping } from "@/components/simple/data";
 import { useTaskToggle } from "@/components/simple/taskPayment";
-import { moneyTotals } from "@/components/simple/moneyMath";
+import { drawerParts } from "@/components/simple/drawerParts";
 import { openQuickAdd, useFamilySize } from "@/components/simple/family";
-import {
-  addDays,
-  formatLongToday,
-  formatMoney,
-  greeting,
-  todayIso,
-} from "@/components/simple/format";
+import { formatLongToday, formatMoney, greeting, todayIso } from "@/components/simple/format";
 import { FeedbackInvite, FeedbackSheet } from "@/components/simple/Feedback";
+import HomeRack from "@/components/simple/HomeRack";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import { AddBar } from "@/components/simple/ShoppingScreen";
-import { CheckCircle } from "@/components/simple/ui";
 import { formatHebrewDate } from "@/utils/hebrewDate";
 import { Icon, type IconName } from "@/components/simple/icons";
 import { useE2EE } from "@/components/simple/EncryptionSheet";
@@ -65,32 +59,9 @@ function GettingStarted({ steps, onDismiss }: { steps: StartStep[]; onDismiss: (
 }
 
 /**
- * Home: one calm screen. What needs attention this week comes first, then the
- * shared shopping list (add straight from here), then the month's money.
+ * Home: one piece of furniture from every room. The rack by the door says what is waiting,
+ * then one shelf of the kitchen cupboard (add straight from here), then the month's drawer.
  */
-const WEEKDAYS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
-
-/** A small calendar tile: which day on top, the time (or the date) below. */
-function WhenTile({ date, time, today }: { date: string; time?: string; today: string }) {
-  const tone = date < today ? "late" : date === today ? "today" : undefined;
-  const [, month, day] = date.split("-");
-  const shortDate = `${Number(day)}.${Number(month)}`;
-  const top =
-    tone === "late"
-      ? "באיחור"
-      : tone === "today"
-        ? "היום"
-        : date === addDays(today, 1)
-          ? "מחר"
-          : `יום ${WEEKDAYS[new Date(`${date}T12:00:00`).getDay()]}`;
-  return (
-    <span className="h-when" data-tone={tone}>
-      <span className="h-when-top">{top}</span>
-      <span className="h-when-main">{time && tone !== "late" ? time : shortDate}</span>
-    </span>
-  );
-}
-
 export default function HomeScreen() {
   const name = useMyName();
   const { membership } = useFamily();
@@ -113,24 +84,23 @@ export default function HomeScreen() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  const today = todayIso();
-  const horizon = addDays(today, 7);
-  const toBuy = items.filter((item) => !item.purchased);
+  // Ticking a payment asks "how much was paid?" under the rack: bring the question above the tab bar.
+  const paidRef = useRef<HTMLDivElement>(null);
+  function tick(id: string) {
+    toggle(id);
+    window.setTimeout(() => {
+      if (!paidRef.current?.childElementCount) return;
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      paidRef.current.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" });
+    }, 60);
+  }
 
-  const reminders = tasks
-    .filter((task) => task.status === "open" && task.dueDate && task.dueDate <= horizon)
-    .sort(
-      (a, b) =>
-        a.dueDate.localeCompare(b.dueDate) || (a.time || "99").localeCompare(b.time || "99")
-    )
-    .slice(0, 4);
-  const overdue = reminders.filter((task) => task.dueDate < today).length;
+  const today = todayIso();
+  const toBuy = items.filter((item) => !item.purchased);
 
   const month = today.slice(0, 7);
   const monthItems = transactions.filter((t) => t.date.startsWith(month));
-  const { income, expense } = moneyTotals(monthItems);
-  const left = income - expense;
-  const spentShare = income > 0 ? Math.min(1, expense / income) : expense > 0 ? 1 : 0;
+  const { income, expense, left, over, cells } = drawerParts(monthItems);
   const hebrewDate = formatHebrewDate(new Date());
 
   const isOwner = membership?.role === "owner";
@@ -158,68 +128,24 @@ export default function HomeScreen() {
   ];
   const showStart = !startDismissed && membership?.familyId !== "peek" && steps.some((step) => !step.done);
 
-  const reminderSection = (
-    <section className="h-section" data-tour="reminders">
-      <div className="h-section-head">
-        <h3>השבוע</h3>
-        {overdue > 0 && <span className="h-badge">{overdue} באיחור</span>}
-      </div>
-      {followUp}
-
-      {reminders.length === 0 ? (
-        <div className="h-empty-row">
-          <p className="h-calm">אין תורים או משימות לשבוע הקרוב.</p>
-          <button type="button" className="h-small-action" onClick={() => openQuickAdd("choose")}>
-            + תור או משימה
-          </button>
-        </div>
-      ) : (
-        <ul className="h-reminders">
-          {reminders.map((task) => {
-            return (
-              <li key={task.id} className="h-reminder">
-                <WhenTile date={task.dueDate} time={task.time} today={today} />
-                <div className="h-reminder-main">
-                  <span className="h-reminder-title">{task.title}</span>
-                  {/* The tile already says when (and if it is late); here only where. */}
-                  {task.place && <span className="h-reminder-when">{task.place}</span>}
-                </div>
-                <CheckCircle
-                  checked={false}
-                  onToggle={() => toggle(task.id)}
-                  label={`סימון ${task.title} כבוצע`}
-                />
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      <Link href="/tasks" className="h-more">
-        כל המשימות והתורים
-      </Link>
-    </section>
-  );
-
   return (
     <div className="h-home">
       <header className="h-greeting">
         <p className="h-date">
           {formatLongToday()}
-          {hebrewDate ? <span> · {hebrewDate}</span> : null}
+          {hebrewDate ? ` · ${hebrewDate}` : ""}
         </p>
         <h2>
           {greeting()}
           {name ? `, ${name}` : ""}
         </h2>
+        {membership && (
+          <button type="button" className="h-trust" onClick={openPrivacy}>
+            <Icon name="lock" size={16} /> {privacyLine(e2ee, membership.familyId === PEEK_SCOPE)}
+            <span aria-hidden="true">‹</span>
+          </button>
+        )}
       </header>
-
-      {membership && (
-        <button type="button" className="h-trust" onClick={openPrivacy}>
-          <Icon name="lock" size={14} /> {privacyLine(e2ee, membership.familyId === PEEK_SCOPE)}
-          <span aria-hidden="true"> ‹</span>
-        </button>
-      )}
 
       {showStart && (
         <GettingStarted
@@ -235,83 +161,96 @@ export default function HomeScreen() {
         />
       )}
 
-      {reminders.length > 0 && reminderSection}
+      <div className="h-cols">
+        <div>
+          <HomeRack tasks={tasks} today={today} onToggle={tick} />
+          <div ref={paidRef} className="h-paid">
+            {followUp}
+          </div>
+        </div>
 
-      <section className="h-section h-shop" data-tour="home-shopping">
-        <div className="h-section-head">
-          <h3>
-            <Icon name="cart" /> קניות{toBuy.length > 0 && <span className="h-count">{toBuy.length}</span>}
-          </h3>
-          <Link href="/shopping" className="h-head-link">
-            לרשימה המלאה <span aria-hidden="true">‹</span>
-          </Link>
-        </div>
-        <div className="h-shop-add">
-          <AddBar
-            id="home-add"
-            placeholder={toBuy.length === 0 ? "מה חסר בבית?" : "עוד משהו לרשימה?"}
-            label="הוספה לרשימת הקניות"
-            hint="אפשר כמה מוצרים יחד, עם פסיק"
-            onAdd={(title) => add(title)}
-          />
-        </div>
-        {toBuy.length > 0 && (
-          <p className="h-shop-items">
-            {toBuy
-              .slice(0, 5)
-              .map((item) => item.title)
-              .join(" · ")}
-            {toBuy.length > 5 ? ` ועוד ${toBuy.length - 5}` : ""}
-          </p>
-        )}
-      </section>
-
-      <section className="h-money" data-tour="money" aria-labelledby="h-money-title">
-        <div className="h-money-top">
-          <h3 id="h-money-title">כספים · {MONTH_NAME.format(new Date())}</h3>
-          <Link href="/finance" className="h-money-link">
-            לכל הכספים <span aria-hidden="true">‹</span>
-          </Link>
-        </div>
-        {monthItems.length === 0 ? (
-          <p className="h-money-empty">עוד אין תנועות החודש</p>
-        ) : (
-          <>
-            <div className="h-money-row">
-              <div>
-                <p className="h-money-label">{income === 0 ? "יצא החודש" : left >= 0 ? "נשאר החודש" : "חריגה החודש"}</p>
-                <p className="h-money-amount" data-negative={income > 0 && left < 0 ? "true" : undefined}>
-                  {formatMoney(income === 0 ? expense : Math.abs(left))}
-                </p>
-              </div>
-              {income > 0 && (
-                <div className="h-money-split">
-                  <span>
-                    נכנס <strong>{formatMoney(income)}</strong>
-                  </span>
-                  <span>
-                    יצא <strong>{formatMoney(expense)}</strong>
-                  </span>
-                </div>
-              )}
+        <div className="h-side">
+          <section className="h-shop" data-tour="home-shopping">
+            <div className="h-head">
+              <h3>
+                קניות {toBuy.length > 0 && <small>{toBuy.length === 1 ? "חסר אחד" : `${toBuy.length} חסרים`}</small>}
+              </h3>
+              <Link href="/shopping">
+                לרשימה המלאה <span aria-hidden="true">‹</span>
+              </Link>
             </div>
-            {/* Without income there is nothing to measure against: just the amount spent. */}
-            {income > 0 && (
-              <div className="h-meter" role="img" aria-label={`יצא ${Math.round(spentShare * 100)} אחוז מההכנסה`}>
-                <div className="h-meter-fill" style={{ width: `${spentShare * 100}%` }} />
+            <AddBar
+              id="home-add"
+              placeholder={toBuy.length === 0 ? "מה חסר בבית?" : "עוד משהו לרשימה?"}
+              label="הוספה לרשימת הקניות"
+              hint="אפשר כמה מוצרים יחד, עם פסיק"
+              onAdd={(title) => add(title)}
+            />
+            {toBuy.length > 0 && (
+              <ul className="h-shelf" aria-label="חסרים בבית">
+                {toBuy.slice(0, 3).map((item) => (
+                  <li key={item.id}>{item.title}</li>
+                ))}
+                {toBuy.length > 3 && (
+                  <li>
+                    <Link href="/shopping">ועוד {toBuy.length - 3}</Link>
+                  </li>
+                )}
+              </ul>
+            )}
+          </section>
+
+          <section className="h-money" data-tour="money" aria-labelledby="h-money-title">
+            <div className="h-head">
+              <h3 id="h-money-title">
+                כספים <small>{MONTH_NAME.format(new Date())}</small>
+              </h3>
+              <Link href="/finance">
+                לכל הכספים <span aria-hidden="true">‹</span>
+              </Link>
+            </div>
+            {monthItems.length === 0 ? (
+              <p className="h-money-empty">עוד אין תנועות החודש</p>
+            ) : (
+              <div className="h-money-row">
+                <div>
+                  <p>{income === 0 ? "יצא החודש" : over > 0 ? "חריגה החודש" : "נשאר החודש"}</p>
+                  <p className="h-money-amount" data-over={over > 0 ? "true" : undefined}>
+                    {formatMoney(income === 0 ? expense : over || left).replace(/[^\d,]/g, "")} <small>₪</small>
+                  </p>
+                </div>
+                {income > 0 && (
+                  <p className="h-money-split">
+                    <span>
+                      נכנס <strong>{formatMoney(income)}</strong>
+                    </span>
+                    <span>
+                      יצא <strong>{formatMoney(expense)}</strong>
+                    </span>
+                  </p>
+                )}
               </div>
             )}
-          </>
-        )}
-        <div className="h-money-actions">
-          <ScanReceipt className="h-dark-action h-dark-primary" />
-          <button type="button" className="h-dark-action" onClick={() => openQuickAdd("expense")}>
-            − הוצאה
-          </button>
+            <div className="h-drawer">
+              {/* The finance screen's drawer, seen from the door. Without income there is no width to show. */}
+              {income > 0 && (
+                <div className="h-tray" role="img" aria-label={`יצא ${Math.round(Math.min(1, expense / income) * 100)} אחוז מההכנסה`}>
+                  {cells.map((cell) => (
+                    <div key={cell.category} className="m-cell" style={{ width: `${(cell.amount / income) * 100}%` }} />
+                  ))}
+                  {left > 0 && <div className="m-cell" data-lit style={{ width: `${(left / income) * 100}%` }} />}
+                </div>
+              )}
+              <div className="m-front">
+                <ScanReceipt className="m-action m-scan" />
+                <button type="button" className="m-action m-scan" onClick={() => openQuickAdd("expense")}>
+                  − הוצאה
+                </button>
+              </div>
+            </div>
+          </section>
         </div>
-      </section>
-
-      {reminders.length === 0 && reminderSection}
+      </div>
 
       <FeedbackInvite onOpen={() => setFeedbackOpen(true)} />
       <FeedbackSheet open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />

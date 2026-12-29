@@ -180,6 +180,7 @@ export default function TripImport({ trip }: { trip: Trip }) {
   return (
     <>
       <button type="button" className="s-link-row" onClick={() => inputRef.current?.click()}>
+        <Icon name="file" />
         רשימת הוצאות מקובץ Excel או מתמונה
         <span aria-hidden="true">‹</span>
       </button>

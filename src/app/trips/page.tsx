@@ -5,7 +5,7 @@ import TripsScreen from "@/components/simple/TripsScreen";
 
 export default function Page() {
   return (
-    <SimpleShell title="טיולים">
+    <SimpleShell title="טיולים" wide>
       <TripsScreen />
     </SimpleShell>
   );

@@ -11,7 +11,7 @@ export default function Page() {
   const familyName = membership?.familyName?.trim();
 
   return (
-    <SimpleShell title={familyName || brand.productName} tagline={familyName ? undefined : brand.taglineHe} tour="home">
+    <SimpleShell title={familyName || brand.productName} tagline={familyName ? undefined : brand.taglineHe} tour="home" wide>
       <HomeScreen />
     </SimpleShell>
   );

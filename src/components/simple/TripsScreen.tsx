@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { FinanceTransaction } from "@/data/finance";
 import { useMoney, useReceipts, type ScannedReceipt } from "@/components/simple/data";
-import { formatFriendlyDate, formatMoney, formatMoneyExact, formatSigned, todayIso } from "@/components/simple/format";
+import { formatFriendlyDate, formatMoney, formatMoneyExact, todayIso } from "@/components/simple/format";
 import { Icon } from "@/components/simple/icons";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import { doubtfulGroups } from "@/components/simple/samePayment";
@@ -18,23 +18,19 @@ import {
   TRIP_CATEGORIES,
   TRIP_MONTH_CATEGORY,
   guessTripCategory,
+  openTrips,
   sortTrips,
   tripReceipts,
   tripSummary,
+  tripTab,
   useTrips,
   withoutTrip,
   type Trip,
 } from "@/components/simple/trips";
-import { Chips, Empty, Sheet } from "@/components/simple/ui";
+import { Chips, Sheet } from "@/components/simple/ui";
 import { useModuleAccess } from "@/components/simple/wealth";
 
 const toNumber = (text: string) => Number(text.replace(/[^\d.]/g, ""));
-
-function tripDates(trip: Trip) {
-  if (trip.startDate && trip.endDate) return `${formatFriendlyDate(trip.startDate)} – ${formatFriendlyDate(trip.endDate)}`;
-  if (trip.startDate) return `מ־${formatFriendlyDate(trip.startDate)}`;
-  return "";
-}
 
 /** New trip / edit trip. */
 function TripForm({ trip, onDone }: { trip?: Trip; onDone: (id: string) => void }) {
@@ -252,67 +248,6 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
         <span aria-hidden="true">›</span> כל הטיולים
       </button>
 
-      <section className="s-card t-hero" aria-labelledby="trip-title">
-        <div className="t-hero-head">
-          <div>
-            <h2 id="trip-title">{trip.name}</h2>
-            {(tripDates(trip) || trip.ended) && (
-              <p className="t-hero-sub">
-                {tripDates(trip)}
-                {trip.ended ? `${tripDates(trip) ? " · " : ""}הטיול הסתיים` : ""}
-              </p>
-            )}
-          </div>
-          {canEdit && (
-            <button type="button" className="s-text-button" onClick={() => setSheet("edit")}>
-              עריכה
-            </button>
-          )}
-        </div>
-        {trip.apart && <p className="t-hero-sub t-apart">חשבון נפרד — לא נספר בתקציב החודשי</p>}
-
-        {budget > 0 ? (
-          <>
-            <p className="s-budget-line">
-              יצא <strong>{formatMoney(summary.spent)}</strong> מתוך תקציב של {formatMoney(budget)}
-            </p>
-            <div
-              className="s-budget-track"
-              role="img"
-              aria-label={`נוצלו ${Math.round((summary.spent / budget) * 100)} אחוז מתקציב הטיול`}
-            >
-              <div
-                className="s-budget-fill"
-                data-over={isOver ? "true" : undefined}
-                style={{ width: `${Math.min(1, summary.spent / budget) * 100}%` }}
-              />
-            </div>
-            <p className="s-budget-status" data-over={isOver ? "true" : undefined}>
-              {isOver ? (
-                <>
-                  חריגה מהתקציב: <strong>{formatMoney(summary.over)}</strong>
-                </>
-              ) : (
-                <>
-                  נותר בתקציב <strong>{formatMoney(summary.left)}</strong>
-                </>
-              )}
-            </p>
-          </>
-        ) : (
-          <p className="s-budget-line">
-            יצא <strong>{formatMoney(summary.spent)}</strong>
-            {summary.count > 0 && ` · ${summary.count === 1 ? "הוצאה אחת" : `${summary.count} הוצאות`}`}
-          </p>
-        )}
-        {trip.saved ? (
-          <p className="t-saved">
-            שמנו בצד <strong>{formatMoney(trip.saved)}</strong>
-            {budget > 0 ? ` מתוך ${formatMoney(budget)}` : ""}
-          </p>
-        ) : null}
-      </section>
-
       {canEdit && doubtful.length > 0 && (
         <button type="button" className="s-warn t-doubles" onClick={() => setSheet("doubles")}>
           <span>
@@ -324,95 +259,132 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack: () => void }) {
         </button>
       )}
 
-      {canEdit && <TripCheck trip={trip} receipts={allReceipts} />}
+      {canEdit && <TripCheck trip={trip} receipts={allReceipts} part="ask" />}
 
-      <TripDocs trip={trip} canEdit={canEdit} receipts={receipts} onOpenReceipt={setOpenReceipt} />
-
-      {canEdit && (
-        <>
-          <div className="s-row-2">
-            <button type="button" className="s-big-action s-big-out" onClick={() => setSheet("expense")}>
-              <span aria-hidden="true">−</span> הוצאה בטיול
-            </button>
-            <ScanReceipt className="s-big-action" tripId={trip.id} tripApart={trip.apart} currency={trip.currency} />
-          </div>
-          <ScanReceipt
-            className="s-link-row"
-            source="files"
-            label={
-              <>
-                קבלה שכבר צולמה — מהגלריה או מקובץ
-                <span aria-hidden="true">‹</span>
-              </>
-            }
-            tripId={trip.id}
-            tripApart={trip.apart}
-            currency={trip.currency}
-          />
-          <TripImport trip={trip} />
-        </>
-      )}
-
-      {summary.byCategory.length > 0 && (
-        <section className="s-card s-summary" aria-labelledby="trip-split-title">
-          <header className="s-card-header">
-            <h2 id="trip-split-title">לאן הלך הכסף בטיול</h2>
-          </header>
-          <ul className="s-bars">
-            {summary.byCategory.map((row) => (
-              <li key={row.category}>
-                <div className="s-bar-text">
-                  <span>{row.category}</span>
-                  <span className="s-summary-amount">
-                    <strong>{formatMoney(row.total)}</strong>
-                    <span className="s-summary-share">{Math.round(row.share * 100)}%</span>
-                  </span>
+      <div className="t-cols">
+        <div>
+          <article className="t-folder" aria-labelledby="trip-title">
+            <p className="t-tab">
+              {tripTab(trip, todayIso())}
+              {trip.ended && (trip.startDate || trip.endDate) ? " · הסתיים" : ""}
+            </p>
+            <div className="t-hero">
+              <div className="t-hero-head">
+                <h2 id="trip-title">{trip.name}</h2>
+                {canEdit && (
+                  <button type="button" onClick={() => setSheet("edit")}>
+                    עריכה
+                  </button>
+                )}
+              </div>
+              <p>{budget === 0 ? "יצא בטיול" : isOver ? "חריגה מהתקציב" : "נשאר בתקציב"}</p>
+              <p className="t-amount" data-over={isOver ? "true" : undefined}>
+                {formatMoney(budget === 0 ? summary.spent : isOver ? summary.over : summary.left)}
+              </p>
+              {budget > 0 ? (
+                <p>
+                  יצא <strong>{formatMoney(summary.spent)}</strong> מתוך <strong>{formatMoney(budget)}</strong>
+                </p>
+              ) : (
+                summary.count > 0 && <p>{summary.count === 1 ? "הוצאה אחת" : `${summary.count} הוצאות`}</p>
+              )}
+              {trip.saved ? (
+                <p>
+                  שמנו בצד <strong>{formatMoney(trip.saved)}</strong>
+                </p>
+              ) : null}
+              {trip.apart && <p>חשבון נפרד — לא נספר בתקציב החודשי</p>}
+              {budget > 0 && (
+                <div className="t-meter" role="img" aria-label={`נוצלו ${Math.round((summary.spent / budget) * 100)} אחוז מתקציב הטיול`}>
+                  <div data-over={isOver ? "true" : undefined} style={{ width: `${isOver ? 100 : (summary.left / budget) * 100}%` }} />
                 </div>
-                <div className="s-bar-track" aria-hidden="true">
-                  <div className="s-bar-fill" style={{ width: `${Math.max(2, row.share * 100)}%` }} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section className="s-card">
-        <header className="s-card-header">
-          <h2>הוצאות הטיול</h2>
-          <span className="s-count">{items.length}</span>
-        </header>
-        {items.length === 0 ? (
-          <p className="s-calm">עוד אין הוצאות בטיול. אפשר להוסיף, לסרוק קבלה או לשייך הוצאה מתדפיס.</p>
-        ) : (
-          <ul className="s-list">
-            {items.map((item) => (
-              <li key={item.id}>
-                <button type="button" className="s-row s-row-button" onClick={() => setSelected(item)}>
-                  <span className="s-row-main">
-                    <span className="s-row-title">
-                      {item.title}
-                      {receiptOf(item.id) && (
-                        <span className="s-has-receipt" role="img" aria-label="יש קבלה">
-                          <Icon name="receipt" size={14} />
-                        </span>
-                      )}
-                    </span>
-                    <span className="s-row-sub">
-                      {item.tripCategory ?? "אחר"} · {formatFriendlyDate(item.date)}
-                      {item.foreign ? ` · ${formatForeign(item.foreign.amount, item.foreign.currency)}` : ""}
-                    </span>
-                  </span>
-                  <span className="s-money-amount" data-type="expense">
-                    {formatSigned("−", item.amount)}
-                  </span>
+              )}
+            </div>
+            <TripDocs trip={trip} canEdit={canEdit} receipts={receipts} onOpenReceipt={setOpenReceipt} />
+            {canEdit && (
+              <div className="m-front">
+                <button type="button" className="m-action" onClick={() => setSheet("expense")}>
+                  <span aria-hidden="true">−</span> הוצאה בטיול
                 </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <p className="s-hint s-center">{trip.apart ? "הטיול הוא חשבון נפרד: ההוצאות והקבלות שלו מופיעות רק כאן." : "כל הוצאה בטיול נספרת פעם אחת — גם בכספים של החודש שבו היא נרשמה."}</p>
+                <ScanReceipt className="m-action m-scan" tripId={trip.id} tripApart={trip.apart} currency={trip.currency} />
+              </div>
+            )}
+          </article>
+
+          {canEdit && (
+            <div className="t-links">
+              <ScanReceipt
+                className="s-link-row"
+                source="files"
+                label={
+                  <>
+                    <Icon name="receipt" />
+                    קבלה מהגלריה או מקובץ
+                    <span aria-hidden="true">‹</span>
+                  </>
+                }
+                tripId={trip.id}
+                tripApart={trip.apart}
+                currency={trip.currency}
+              />
+              <TripImport trip={trip} />
+              <TripCheck trip={trip} receipts={allReceipts} part="link" />
+            </div>
+          )}
+        </div>
+
+        <div>
+          {summary.byCategory.length > 0 && (
+            <section className="t-list" aria-labelledby="trip-split-title">
+              <h2 id="trip-split-title">לאן הלך הכסף בטיול</h2>
+              <ul>
+                {summary.byCategory.map((row) => (
+                  <li key={row.category} className="t-line">
+                    <span className="t-line-main">{row.category}</span>
+                    <strong>{formatMoney(row.total)}</strong>
+                    <span className="t-share">{Math.round(row.share * 100)}%</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section className="t-list">
+            <h2>
+              הוצאות הטיול {items.length > 0 && <small>{items.length}</small>}
+            </h2>
+            {items.length === 0 ? (
+              <p>עוד אין הוצאות בטיול. אפשר להוסיף, לסרוק קבלה או לשייך הוצאה מתדפיס.</p>
+            ) : (
+              <ul>
+                {items.map((item) => (
+                  <li key={item.id}>
+                    <button type="button" className="t-line s-row-button" onClick={() => setSelected(item)}>
+                      <span className="t-line-main">
+                        <span className="s-row-title">
+                          {item.title}
+                          {receiptOf(item.id) && (
+                            <span className="s-has-receipt" role="img" aria-label="יש קבלה">
+                              <Icon name="receipt" size={14} />
+                            </span>
+                          )}
+                        </span>
+                        <small className="s-row-sub">
+                          {item.tripCategory ?? "אחר"} · {formatFriendlyDate(item.date)}
+                          {item.foreign ? ` · ${formatForeign(item.foreign.amount, item.foreign.currency)}` : ""}
+                        </small>
+                      </span>
+                      <strong>{formatMoney(item.amount)}</strong>
+                      <span aria-hidden="true">‹</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="t-note">{trip.apart ? "הטיול הוא חשבון נפרד: ההוצאות והקבלות שלו מופיעות רק כאן." : "כל הוצאה בטיול נספרת פעם אחת — גם בכספים של החודש שבו היא נרשמה."}</p>
+          </section>
+        </div>
+      </div>
 
       <Sheet open={sheet === "expense"} title={`הוצאה ב${trip.name}`} onClose={() => setSheet(null)}>
         {sheet === "expense" && <TripExpenseForm tripId={trip.id} currency={trip.currency} apart={trip.apart} onDone={() => setSheet(null)} />}
@@ -641,70 +613,64 @@ export default function TripsScreen() {
     window.scrollTo({ top: 0 });
   }
 
-  const sorted = sortTrips(trips);
+  const today = todayIso();
   const current = openId ? trips.find((trip) => trip.id === openId) : undefined;
   if (current) return <TripDetail trip={current} onBack={() => open(null)} />;
 
-  const active = sorted.filter((trip) => !trip.ended);
-  const past = sorted.filter((trip) => trip.ended);
+  const active = openTrips(trips, today);
+  const past = sortTrips(trips).filter((trip) => trip.ended);
 
-  const row = (trip: Trip) => {
+  const folder = (trip: Trip, look: "lit" | "wood" | "past") => {
     const summary = tripSummary(trip, transactions);
-    const sub = trip.budget
-      ? summary.over > 0
-        ? `חריגה של ${formatMoney(summary.over)}`
-        : `נותר בתקציב ${formatMoney(summary.left)}`
-      : `יצא ${formatMoney(summary.spent)}`;
+    const over = summary.over > 0;
     return (
-      <li key={trip.id}>
-        <button type="button" className="s-row s-row-button" onClick={() => open(trip.id)}>
-          <span className="s-row-main">
-            <span className="s-row-title">{trip.name}</span>
-            <span className="s-row-sub">{[tripDates(trip), sub].filter(Boolean).join(" · ")}</span>
+      <li key={trip.id} className="t-file" data-look={look}>
+        <button type="button" onClick={() => open(trip.id)}>
+          <span className="t-tab">{tripTab(trip, today)}</span>
+          <span className="t-file-body">
+            <span className="t-file-main">
+              <strong>{trip.name}</strong>
+              <span>{summary.spent === 0 ? "עוד לא יצא כלום" : trip.budget ? `יצא ${formatMoney(summary.spent)}` : summary.count === 1 ? "הוצאה אחת" : `${summary.count} הוצאות`}</span>
+            </span>
+            {(trip.budget || summary.spent > 0) && (
+              <span className="t-file-sum" data-over={over ? "true" : undefined}>
+                <span>{!trip.budget ? "יצא" : over ? "חריגה" : "נשאר"}</span>
+                <strong>{formatMoney(!trip.budget ? summary.spent : over ? summary.over : summary.left)}</strong>
+              </span>
+            )}
           </span>
-          <span className="s-money-amount">{formatMoney(summary.spent)}</span>
-          <span className="h-line-chevron" aria-hidden="true">‹</span>
         </button>
       </li>
     );
   };
 
   return (
-    <div className="s-stack">
-      <p className="s-intro">תקציב לכל טיול, וכל ההוצאות שלו במקום אחד — מהזמנת הלינה ועד הגלידה בדרך.</p>
+    <div className="s-stack t-trips">
       {access === "edit" && (
-        <button type="button" className="s-big-action s-wide" onClick={() => setCreating(true)}>
-          <Icon name="plane" /> טיול חדש
+        <button type="button" className="t-new" onClick={() => setCreating(true)}>
+          <span aria-hidden="true">+</span> טיול חדש
         </button>
       )}
 
-      {trips.length === 0 ? (
-        <section className="s-card">
-          <Empty
-            icon="🧳"
-            title="עוד אין טיולים"
-            text="יוצרים טיול, מגדירים תקציב אם רוצים, ומוסיפים או סורקים הוצאות. ההוצאות נספרות גם בכספים של החודש — פעם אחת."
-          />
+      {trips.length === 0 && (
+        <div className="t-folder t-none">
+          <p className="t-tab">הטיול הראשון</p>
+          <div className="t-hero">
+            <h2>עוד אין טיולים</h2>
+            <p>יוצרים טיול, מגדירים תקציב אם רוצים, ומוסיפים או סורקים הוצאות. ההוצאות נספרות גם בכספים של החודש — פעם אחת.</p>
+          </div>
+        </div>
+      )}
+      {active.length > 0 && (
+        <ul className="t-pile" aria-label="טיולים פעילים">
+          {active.map((trip, index) => folder(trip, index === 0 ? "lit" : "wood"))}
+        </ul>
+      )}
+      {past.length > 0 && (
+        <section className="t-past">
+          <h2>טיולים קודמים</h2>
+          <ul className="t-pile">{past.map((trip) => folder(trip, "past"))}</ul>
         </section>
-      ) : (
-        <>
-          {active.length > 0 && (
-            <section className="s-card">
-              <header className="s-card-header">
-                <h2>טיולים פעילים</h2>
-              </header>
-              <ul className="s-list">{active.map(row)}</ul>
-            </section>
-          )}
-          {past.length > 0 && (
-            <section className="s-card">
-              <header className="s-card-header">
-                <h2>טיולים קודמים</h2>
-              </header>
-              <ul className="s-list">{past.map(row)}</ul>
-            </section>
-          )}
-        </>
       )}
 
       <Sheet open={creating} title="טיול חדש" onClose={() => setCreating(false)}>

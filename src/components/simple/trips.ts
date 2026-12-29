@@ -211,6 +211,33 @@ export function withTripChoice(item: FinanceTransaction, apart: boolean | undefi
 }
 
 /** Active trips first (newest first), then trips that ended. */
+const dayMonth = (iso: string) => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}`;
+const monthName = new Intl.DateTimeFormat("he-IL", { month: "long" });
+
+/** The dates on a trip's tab: "28 עד 31 בדצמבר". A past year is written, this year is not. */
+export function tripTab(trip: Pick<Trip, "startDate" | "endDate" | "ended">, today: string): string {
+  const { startDate: start, endDate: end } = trip;
+  const only = start || end;
+  if (!only) return trip.ended ? "הסתיים" : "בלי תאריכים";
+  const last = end || only;
+  const year = last < today && last.slice(0, 4) !== today.slice(0, 4) ? last.slice(0, 4) : "";
+  const full = (iso: string) => `ב${monthName.format(new Date(`${iso}T12:00:00`))}${year ? ` ${year}` : ""}`;
+  if (!start) return `עד ${Number(last.slice(8, 10))} ${full(last)}`;
+  if (!end) return `מ־${Number(start.slice(8, 10))} ${full(start)}`;
+  if (start === end) return `${Number(start.slice(8, 10))} ${full(start)}`;
+  if (start.slice(0, 7) === end.slice(0, 7)) return `${Number(start.slice(8, 10))} עד ${Number(end.slice(8, 10))} ${full(end)}`;
+  return `${dayMonth(start)} עד ${dayMonth(end)}${year ? `.${year}` : ""}`;
+}
+
+/** Open trips as they lie in the pile: the one happening now or next on top, then the later ones, then those with no date or already over. */
+export function openTrips(trips: Trip[], today: string): Trip[] {
+  const waits = (trip: Trip) => Boolean(trip.startDate || trip.endDate) && (trip.endDate || trip.startDate || "") >= today;
+  const from = (trip: Trip) => trip.startDate || trip.endDate || trip.createdAt;
+  return trips
+    .filter((trip) => !trip.ended)
+    .sort((a, b) => Number(waits(b)) - Number(waits(a)) || (waits(a) ? from(a).localeCompare(from(b)) : from(b).localeCompare(from(a))));
+}
+
 export function sortTrips(trips: Trip[]): Trip[] {
   return [...trips].sort(
     (a, b) =>
