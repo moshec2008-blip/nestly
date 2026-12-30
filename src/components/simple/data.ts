@@ -38,6 +38,9 @@ export function useMyName() {
   );
 }
 
+/** Takes back exactly what was just added, and nothing else the family did meanwhile. Null: it was not saved. */
+export type Undo = (() => void) | null;
+
 export type ShoppingRegular = {
   id: string;
   title: string;
@@ -214,14 +217,17 @@ export function useShopping() {
   const me = useMyName();
 
   const add = useCallback(
-    (title: string, quantity = 1, unit: Unit = "unit") => {
+    (title: string, quantity = 1, unit: Unit = "unit"): Undo => {
       const clean = title.trim();
-      if (!clean) return;
-      mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) => {
+      if (!clean) return null;
+      const id = createUuid();
+      let before: ShoppingItem | undefined;
+      const saved = mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) => {
         // Re-adding something already on the list just brings it back.
         const existing = current.find(
           (item) => item.title.trim() === clean
         );
+        before = existing;
         if (existing) {
           return current.map((item) =>
             item.id === existing.id
@@ -237,7 +243,7 @@ export function useShopping() {
         }
         return [
           {
-            id: createUuid(),
+            id,
             listName: "סופר",
             title: clean,
             quantity: String(quantity),
@@ -251,6 +257,13 @@ export function useShopping() {
           ...current,
         ];
       });
+      if (!saved) return null;
+      return () =>
+        void mutate<ShoppingItem>(storageKeys.shopping, isShoppingItem, (current) =>
+          before
+            ? current.map((item) => (item.id === before?.id ? before : item))
+            : current.filter((item) => item.id !== id)
+        );
     },
     [me]
   );
@@ -404,12 +417,15 @@ export function useMoney() {
   );
 
   const add = useCallback(
-    (input: MoneyInput) => {
-      if (!(input.amount > 0)) return;
-      mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => [
-        ...toTransactions(input, "manual"),
-        ...current,
-      ]);
+    (input: MoneyInput): Undo => {
+      if (!(input.amount > 0)) return null;
+      const added = toTransactions(input, "manual");
+      if (!mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) => [...added, ...current])) return null;
+      const ids = new Set(added.map((item) => item.id));
+      return () =>
+        void mutate<FinanceTransaction>(storageKeys.finance, isFinanceTransaction, (current) =>
+          current.filter((item) => !ids.has(item.id))
+        );
     },
     []
   );
@@ -480,12 +496,13 @@ export function useTasks() {
   const me = useMyName();
 
   const add = useCallback(
-    (input: TaskInput) => {
+    (input: TaskInput): Undo => {
       const clean = input.title.trim();
-      if (!clean) return;
-      mutate<FamilyTask>(storageKeys.tasks, isFamilyTask, (current) => [
+      if (!clean) return null;
+      const id = createUuid();
+      const saved = mutate<FamilyTask>(storageKeys.tasks, isFamilyTask, (current) => [
         {
-          id: createUuid(),
+          id,
           title: clean,
           description: "",
           owner: input.owner,
@@ -500,6 +517,9 @@ export function useTasks() {
         },
         ...current,
       ]);
+      if (!saved) return null;
+      return () =>
+        void mutate<FamilyTask>(storageKeys.tasks, isFamilyTask, (current) => current.filter((task) => task.id !== id));
     },
     [me]
   );

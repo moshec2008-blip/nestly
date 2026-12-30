@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
   EXPENSE_CATEGORIES,
@@ -8,31 +7,60 @@ import {
   INCOME_CATEGORIES,
   useMoney,
   useMyName,
+  useRegulars,
   useShopping,
   useTasks,
+  type Undo,
 } from "@/components/simple/data";
-import { addDays, formatFriendlyDate, formatMoney, todayIso } from "@/components/simple/format";
+import { addDays, formatFriendlyDate, formatMoney, formatMoneyExact, todayIso } from "@/components/simple/format";
 import { guessExpenseCategory, guessIncomeCategory, splitAmountLine } from "@/components/simple/categoryGuess";
 import { REFUND_CATEGORY } from "@/components/simple/moneyMath";
 import InstallmentsPicker from "@/components/simple/InstallmentsPicker";
 import { AmountField, RateLine, useCurrencyChoice } from "@/components/simple/CurrencyChoice";
 import { TRIP_MONTH_CATEGORY, guessTripCategory, tripOn, useTrips } from "@/components/simple/trips";
 import { formatForeign } from "@/components/simple/currency";
-import { Chips, Sheet, handOverSheet, leavingSheet } from "@/components/simple/ui";
+import { readQuickLine, type LineKind } from "@/components/simple/quickRead";
+import { Chips, Sheet, handOverSheet } from "@/components/simple/ui";
 import { Icon, type IconName } from "@/components/simple/icons";
 
 export const SCAN_EVENT = "nestly:scan";
 
-export type QuickAddKind = "shopping" | "expense" | "income" | "task" | "appointment";
+export type QuickAddKind = LineKind;
 
-/** "scan" is not a form: it closes this sheet and starts the receipt scan (see ScanReceipt `listen`). */
-const CHOICES: Array<{ id: QuickAddKind | "scan"; icon: IconName; label: string; hint: string }> = [
-  { id: "scan", icon: "camera", label: "סריקת קבלה", hint: "הוצאה בכספים, ומוצרים ומחירים ל״הקבועים שלנו״ — אתם מאשרים לפני שמירה" },
-  { id: "shopping", icon: "cart", label: "מוצר לקנייה", hint: "לרשימת הקניות" },
-  { id: "expense", icon: "card", label: "הוצאה", hint: "כסף שיצא" },
-  { id: "income", icon: "coins", label: "הכנסה", hint: "כסף שנכנס" },
-  { id: "task", icon: "check", label: "משימה", hint: "משהו לעשות בבית" },
-  { id: "appointment", icon: "calendar", label: "תור", hint: "עם תאריך ושעה" },
+/** What was just saved, for the strip that says so (see SavedStrip). */
+export type Saved = { text: string; href: string; undo: () => void };
+type Done = (saved?: Saved) => void;
+
+const saved = (undo: Undo, text: string, href: string): Saved | undefined => (undo ? { text, href, undo } : undefined);
+const savedProducts = (titles: string[], undos: Undo[]) =>
+  saved(
+    undos.some(Boolean) ? () => [...undos].reverse().forEach((undo) => undo?.()) : null,
+    titles.length === 1 ? `${titles[0]} ברשימת הקניות` : `${titles.length} מוצרים נוספו לקניות`,
+    "/shopping"
+  );
+const savedMoney = (undo: Undo, type: "income" | "expense", amount: number, title: string) =>
+  saved(
+    undo,
+    type === "expense" && title.trim()
+      ? `נשמרו ${formatMoneyExact(amount)} על ${title.trim()}`
+      : `${type === "expense" ? "נשמרה הוצאה" : "נשמרה הכנסה"}: ${title.trim() ? `${title.trim()}, ` : ""}${formatMoneyExact(amount)}`,
+    "/finance"
+  );
+const savedTask = (undo: Undo, kind: "task" | "appointment", title: string) =>
+  saved(undo, `${kind === "task" ? "נשמרה משימה" : "נשמר תור"}: ${title.trim()}`, "/tasks");
+
+/** One row per place in the house. "scan" is not a form: it closes this sheet and starts the receipt scan (see ScanReceipt `listen`). */
+const PLACES: Array<Array<{ id: QuickAddKind | "scan"; icon: IconName; label: string }>> = [
+  [{ id: "shopping", icon: "cart", label: "מוצר לקנייה" }],
+  [
+    { id: "expense", icon: "card", label: "הוצאה" },
+    { id: "income", icon: "coins", label: "הכנסה" },
+    { id: "scan", icon: "camera", label: "סריקת קבלה" },
+  ],
+  [
+    { id: "task", icon: "check", label: "משימה" },
+    { id: "appointment", icon: "calendar", label: "תור" },
+  ],
 ];
 
 const TITLES: Record<QuickAddKind, string> = {
@@ -43,20 +71,20 @@ const TITLES: Record<QuickAddKind, string> = {
   appointment: "תור חדש",
 };
 
-export function ShoppingForm({ onDone }: { onDone: () => void }) {
+export function ShoppingForm({ onDone }: { onDone: Done }) {
   const { add } = useShopping();
   const [text, setText] = useState("");
 
   function submit(event: FormEvent) {
     event.preventDefault();
     // Several items at once: "חלב, לחם, ביצים"
-    text
+    const titles = text
       .split(/[,\n،]+/)
       .map((part) => part.trim())
-      .filter(Boolean)
-      .forEach((part) => add(part));
+      .filter(Boolean);
+    const undos = titles.map((part) => add(part));
     setText("");
-    onDone();
+    onDone(savedProducts(titles, undos));
   }
 
   return (
@@ -83,24 +111,29 @@ export function MoneyForm({
   onDone,
   category: presetCategory,
   labels,
+  start,
 }: {
   type: "income" | "expense";
-  onDone: () => void;
+  onDone: Done;
   /** Start with this category chosen (e.g. "צדקה" from the maaser line). */
   category?: string;
   /** Wording for a special use of the form, e.g. recording a donation. */
   labels?: { placeholder: string; save: string };
+  /** What was already written in the "+" line. */
+  start?: { title: string; amount: string; day: string };
 }) {
   const { add, transactions } = useMoney();
   const categories = type === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(start?.amount ?? "");
   const [picked, setPicked] = useState<string | null>(presetCategory ?? null);
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(start?.title ?? "");
   // True while the amount box shows the number written in "on what" ("פיצה 85").
   const [amountFromTitle, setAmountFromTitle] = useState(false);
-  const [when, setWhen] = useState<"today" | "yesterday" | "other">("today");
-  const [date, setDate] = useState(todayIso());
-  const [details, setDetails] = useState(false);
+  const [when, setWhen] = useState<"today" | "yesterday" | "other">(
+    !start?.day || start.day === todayIso() ? "today" : start.day === addDays(todayIso(), -1) ? "yesterday" : "other"
+  );
+  const [date, setDate] = useState(start?.day || todayIso());
+  const [details, setDetails] = useState(Boolean(start?.amount));
   const [installments, setInstallments] = useState(1);
   const fx = useCurrencyChoice("ILS");
   const value = Number(amount.replace(/[^\d.]/g, ""));
@@ -152,7 +185,7 @@ export function MoneyForm({
     event.preventDefault();
     if (!(finalValue > 0) || !fx.ready) return;
     const { shekels, foreign } = fx.convert(finalValue);
-    add({
+    const undo = add({
       type,
       amount: shekels,
       ...(foreign ? { foreign } : {}),
@@ -163,7 +196,7 @@ export function MoneyForm({
       ...(refundOf ? { refundOf } : {}),
       ...(type === "expense" && installments > 1 ? { installments } : {}),
     });
-    onDone();
+    onDone(savedMoney(undo, type, shekels, finalTitle));
   }
 
   return (
@@ -294,18 +327,23 @@ export function MoneyForm({
 export function TaskForm({
   kind,
   onDone,
+  start,
 }: {
   kind: "task" | "appointment";
-  onDone: () => void;
+  onDone: Done;
+  /** What was already written in the "+" line. */
+  start?: { title: string; day: string; time: string };
 }) {
   const { add } = useTasks();
   const me = useMyName();
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(start?.title ?? "");
   const [when, setWhen] = useState<"none" | "today" | "tomorrow" | "other">(
-    kind === "appointment" ? "other" : "none"
+    start?.day === todayIso() ? "today"
+      : start?.day === addDays(todayIso(), 1) ? "tomorrow"
+      : start?.day || kind === "appointment" ? "other" : "none"
   );
-  const [date, setDate] = useState(todayIso());
-  const [time, setTime] = useState("");
+  const [date, setDate] = useState(start?.day || todayIso());
+  const [time, setTime] = useState(start?.time ?? "");
   const [place, setPlace] = useState("");
   const [owner, setOwner] = useState<"me" | "all">("all");
 
@@ -314,8 +352,8 @@ export function TaskForm({
     if (!title.trim()) return;
     const dueDate =
       when === "none" ? "" : when === "today" ? todayIso() : when === "tomorrow" ? addDays(todayIso(), 1) : date;
-    add({ kind, title, dueDate, time: dueDate ? time : "", place, owner: owner === "me" ? me : "" });
-    onDone();
+    const undo = add({ kind, title, dueDate, time: dueDate ? time : "", place, owner: owner === "me" ? me : "" });
+    onDone(savedTask(undo, kind, title));
   }
 
   return (
@@ -394,61 +432,260 @@ export function TaskForm({
   );
 }
 
+type Start = { title: string; amount: string; day: string; time: string };
+
+/** A typed income: its category from its words; "אחר" rather than a wrong one. */
+function incomeCategory(words: string): string {
+  if (/משכורת|שכר/.test(words)) return "משכורת";
+  if (/קצבה|קצבת/.test(words)) return "קצבה";
+  if (/מתנה/.test(words)) return "מתנה";
+  return guessIncomeCategory(words) ?? "אחר";
+}
+
+/**
+ * The "+" window: one line that understands what was written, and the six choices.
+ * The light falls on where the line would go; nothing is saved before the button is pressed.
+ */
+function Chooser({
+  onDone,
+  onOpen,
+  onScan,
+}: {
+  onDone: Done;
+  /** Opens the full form of this kind, with what was already written. */
+  onOpen: (kind: QuickAddKind, start?: Start) => void;
+  onScan: () => void;
+}) {
+  const shopping = useShopping();
+  const money = useMoney();
+  const tasks = useTasks();
+  const { regulars } = useRegulars();
+  const { trips } = useTrips();
+  // A computer starts in the line. On a phone that would open the keyboard over the choices.
+  const [keyboard] = useState(() => window.matchMedia("(pointer: fine)").matches);
+  const [active, setActive] = useState(keyboard);
+  const [text, setText] = useState("");
+  const [picked, setPicked] = useState<QuickAddKind | null>(null);
+
+  const today = todayIso();
+  const line = readQuickLine(text, {
+    today,
+    known: [...regulars, ...shopping.items].map((item) => item.title),
+    history: money.transactions,
+  });
+  const written = Boolean(text.trim());
+  const kind = written ? (picked ?? line.kind) : null;
+
+  const isMoney = kind === "expense" || kind === "income";
+  const moneyDay = line.day && line.day <= today ? line.day : today;
+  const trip = kind === "expense" ? tripOn(trips, moneyDay) : undefined;
+  const category =
+    kind === "income" ? incomeCategory(line.moneyTitle) : (guessExpenseCategory(line.moneyTitle, money.transactions) ?? "אחר");
+  const refundOf =
+    kind === "income" && category === REFUND_CATEGORY
+      ? guessExpenseCategory(line.moneyTitle.replace(/החזר|זיכוי/g, " ").trim(), money.transactions)
+      : null;
+  const taskDay = line.day || (line.time ? today : "");
+  const now = new Date();
+  const clock = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const products = line.products.filter((item) => item.title);
+
+  // Something is still missing or unusual: the button opens the full form instead of saving.
+  const needsForm =
+    isMoney
+      ? !(line.amount > 0) || line.special
+      : kind === "appointment"
+        ? !line.title || !taskDay || taskDay < today || (!line.day && line.time < clock)
+        : kind === "task" && !line.title;
+
+  const when = taskDay ? `${formatFriendlyDate(taskDay)}${line.time ? ` ב־${line.time}` : ""}` : "";
+  const details =
+    kind === "expense" || kind === "income"
+      ? [
+          categoryLabel(category) + (refundOf ? ` על ${categoryLabel(refundOf)}` : ""),
+          formatFriendlyDate(moneyDay),
+          ...(trip ? [`חלק מהטיול: ${trip.name}`] : []),
+        ].join(" · ")
+      : kind === "task" || kind === "appointment"
+        ? `${when || (kind === "task" ? "בלי תאריך" : "עוד אין תאריך")} · של כולנו`
+        : products.length > 1
+          ? `${products.length} מוצרים`
+          : "לרשימת הקניות";
+
+  const action = !kind
+    ? ""
+    : kind === "shopping"
+      ? products.length === 1
+        ? `הוספת ${products[0].title}${products[0].quantity > 1 ? ` (${products[0].quantity})` : ""} לקניות`
+        : `הוספת ${products.length} מוצרים לקניות`
+      : isMoney
+        ? needsForm
+          ? line.amount > 0 ? "המשך לפרטים" : "המשך לסכום"
+          : `${kind === "expense" ? "שמירת הוצאה" : "שמירת הכנסה"} · ${formatMoneyExact(line.amount)}`
+        : needsForm
+          ? "המשך לתאריך ושעה"
+          : `${kind === "task" ? "שמירת המשימה" : "שמירת התור"}${when ? ` · ${when}` : ""}`;
+
+  function openForm(target: QuickAddKind) {
+    onOpen(target, {
+      title: target === "expense" || target === "income" ? line.moneyTitle : line.title,
+      amount: line.amount > 0 ? String(line.amount) : "",
+      day: line.day,
+      time: line.time,
+    });
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!kind) return;
+    if (needsForm) return openForm(kind);
+    if (kind === "shopping") {
+      const undos = products.map((item) => shopping.add(item.title, item.quantity));
+      return onDone(savedProducts(products.map((item) => item.title), undos));
+    }
+    if (kind === "task" || kind === "appointment") {
+      const undo = tasks.add({ kind, title: line.title, dueDate: taskDay, time: line.time, place: "", owner: "" });
+      return onDone(savedTask(undo, kind, line.title));
+    }
+    const undo = money.add({
+      type: kind,
+      amount: line.amount,
+      title: line.moneyTitle,
+      category: trip ? TRIP_MONTH_CATEGORY : category,
+      ...(trip ? { tripId: trip.id, tripCategory: guessTripCategory(category, line.moneyTitle), outsideMonth: trip.apart } : {}),
+      date: moneyDay,
+      ...(refundOf ? { refundOf } : {}),
+    });
+    onDone(savedMoney(undo, kind, line.amount, line.moneyTitle));
+  }
+
+  function choose(id: QuickAddKind | "scan") {
+    if (id === "scan") {
+      if (!written || window.confirm("לעבור לסריקת קבלה? מה שכתבתם יימחק.")) onScan();
+    } else if (written) setPicked(id);
+    else onOpen(id);
+  }
+
+  return (
+    <form onSubmit={submit} className="q-add" data-active={active || written ? "true" : undefined}>
+      <input
+        id="quick-line"
+        className="q-line"
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          setPicked(null);
+        }}
+        onFocus={() => setActive(true)}
+        placeholder="למשל: חלב, או דלק 120"
+        aria-label="מה להוסיף"
+        aria-describedby="quick-line-says"
+        autoComplete="off"
+        autoFocus={keyboard}
+        enterKeyHint="done"
+      />
+      <div className="q-says" id="quick-line-says" aria-live="polite">
+        {!written ? (
+          active && <span className="q-hint">אפשר גם: רופא שיניים מחר 17:00</span>
+        ) : !kind ? (
+          <strong>{line.question}</strong>
+        ) : (
+          <>
+            <span>{details}</span>
+            {kind !== "shopping" && (
+              <button type="button" onClick={() => openForm(kind)}>
+                שינוי
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      <div className="q-places">
+        {PLACES.map((place) => (
+          <div key={place[0].id} className="q-place">
+            {place.map((choice) => {
+              const lit = kind === choice.id;
+              return (
+                <button
+                  key={choice.id}
+                  type="button"
+                  className="q-choice"
+                  data-kind={choice.id}
+                  data-lit={lit ? "true" : undefined}
+                  data-maybe={written && !kind && line.maybe.some((item) => item === choice.id) ? "true" : undefined}
+                  aria-pressed={written && choice.id !== "scan" ? lit : undefined}
+                  onClick={() => choose(choice.id)}
+                >
+                  <Icon name={lit ? "tick" : choice.icon} size={24} />
+                  <span className="q-choice-label">{choice.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      {(active || written) && (
+        <div className="q-go">
+          {/* Its place is kept from the start, so nothing moves under the finger while writing. */}
+          <button type="submit" className="s-primary" disabled={!kind}>
+            {action || "שמירה"}
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}
+
 export default function QuickAdd({
   mode,
   onClose,
   onChoose,
+  onSaved,
 }: {
   mode: QuickAddKind | "choose" | null;
   onClose: () => void;
   onChoose: (kind: QuickAddKind) => void;
+  onSaved: (saved: Saved) => void;
 }) {
-  const router = useRouter();
+  const [start, setStart] = useState<Start | undefined>(undefined);
 
-  function done(target: string) {
-    leavingSheet();
+  function close() {
+    setStart(undefined);
     onClose();
-    router.push(target);
+  }
+
+  /** Saved: stay on the same screen, and say what was saved. */
+  function done(result?: Saved) {
+    close();
+    if (result) onSaved(result);
   }
 
   return (
     <Sheet
       open={mode !== null}
       title={mode && mode !== "choose" ? TITLES[mode] : "מה להוסיף?"}
-      onClose={onClose}
+      onClose={close}
     >
-      {mode === "choose" && (
-        <div className="s-choice-grid">
-          {CHOICES.map((choice) => (
-            <button
-              key={choice.id}
-              type="button"
-              className="s-choice"
-              onClick={() => {
-                if (choice.id === "scan") {
-                  // The scan opens its own sheet: hand this sheet's history step over to it.
-                  handOverSheet();
-                  onClose();
-                  window.dispatchEvent(new Event(SCAN_EVENT));
-                } else onChoose(choice.id);
-              }}
-            >
-              <span className="s-choice-icon">
-                <Icon name={choice.icon} size={26} />
-              </span>
-              <span className="s-choice-label">{choice.label}</span>
-              <span className="s-choice-hint">{choice.hint}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {mode === "shopping" && <ShoppingForm onDone={() => done("/shopping")} />}
-      {(mode === "expense" || mode === "income") && (
-        <MoneyForm type={mode} onDone={() => done("/finance")} />
-      )}
-      {(mode === "task" || mode === "appointment") && (
-        <TaskForm kind={mode} onDone={() => done("/tasks")} />
-      )}
+      <div className="q-sheet">
+        {mode === "choose" && (
+          <Chooser
+            onDone={done}
+            onOpen={(kind, written) => {
+              setStart(written);
+              onChoose(kind);
+            }}
+            onScan={() => {
+              // The scan opens its own sheet: hand this sheet's history step over to it.
+              handOverSheet();
+              close();
+              window.dispatchEvent(new Event(SCAN_EVENT));
+            }}
+          />
+        )}
+        {mode === "shopping" && <ShoppingForm onDone={done} />}
+        {(mode === "expense" || mode === "income") && <MoneyForm type={mode} onDone={done} start={start} />}
+        {(mode === "task" || mode === "appointment") && <TaskForm kind={mode} onDone={done} start={start} />}
+      </div>
     </Sheet>
   );
 }

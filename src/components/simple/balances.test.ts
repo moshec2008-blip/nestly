@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarizeBalances } from "./balances";
+import { ledgerPages, loanProgress, summarizeBalances } from "./balances";
 import type { LoanEntry } from "./loans";
 import type { Asset, Debt, Loan, WealthItem } from "./wealth";
 
@@ -49,5 +49,27 @@ describe("summarizeBalances", () => {
 
   it("a debt we owe counts as owed by us", () => {
     expect(summarizeBalances([debt("אמא", 800, { direction: "we-owe" })], []).weOwe).toBe(800);
+  });
+});
+
+describe("the ledger's pages", () => {
+  it("keeps people apart from the bank, by who owes whom", () => {
+    const pages = ledgerPages(summarizeBalances([loan(200000)], [entry("lent", "דוד", 450), entry("borrowed", "גמ״ח", 3000)]).rows);
+    expect(pages.toUs.map((row) => row.name)).toEqual(["דוד"]);
+    expect(pages.fromUs.map((row) => row.name)).toEqual(["גמ״ח"]);
+    expect(pages.bank.map((row) => row.name)).toEqual(["משכנתא"]);
+  });
+
+  it("a settled person with an expected repayment goes to the expected side", () => {
+    const expected: LoanEntry = { ...entry("expected", "יוסף", 500), direction: "from-us" };
+    const pages = ledgerPages(summarizeBalances([], [expected]).rows);
+    expect(pages.fromUs).toHaveLength(1);
+    expect(pages.toUs).toHaveLength(0);
+  });
+
+  it("shows how much of a loan was repaid only when it is known", () => {
+    expect(loanProgress({ amount: 750, originalAmount: 1000 })).toEqual({ repaid: 250, original: 1000, percent: 25 });
+    expect(loanProgress({ amount: 750 })).toBeNull();
+    expect(loanProgress({ amount: 1000, originalAmount: 1000 })).toBeNull();
   });
 });

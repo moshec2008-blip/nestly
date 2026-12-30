@@ -23,15 +23,14 @@ const check = (ok, label, extra = '') => { if (!ok) fails++; console.log(`${ok ?
     const v = await p.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21aa'] })).violations.map((x) => x.id + ' x' + x.nodes.length));
     check(v.length === 0, `axe ${label}`, v.join(' | ')); };
 
-  // 1. The central "+": scan first.
+  // 1. The central "+".
   await p.goto('http://localhost:3100/', { waitUntil: 'networkidle' }); await p.waitForTimeout(400);
-  await p.click('button.s-tab-add'); await p.waitForSelector('.s-choice-grid');
-  const choices = (await p.locator('.s-choice-label').allInnerTexts()).map((t) => t.trim());
-  check(choices[0] === 'סריקת קבלה' && choices.length === 6, 'the "+" lists the scan first', choices.join(' / '));
-  check(/הקבועים שלנו/.test(await p.locator('.s-choice').first().innerText()), 'and says in a few words it also updates the regulars');
+  await p.click('button.s-tab-add'); await p.waitForSelector('.q-places');
+  const choices = (await p.locator('.q-choice-label').allInnerTexts()).map((t) => t.trim());
+  check(choices.includes('סריקת קבלה') && choices.length === 6, 'the "+" lists the scan among its six choices', choices.join(' / '));
   await p.waitForTimeout(500); await a11y('the + sheet');
   await p.screenshot({ path: __dirname + '/out/nav-plus.png' });
-  await p.locator('.s-choice').first().click(); await p.waitForTimeout(400);
+  await p.locator('.q-choice[data-kind="scan"]').click(); await p.waitForTimeout(400);
   check(await p.locator('input[capture]').count() > 0 && await p.locator('.s-sheet:has-text("מה להוסיף?")').count() === 0, 'it closes the "+" sheet and starts the scan');
   await pick();
   const outcomes = (await p.locator('.s-outcomes li').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '));

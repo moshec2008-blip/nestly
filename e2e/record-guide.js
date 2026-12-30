@@ -34,7 +34,7 @@ const OUT = __dirname + '/out/rec';
   // 0-5s
   await cap('קניתם בסופר? סרקו את הקבלה'); await p.waitForTimeout(1500);
   await tap(p.locator('button.s-tab-add')); await p.waitForTimeout(1600);
-  await tap(p.locator('.s-choice:has-text("סריקת קבלה")')); 
+  await tap(p.locator('.q-choice[data-kind="scan"]')); 
   // 5-14s
   await p.waitForSelector('.s-sheet .s-amount input', { timeout: 15000 }); await p.waitForTimeout(500);
   await cap('Nestly מציעה. אתם בודקים ומאשרים'); await p.waitForTimeout(3200);

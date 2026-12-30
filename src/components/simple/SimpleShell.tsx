@@ -12,11 +12,12 @@ import AppLockSetting from "@/components/settings/AppLockSetting";
 import { Icon } from "@/components/simple/icons";
 import { Sheet } from "@/components/simple/ui";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useFamily } from "@/components/auth/AuthSessionProvider";
 import { FeedbackInbox, FeedbackSheet, useIsAppAdmin, useUnreadReplies } from "@/components/simple/Feedback";
 import NotificationsSheet from "@/components/simple/NotificationsSheet";
-import QuickAdd, { SCAN_EVENT, type QuickAddKind } from "@/components/simple/QuickAdd";
+import QuickAdd, { SCAN_EVENT, type QuickAddKind, type Saved } from "@/components/simple/QuickAdd";
+import SavedStrip from "@/components/simple/SavedStrip";
 import GuideVideo, { GUIDE_TRY_KEY, GUIDE_VIDEO_READY, openGuide } from "@/components/simple/GuideVideo";
 import ScanReceipt from "@/components/simple/ScanReceipt";
 import Tour, { resetTours, type TourId } from "@/components/simple/Tour";
@@ -208,6 +209,8 @@ export default function SimpleShell({
   }, [session]);
   const [lockOpen, setLockOpen] = useState(false);
   const [quickAdd, setQuickAdd] = useState<QuickAddKind | "choose" | null>(null);
+  const [saved, setSaved] = useState<Saved | null>(null);
+  const hideSaved = useCallback(() => setSaved(null), []);
 
   // Screens can open the central add sheet on a specific form (e.g. from home).
   useEffect(() => {
@@ -487,7 +490,8 @@ export default function SimpleShell({
       {isAdmin && <FeedbackInbox open={inboxOpen} onClose={() => setInboxOpen(false)} />}
       <ScanReceipt className="s-scan-listener" listen />
       <GuideVideo />
-      <QuickAdd mode={quickAdd} onClose={() => setQuickAdd(null)} onChoose={setQuickAdd} />
+      <QuickAdd mode={quickAdd} onClose={() => setQuickAdd(null)} onChoose={setQuickAdd} onSaved={setSaved} />
+      <SavedStrip saved={saved} onHide={hideSaved} />
     </div>
   );
 }

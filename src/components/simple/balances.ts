@@ -83,3 +83,23 @@ export function summarizeBalances(items: WealthItem[], entries: LoanEntry[]): Ba
     maybeDuplicates,
   };
 }
+
+/** The pages of the family ledger: people apart from the bank, so a mortgage does not bury a friend. */
+export function ledgerPages(rows: BalanceRow[]) {
+  const people = rows.filter((row) => row.source !== "loan");
+  // A row can be settled and still have a repayment expected; it goes to the side that is expected.
+  const side = (row: BalanceRow) => row.balance || row.expected;
+  return {
+    toUs: people.filter((row) => side(row) >= 0),
+    fromUs: people.filter((row) => side(row) < 0),
+    bank: rows.filter((row) => row.source === "loan"),
+  };
+}
+
+/** How much of a loan was repaid. Null when the original amount is not known, or nothing was repaid yet. */
+export function loanProgress(loan: Pick<Loan, "amount" | "originalAmount">): { repaid: number; original: number; percent: number } | null {
+  const original = loan.originalAmount ?? 0;
+  const repaid = round(original - loan.amount);
+  if (repaid <= 0) return null;
+  return { repaid, original, percent: (repaid / original) * 100 };
+}
