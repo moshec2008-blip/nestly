@@ -70,3 +70,19 @@ describe("refineImportedCategory", () => {
     expect(refineImportedCategory("דלק סונול", "אחר", [])).toBe("רכב");
   });
 });
+
+describe("expenses of a trip do not teach the everyday category", () => {
+  const onTrip = (title: string, date: string) => ({ ...tx(title, "טיולים", date), tripId: "t1", tripCategory: "תחבורה" }) as FinanceTransaction;
+  it("fuel bought on a trip is still fuel afterwards", () => {
+    expect(guessExpenseCategory("דלק", [onTrip("דלק", "2026-12-20")])).toBe("רכב");
+  });
+  it("goes back to the last ordinary choice", () => {
+    expect(guessExpenseCategory("פז", [tx("פז", "חשבונות", "2026-11-01"), onTrip("פז", "2026-12-20")])).toBe("חשבונות");
+  });
+  it("keeps a trips category the family chose itself", () => {
+    expect(guessExpenseCategory("צימר", [tx("צימר", "טיולים")])).toBe("טיולים");
+  });
+  it("is not learned by a refund's or a statement's line either", () => {
+    expect(refineImportedCategory("דלק סונול", "רכב", [onTrip("דלק סונול", "2026-12-20")])).toBe("רכב");
+  });
+});

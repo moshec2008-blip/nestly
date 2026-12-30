@@ -56,3 +56,8 @@ describe("readQuickLine", () => {
     expect(read("קרמבו", ["קרמבו"]).kind).toBe("shopping");
   });
 });
+
+it("a name paid for only on a trip is still known as an expense", () => {
+  const past = { id: "a", title: "קרמבו", category: "טיולים", amount: 20, type: "expense", date: "2026-12-20", status: "done", tripId: "t1" } as FinanceTransaction;
+  expect(read("קרמבו 20", [], [past]).kind).toBe("expense");
+});

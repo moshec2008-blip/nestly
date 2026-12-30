@@ -1,5 +1,5 @@
 import type { FinanceTransaction } from "@/data/finance";
-import { familyCategory, keywordCategory, splitAmountLine } from "@/components/simple/categoryGuess";
+import { keywordCategory, paidBefore, splitAmountLine } from "@/components/simple/categoryGuess";
 import { startsLikeProduct } from "@/components/simple/departments";
 import { addDays, parseIsoDate, toIsoDate } from "@/components/simple/format";
 
@@ -140,16 +140,17 @@ export function readQuickLine(
   if (APPOINTMENT.test(title) && !(amount > 0 && !time && !later)) return result("appointment");
   if (time) return result("appointment");
 
-  const category = familyCategory(moneyTitle, history) ?? keywordCategory(moneyTitle);
+  const paid = paidBefore(moneyTitle, history);
+  const spending = paid || Boolean(keywordCategory(moneyTitle));
   if (amount > 0) {
     if (later) return result(null, ["expense", "task"], "כבר שילמתם, או לעשות?");
-    if (product && !familyCategory(moneyTitle, history)) {
+    if (product && !paid) {
       return result(null, ["shopping", "expense"], "לקנות, או כבר שילמתם?");
     }
-    return category ? result("expense") : result(null, ["expense", "income"], "זו הוצאה או הכנסה?");
+    return spending ? result("expense") : result(null, ["expense", "income"], "זו הוצאה או הכנסה?");
   }
   if (product) return result("shopping");
   if (later) return result("task");
-  if (category) return result(null, ["expense", "task"], "כבר שילמתם, או לעשות?");
+  if (spending) return result(null, ["expense", "task"], "כבר שילמתם, או לעשות?");
   return result(null, ["shopping", "task"], "לקנות, או לעשות?");
 }
