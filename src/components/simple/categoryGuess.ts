@@ -21,14 +21,23 @@ const WORDS: Array<[string, RegExp]> = [
   ["הלוואות", /הלוואה|החזר הלוואה|גמ"ח|גמח/],
 ];
 
-/** What the family chose before for the same business (most recent), or null. */
+/**
+ * What the family chose before for the same business (most recent), or null.
+ * An expense of a trip is always filed under "טיולים", so it says nothing about ordinary days.
+ */
 export function familyCategory(title: string, history: FinanceTransaction[]): string | null {
   const key = businessKey(title);
   if (!key) return null;
   const past = history
-    .filter((item) => item.type === "expense" && businessKey(item.title) === key)
+    .filter((item) => item.type === "expense" && !item.tripId && businessKey(item.title) === key)
     .sort((a, b) => b.date.localeCompare(a.date))[0];
   return past?.category ?? null;
+}
+
+/** Was there ever an expense with this name, on a trip or not? */
+export function paidBefore(title: string, history: FinanceTransaction[]): boolean {
+  const key = businessKey(title);
+  return Boolean(key) && history.some((item) => item.type === "expense" && businessKey(item.title) === key);
 }
 
 /** A category from common words, or null. */
