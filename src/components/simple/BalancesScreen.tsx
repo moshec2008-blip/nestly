@@ -5,7 +5,9 @@ import { useEffect, useState } from "react";
 import { useMyName } from "@/components/simple/data";
 import { addDays, formatMoney, todayIso } from "@/components/simple/format";
 import { Empty, Sheet } from "@/components/simple/ui";
-import { summarizeBalances, type BalanceRow } from "@/components/simple/balances";
+import { Icon } from "@/components/simple/icons";
+import { RecordChoice } from "@/components/simple/RecordChoice";
+import { ledgerPages, loanProgress, summarizeBalances, type BalanceRow } from "@/components/simple/balances";
 import { useLoans, formatLoanDate, formatShekels, knownMethods, type LoanEntry } from "@/components/simple/loans";
 import { downloadLoansReport } from "@/components/simple/loansReport";
 import {
@@ -34,6 +36,15 @@ import {
 } from "@/components/simple/WealthScreen";
 import { PaidForm, PersonDetail, Wizard, blankDraft, draftOf, type Draft, type Step } from "@/components/simple/LoansScreen";
 
+const DAY_MONTH = new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long" });
+const DAY_MONTH_YEAR = new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long", year: "numeric" });
+
+/** "10 בנובמבר", with the year when it is not this one. */
+function dayMonth(iso: string) {
+  const day = iso.slice(0, 10);
+  return (day.slice(0, 4) === todayIso().slice(0, 4) ? DAY_MONTH : DAY_MONTH_YEAR).format(new Date(`${day}T12:00:00`));
+}
+
 type View =
   | { type: "new" }
   | { type: "wizard"; draft: Draft; step: Step; editing: boolean }
@@ -50,8 +61,8 @@ type View =
 
 /**
  * "יתרות וחובות": what we have, what we are owed and what we owe, on one screen.
- * Accounts and savings above; below, everyone and every body we have a balance
- * with, from the ledger, the older private debts and the bank loans.
+ * A family ledger: the totals on the cover, then a page for accounts, a page for
+ * people (from the loans ledger and the older private debts) and one for the bank.
  */
 export default function BalancesScreen() {
   const access = useModuleAccess("wealth", "none");
@@ -80,7 +91,7 @@ export default function BalancesScreen() {
 
   const summary = summarizeBalances(items, entries);
   const assets = items.filter((item): item is Asset => item.kind === "asset");
-  const staleCount = assets.filter((asset) => isStale(asset.updatedAt)).length;
+  const pages = ledgerPages(summary.rows);
   const close = () => setView(null);
   const startWizard = (choice: Draft["choice"], person = "", step: Step = "person") =>
     setView({ type: "wizard", draft: { ...blankDraft(person), choice }, step, editing: false });
@@ -116,117 +127,153 @@ export default function BalancesScreen() {
     : view?.type === "loanPayment" && loan ? `החזר על ${loan.title}`
     : "";
 
-  const empty = assets.length === 0 && summary.rows.length === 0 && summary.maybeDuplicates.length === 0;
-
   return (
     <div className="s-stack">
-      <section className="w-hero" aria-label="סיכום">
-        <p className="w-hero-label">מה יש לנו</p>
-        <p className="w-hero-amount">{formatMoney(summary.assets)}</p>
-        <dl className="w-hero-grid">
-          <div>
-            <dt>חייבים לנו</dt>
-            <dd>{formatMoney(summary.owedToUs)}</dd>
+      <div className="b-book">
+        <section className="b-cover" aria-label="סיכום">
+          <div className="b-label">
+            <p>מה יש לנו, לפני החובות</p>
+            <p className="b-total">{formatMoney(summary.assets)}</p>
           </div>
-          <div>
-            <dt>אנחנו חייבים</dt>
-            <dd>{formatMoney(summary.weOwe)}</dd>
-          </div>
-        </dl>
-        {summary.monthlyRepayments > 0 && <p className="w-hero-note">החזרים חודשיים: {formatMoney(summary.monthlyRepayments)}</p>}
-      </section>
+          <dl className="b-two" data-long={Math.max(summary.owedToUs, summary.weOwe) >= 1_000_000 ? "true" : undefined}>
+            <div>
+              <Icon name="homeIn" size={28} />
+              <dt>חייבים לנו</dt>
+              <dd>{formatMoney(summary.owedToUs)}</dd>
+            </div>
+            <div>
+              <Icon name="homeOut" size={28} />
+              <dt>אנחנו חייבים</dt>
+              <dd>{formatMoney(summary.weOwe)}</dd>
+            </div>
+          </dl>
+          {(canEdit || summary.monthlyRepayments > 0) && (
+            <div className="b-act">
+              {canEdit && <button type="button" className="b-new" onClick={() => setView({ type: "new" })}>+ רישום חדש</button>}
+              {summary.monthlyRepayments > 0 && (
+                <p>החזרים לבנקים <strong>{formatMoney(summary.monthlyRepayments)} בחודש</strong></p>
+              )}
+            </div>
+          )}
+          {access === "view" && <p className="b-view">אפשר לצפות בלבד. רק מי שקיבל הרשאת עריכה יכול לשנות.</p>}
+        </section>
 
-      {access === "view" && <p className="s-hint s-center">אפשר לצפות בלבד. רק מי שקיבל הרשאת עריכה יכול לשנות.</p>}
-      {canEdit && staleCount > 0 && (
-        <p className="w-nudge" role="status">
-          {staleCount === 1 ? "מספר אחד לא עודכן" : `${staleCount} מספרים לא עודכנו`} יותר מחודש. לחיצה על שורה מעדכנת אותה.
-        </p>
-      )}
-      {empty && <Empty icon="⚖️" title="יתרות וחובות" text="חשבונות וחסכונות, כסף שהלוויתם, כסף שלוויתם והלוואות — הכול במקום אחד." />}
-
-      <section className="s-card" aria-labelledby="bal-accounts">
-        <header className="s-card-header">
-          <h2 id="bal-accounts">חשבונות וחסכונות</h2>
-          {canEdit && <button type="button" className="s-text-button" onClick={() => setView({ type: "asset", item: null })}>+ הוספה</button>}
-        </header>
-        {assets.length === 0 ? (
-          <p className="s-calm">עו״ש, חסכונות, השקעות ודירה. מספר אחד לכל אחד, ומעדכנים מדי פעם.</p>
-        ) : (
-          <ul className="s-list">
-            {assets.map((asset) => {
-              const type = ASSET_TYPES.find((t) => t.id === asset.assetType);
-              return (
-                <li key={asset.id}>
-                  <button type="button" className="s-row s-row-button" disabled={!canEdit} onClick={() => setView({ type: "asset", item: asset })}>
-                    <span className="w-icon" aria-hidden="true">{type?.icon}</span>
-                    <span className="s-row-main">
-                      <span className="s-row-title">{asset.title}</span>
-                      <span className="s-row-sub" data-stale={isStale(asset.updatedAt) ? "true" : undefined}>
-                        {type?.label} · {updatedText(asset.updatedAt)}
-                      </span>
-                    </span>
-                    <span className="w-value">{formatMoney(asset.amount)}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
-      <section className="s-card" aria-labelledby="bal-debts">
-        <header className="s-card-header">
-          <h2 id="bal-debts">הלוואות וחובות</h2>
-          {canEdit && <button type="button" className="s-text-button" onClick={() => setView({ type: "new" })}>+ רישום חדש</button>}
-        </header>
-
-        {summary.maybeDuplicates.map((row) => (
-          <div key={row.key} className="w-nudge" role="status">
-            <p>
-              יש חוב על {row.name} גם ברשומות הישנות ({formatMoney(Math.abs(row.balance))}) וגם ביומן ההלוואות. ייתכן שזה אותו חוב, ולכן הוא עוד לא נספר בסיכום.
-            </p>
-            {canEdit && row.debt && (
-              <div className="s-chips">
-                <button type="button" className="s-chip" onClick={() => save({ ...row.debt!, dup: "separate" })}>חוב אחר — לספור</button>
-                <button type="button" className="s-chip" onClick={() => save({ ...row.debt!, dup: "same" })}>אותו חוב — להסתיר</button>
-                <button type="button" className="s-chip" onClick={() => setView({ type: "debt", id: row.debt!.id })}>לפתוח</button>
-              </div>
+        <div className="b-pages">
+          <section className="b-page" data-page="accounts" aria-labelledby="bal-accounts">
+            <header>
+              <h2 id="bal-accounts">חשבונות וחסכונות</h2>
+              {canEdit && <button type="button" onClick={() => setView({ type: "asset", item: null })}>+ הוספה</button>}
+            </header>
+            {assets.length === 0 ? (
+              <p className="b-note">עו״ש, חסכונות, השקעות ודירה. מספר אחד לכל אחד, ומעדכנים מדי פעם.</p>
+            ) : (
+              <ul>
+                {assets.map((asset) => {
+                  const type = ASSET_TYPES.find((t) => t.id === asset.assetType)?.label;
+                  const stale = isStale(asset.updatedAt);
+                  return (
+                    <li key={asset.id} data-stale={stale ? "true" : undefined}>
+                      <button type="button" className="b-row" disabled={!canEdit} onClick={() => setView({ type: "asset", item: asset })}>
+                        <span className="b-main">
+                          <strong>{asset.title}</strong>
+                          {stale ? <small><mark>לעדכן</mark>{type}, מ־{dayMonth(asset.updatedAt)}</small> : <small>{type}, {updatedText(asset.updatedAt)}</small>}
+                        </span>
+                        <span className="b-sum">{formatMoney(asset.amount)}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-          </div>
-        ))}
+          </section>
 
-        {summary.rows.length === 0 ? (
-          <p className="s-calm">מי חייב לנו, למי אנחנו חייבים והלוואות מהבנק. כשמחזירים — רושמים החזר, והיתרה מתעדכנת.</p>
-        ) : (
-          <ul className="s-list">
-            {summary.rows.map((row) => {
-              const toUs = row.balance > 0;
-              return (
-                <li key={row.key}>
-                  <button type="button" className="s-row s-row-button" onClick={() => openRow(row)}>
-                    <span className="w-icon" aria-hidden="true">{row.source === "loan" ? "🏠" : toUs ? "↙" : "↗"}</span>
-                    <span className="s-row-main">
-                      <span className="s-row-title">{row.name}</span>
-                      <span className="s-row-sub">
-                        {row.source === "loan"
-                          ? `הלוואה${row.loan?.monthlyPayment ? ` · ${formatMoney(row.loan.monthlyPayment)} בחודש` : ""}${row.loan?.endMonth ? ` · עד ${monthLabel(row.loan.endMonth)}` : ""}`
-                          : row.balance === 0
-                            ? "אין חוב פתוח"
-                            : toUs ? "חייב לנו" : "אנחנו חייבים"}
-                        {row.expected > 0 ? ` · צפוי ${formatShekels(row.expected)}` : ""}
-                      </span>
-                    </span>
-                    <span className={toUs ? "w-value w-value-in" : "w-value w-value-out"}>{formatShekels(Math.abs(row.balance))}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+          <section className="b-page" data-page="people" aria-labelledby="bal-debts">
+            <header>
+              <h2 id="bal-debts">אנשים וגמ״חים</h2>
+            </header>
+            {summary.maybeDuplicates.map((row) => (
+              <div key={row.key} className="b-ask" role="status">
+                <p>
+                  יש חוב על {row.name} גם ברשומות הישנות ({formatMoney(Math.abs(row.balance))}) וגם ביומן ההלוואות. ייתכן שזה אותו חוב, ולכן הוא עוד לא נספר בסיכום.
+                </p>
+                {canEdit && row.debt && (
+                  <div>
+                    <button type="button" onClick={() => save({ ...row.debt!, dup: "separate" })}>חוב אחר, לספור</button>
+                    <button type="button" onClick={() => save({ ...row.debt!, dup: "same" })}>אותו חוב, להסתיר</button>
+                    <button type="button" onClick={() => setView({ type: "debt", id: row.debt!.id })}>לפתוח</button>
+                  </div>
+                )}
+              </div>
+            ))}
+            {pages.toUs.length + pages.fromUs.length === 0 && (
+              <p className="b-note">מי חייב לנו ולמי אנחנו חייבים. כשמחזירים, רושמים החזר והיתרה מתעדכנת.</p>
+            )}
+            {([["homeIn", "חייבים לנו", pages.toUs], ["homeOut", "אנחנו חייבים", pages.fromUs]] as const).map(([icon, label, rows]) =>
+              rows.length === 0 ? null : (
+                <div key={label} className="b-side">
+                  <h3><Icon name={icon} size={28} />{label}</h3>
+                  <ul>
+                    {rows.map((row) => (
+                      <li key={row.key}>
+                        <button type="button" className="b-row" onClick={() => openRow(row)}>
+                          <span className="b-main">
+                            <strong>{row.name}</strong>
+                            {row.balance === 0 && <small>אין חוב פתוח</small>}
+                            {row.expected > 0 && <small>צפוי להחזיר {formatShekels(row.expected)}</small>}
+                          </span>
+                          <span className="b-sum">{formatShekels(Math.abs(row.balance))}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ),
+            )}
+          </section>
+
+          <section className="b-page" data-page="bank" aria-labelledby="bal-bank">
+            <header>
+              <h2 id="bal-bank">הלוואות מהבנק</h2>
+            </header>
+            {pages.bank.length === 0 ? (
+              <p className="b-note">הלוואה או משכנתא, וכמה נשאר להחזיר.</p>
+            ) : (
+              <ul>
+                {pages.bank.map((row) => {
+                  const loan = row.loan!;
+                  const progress = loanProgress(loan);
+                  const terms = [
+                    loan.monthlyPayment ? `${formatMoney(loan.monthlyPayment)} בחודש` : "",
+                    loan.endMonth ? `עד ${monthLabel(loan.endMonth)}` : "",
+                  ].filter(Boolean).join(", ");
+                  return (
+                    <li key={row.key}>
+                      <button type="button" className="b-row" onClick={() => openRow(row)}>
+                        <span className="b-main">
+                          <strong>{row.name}</strong>
+                          {terms && <small>{terms}</small>}
+                        </span>
+                        <span className="b-sum">{formatShekels(loan.amount)}</span>
+                        {progress && (
+                          <span className="b-paid">
+                            <span aria-hidden="true"><span style={{ width: `${progress.percent}%` }} /></span>
+                            <small>הוחזרו {formatMoney(progress.repaid)} מתוך {formatMoney(progress.original)}</small>
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
+
+      <footer className="b-foot">
         {entries.length > 0 && (
           <button
             type="button"
-            className="s-text-button s-center"
             disabled={exporting}
             onClick={async () => {
               setExporting(true);
@@ -240,35 +287,18 @@ export default function BalancesScreen() {
             {exporting ? "מכין…" : "הורדת יומן ההלוואות לאקסל"}
           </button>
         )}
-      </section>
-
-      <p className="s-hint s-center">🔒 רק מנהל המשפחה, ומי שהוא נותן לו הרשאה, רואים את האזור הזה.</p>
+        <p>רק מנהל המשפחה, ומי שקיבל ממנו הרשאה, רואים את המסך הזה.</p>
+      </footer>
 
       {/* One sheet per kind of view: what was typed in one must not make the next one ask before closing. */}
       <Sheet key={view?.type ?? "closed"} open={view !== null} title={title} onClose={close}>
         {view?.type === "new" && (
           <div className="s-form">
-            <div className="s-choice-grid">
-              <button type="button" className="s-choice l-choice" onClick={() => startWizard("lent")}>
-                <span className="s-choice-icon" aria-hidden="true">📤</span>
-                <span className="s-choice-label">הלווינו</span>
-                <span className="s-choice-hint">נתנו כסף או שילמנו בשבילו</span>
-              </button>
-              <button type="button" className="s-choice l-choice" onClick={() => startWizard("borrowed")}>
-                <span className="s-choice-icon" aria-hidden="true">🤝</span>
-                <span className="s-choice-label">לווינו</span>
-                <span className="s-choice-hint">קיבלנו כסף שצריך להחזיר</span>
-              </button>
-              <button type="button" className="s-choice l-choice" onClick={() => startWizard(null, "", "kind")}>
-                <span className="s-choice-icon" aria-hidden="true">✅</span>
-                <span className="s-choice-label">נרשם החזר</span>
-                <span className="s-choice-hint">קיבלנו החזר, או החזרנו</span>
-              </button>
-              <button type="button" className="s-choice l-choice" onClick={() => setView({ type: "loanForm", item: null })}>
-                <span className="s-choice-icon" aria-hidden="true">🏦</span>
-                <span className="s-choice-label">הלוואה מהבנק</span>
-                <span className="s-choice-hint">הלוואה או משכנתא, עם החזר חודשי</span>
-              </button>
+            <div>
+              <RecordChoice icon="homeOut" label="הלווינו" hint="נתנו כסף או שילמנו בשבילו" onClick={() => startWizard("lent")} />
+              <RecordChoice icon="homeIn" label="לווינו" hint="קיבלנו כסף שצריך להחזיר" onClick={() => startWizard("borrowed")} />
+              <RecordChoice icon="tick" label="נרשם החזר" hint="קיבלנו החזר, או החזרנו" onClick={() => startWizard(null, "", "kind")} />
+              <RecordChoice icon="bank" label="הלוואה מהבנק" hint="הלוואה או משכנתא, עם החזר חודשי" onClick={() => setView({ type: "loanForm", item: null })} />
             </div>
           </div>
         )}

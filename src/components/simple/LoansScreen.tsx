@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { addDays, todayIso } from "@/components/simple/format";
+import { type IconName } from "@/components/simple/icons";
+import { RecordChoice } from "@/components/simple/RecordChoice";
 import { Empty, Sheet } from "@/components/simple/ui";
 import { useModuleAccess } from "@/components/simple/wealth";
 import {
@@ -27,13 +29,13 @@ import { downloadLoansReport, kindLabel } from "@/components/simple/loansReport"
 /** The kinds as the card offers them: an expected repayment is two choices, by who pays. */
 type Choice = Exclude<LoanKind, "expected"> | "expected-to-us" | "expected-from-us";
 
-const CHOICES: Array<{ id: Choice; label: string; hint: string; icon: string }> = [
-  { id: "lent", label: LOAN_KINDS[0].label, hint: LOAN_KINDS[0].hint, icon: "📤" },
-  { id: "got", label: LOAN_KINDS[1].label, hint: LOAN_KINDS[1].hint, icon: "📥" },
-  { id: "borrowed", label: LOAN_KINDS[2].label, hint: LOAN_KINDS[2].hint, icon: "🤝" },
-  { id: "repaid", label: LOAN_KINDS[3].label, hint: LOAN_KINDS[3].hint, icon: "✅" },
-  { id: "expected-to-us", label: "החזר צפוי אלינו", hint: "מישהו אמור להחזיר לנו, עוד לא שילם", icon: "⏳" },
-  { id: "expected-from-us", label: "החזר צפוי מאיתנו", hint: "אנחנו אמורים להחזיר, עוד לא שילמנו", icon: "⏳" },
+const CHOICES: Array<{ id: Choice; label: string; hint: string; icon: IconName }> = [
+  { id: "lent", label: LOAN_KINDS[0].label, hint: LOAN_KINDS[0].hint, icon: "homeOut" },
+  { id: "got", label: LOAN_KINDS[1].label, hint: LOAN_KINDS[1].hint, icon: "homeIn" },
+  { id: "borrowed", label: LOAN_KINDS[2].label, hint: LOAN_KINDS[2].hint, icon: "homeIn" },
+  { id: "repaid", label: LOAN_KINDS[3].label, hint: LOAN_KINDS[3].hint, icon: "homeOut" },
+  { id: "expected-to-us", label: "החזר צפוי אלינו", hint: "מישהו אמור להחזיר לנו, עוד לא שילם", icon: "clock" },
+  { id: "expected-from-us", label: "החזר צפוי מאיתנו", hint: "אנחנו אמורים להחזיר, עוד לא שילמנו", icon: "clock" },
 ];
 
 export type Draft = {
@@ -164,22 +166,19 @@ export function Wizard({
       <div className="s-form">
         {progress}
         <p className="l-question">מה קרה?</p>
-        <div className="s-choice-grid">
+        <div>
           {CHOICES.map((choice) => (
-            <button
+            <RecordChoice
               key={choice.id}
-              type="button"
-              className="s-choice l-choice"
-              data-active={draft.choice === choice.id ? "true" : undefined}
+              icon={choice.icon}
+              label={choice.label}
+              hint={choice.hint}
+              active={draft.choice === choice.id}
               onClick={() => {
                 set({ choice: choice.id });
                 next();
               }}
-            >
-              <span className="s-choice-icon" aria-hidden="true">{choice.icon}</span>
-              <span className="s-choice-label">{choice.label}</span>
-              <span className="s-choice-hint">{choice.hint}</span>
-            </button>
+            />
           ))}
         </div>
       </div>

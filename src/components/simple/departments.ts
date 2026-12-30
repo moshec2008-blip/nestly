@@ -71,6 +71,14 @@ export function guessDepartment(title: string): Department {
   return "אחר";
 }
 
+/** The words open with something sold in a supermarket. A two-letter word ("תה", "דג") must stand alone. */
+export function startsLikeProduct(title: string): boolean {
+  const text = title.trim();
+  return RULES.some(([, words]) =>
+    words.some((word) => (word.length > 2 ? text.startsWith(word) : text === word || text.startsWith(`${word} `)))
+  );
+}
+
 export function normalizeDepartment(value: string | undefined, title: string): Department {
   return (DEPARTMENTS as readonly string[]).includes(value ?? "")
     ? (value as Department)

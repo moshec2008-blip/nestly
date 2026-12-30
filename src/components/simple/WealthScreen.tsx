@@ -73,7 +73,7 @@ export function AssetForm({ asset, onSave, onRemove }: { asset: Asset | null; on
 
   return (
     <form className="s-form" onSubmit={submit}>
-      <Chips options={ASSET_TYPES.map((t) => ({ id: t.id, label: `${t.icon} ${t.label}` }))} value={assetType} onChange={setAssetType} />
+      <Chips options={ASSET_TYPES.map((t) => ({ id: t.id, label: t.label }))} value={assetType} onChange={setAssetType} />
       <TextField id="asset-title" label="שם (לא חובה)" value={title} onChange={setTitle} placeholder="למשל: חשבון בבנק, קופת גמל, הדירה" />
       <AmountField id="asset-amount" label={assetType === "property" ? "כמה הוא שווה בערך" : "כמה יש בו היום"} value={amount} onChange={setAmount} autoFocus={Boolean(asset)} />
       <button type="submit" className="s-primary" disabled={!amount.trim()}>שמירה</button>
