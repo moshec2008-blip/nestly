@@ -9,6 +9,7 @@ import { OPEN_PRIVACY_EVENT } from "@/components/simple/privacy";
 import { AdminUsers, usePresence } from "@/components/simple/AdminUsers";
 import Link from "next/link";
 import AppLockSetting from "@/components/settings/AppLockSetting";
+import { Icon } from "@/components/simple/icons";
 import { Sheet } from "@/components/simple/ui";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -256,132 +257,151 @@ export default function SimpleShell({
               {initial}
             </button>
           </div>
+          {menuOpen && (
+            <div className="s-menu" role="menu" id="s-personal-menu" aria-label="תפריט" ref={menuRef}>
+              {session?.user.email && (
+                <div className="s-menu-me">
+                  <span aria-hidden="true">{initial}</span>
+                  <p className="s-menu-name">{session.user.email}</p>
+                </div>
+              )}
+              {!peek && (
+                <div className="s-menu-part" role="group" aria-label="המשפחה">
+                  {membership?.role === "owner" && (
+                    <Link href="/permissions" className="s-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}>
+                      <Icon name="users" /> בני המשפחה והרשאות
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    className="s-menu-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setNotificationsOpen(true);
+                    }}
+                  >
+                    <Icon name="bell" /> התראות
+                  </button>
+                </div>
+              )}
+              {!peek && (
+                <div className="s-menu-part" role="group" aria-label="אבטחה">
+                  <button
+                    type="button"
+                    className="s-menu-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setLockOpen(true);
+                    }}
+                  >
+                    <Icon name="lock" /> נעילה עם זיהוי פנים
+                  </button>
+                  {membership && (
+                    <button
+                      type="button"
+                      className="s-menu-item"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setE2eeOpen(true);
+                      }}
+                    >
+                      <Icon name="shield" /> פרטיות והצפנה
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="s-menu-part" role="group" aria-labelledby="s-menu-help">
+                <p className="s-menu-group" id="s-menu-help">
+                  עזרה והדרכה
+                </p>
+                {GUIDE_VIDEO_READY && (
+                  <button
+                    type="button"
+                    className="s-menu-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      openGuide();
+                    }}
+                  >
+                    <Icon name="play" /> איך זה עובד? 30 שניות
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="s-menu-item"
+                  role="menuitem"
+                  onClick={() => {
+                    resetTours();
+                    window.location.reload();
+                  }}
+                >
+                  <Icon name="restart" /> הצגת ההדרכה מחדש
+                </button>
+                {!peek && (
+                  <button
+                    type="button"
+                    className="s-menu-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setFeedbackOpen(true);
+                    }}
+                  >
+                    <Icon name="chat" /> הצעות ושיפורים
+                    {unreadReplies > 0 && <span className="s-menu-badge">תשובה חדשה</span>}
+                  </button>
+                )}
+                <Link href="/accessibility" className="s-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}>
+                  <Icon name="person" /> הצהרת נגישות
+                </Link>
+              </div>
+              {isAdmin && (
+                <div className="s-menu-part" role="group" aria-label="ניהול האתר">
+                  <button
+                    type="button"
+                    className="s-menu-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setUsersOpen(true);
+                    }}
+                  >
+                    <Icon name="bars" /> משתמשים וכניסות
+                  </button>
+                </div>
+              )}
+              <div className="s-menu-part">
+                <button
+                  type="button"
+                  className="s-menu-item"
+                  role="menuitem"
+                  onClick={() => (peek ? exitPeek() : void signOutEverywhere())}
+                >
+                  <Icon name="exit" /> {peek ? "יציאה מההדגמה" : "יציאה מהחשבון"}
+                </button>
+              </div>
+              {membership?.role === "owner" && !peek && (
+                <div className="s-menu-part">
+                  <button
+                    type="button"
+                    className="s-menu-item s-menu-danger"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setStartOverOpen(true);
+                    }}
+                  >
+                    <Icon name="trash" /> איפוס האפליקציה
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
-        {menuOpen && (
-          <div className="s-menu" role="menu" id="s-personal-menu" aria-label="תפריט" ref={menuRef}>
-            <p className="s-menu-name">{session?.user.email}</p>
-            {!peek && (
-            <button
-              type="button"
-              className="s-menu-item"
-              role="menuitem"
-              onClick={() => {
-                setMenuOpen(false);
-                setNotificationsOpen(true);
-              }}
-            >
-              🔔 התראות (טלפון ומחשב)
-            </button>
-            )}
-            {membership?.role === "owner" && !peek && (
-              <Link href="/permissions" className="s-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}>
-                בני המשפחה והרשאות
-              </Link>
-            )}
-            {!peek && (
-            <button
-              type="button"
-              className="s-menu-item"
-              role="menuitem"
-              onClick={() => {
-                setMenuOpen(false);
-                setFeedbackOpen(true);
-              }}
-            >
-              💬 הצעות ושיפורים
-              {unreadReplies > 0 && <span className="s-menu-badge">תשובה חדשה</span>}
-            </button>
-            )}
-            {isAdmin && (
-              <button
-                type="button"
-                className="s-menu-item"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setUsersOpen(true);
-                }}
-              >
-                📊 משתמשים וכניסות
-              </button>
-            )}
-            {membership && !peek && (
-              <button
-                type="button"
-                className="s-menu-item"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setE2eeOpen(true);
-                }}
-              >
-                🔒 פרטיות והצפנה
-              </button>
-            )}
-            {!peek && (
-              <button
-                type="button"
-                className="s-menu-item"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setLockOpen(true);
-                }}
-              >
-                🔐 נעילה עם זיהוי פנים
-              </button>
-            )}
-            <p className="s-menu-group">עזרה והדרכה</p>
-            {GUIDE_VIDEO_READY && (
-              <button
-                type="button"
-                className="s-menu-item"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  openGuide();
-                }}
-              >
-                ▶ איך זה עובד? · 30 שניות
-              </button>
-            )}
-            <button
-              type="button"
-              className="s-menu-item"
-              role="menuitem"
-              onClick={() => {
-                resetTours();
-                window.location.reload();
-              }}
-            >
-              הצגת ההדרכה מחדש
-            </button>
-            <Link href="/accessibility" className="s-menu-item" role="menuitem" onClick={() => setMenuOpen(false)}>
-              הצהרת נגישות
-            </Link>
-            {membership?.role === "owner" && !peek && (
-              <button
-                type="button"
-                className="s-menu-item s-menu-danger"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setStartOverOpen(true);
-                }}
-              >
-                איפוס האפליקציה
-              </button>
-            )}
-            <button
-              type="button"
-              className="s-menu-item s-menu-danger"
-              role="menuitem"
-              onClick={() => (peek ? exitPeek() : void signOutEverywhere())}
-            >
-              {peek ? "יציאה מההדגמה" : "יציאה מהחשבון"}
-            </button>
-          </div>
-        )}
       </header>
 
       <Sheet open={lockOpen} title="נעילת האפליקציה" onClose={() => setLockOpen(false)}>

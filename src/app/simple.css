@@ -92,6 +92,7 @@
 }
 
 .s-topbar-inner {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -128,46 +129,53 @@
 }
 
 .s-menu {
+  /* Opens under its own button, on a wide screen too. */
   position: absolute;
-  inset-inline-end: max(18px, env(safe-area-inset-left));
-  top: calc(env(safe-area-inset-top) + 62px);
-  width: min(280px, calc(100vw - 36px));
-  padding: 8px;
-  border-radius: 18px;
-  background: var(--s-surface);
-  box-shadow: 0 18px 50px rgba(21, 23, 28, 0.2);
+  inset-inline-end: 18px;
+  top: 62px;
+  width: min(312px, calc(100vw - 36px));
+  /* A short screen scrolls the menu itself, so the last rows are always reachable. */
+  max-height: calc(100dvh - env(safe-area-inset-top) - var(--s-bar-h) - 88px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 8px;
+  border-radius: 20px;
+  /* A soft shade at the bottom while there is more to scroll to. */
+  background:
+    linear-gradient(var(--s-surface), var(--s-surface)) bottom / 100% 28px no-repeat local,
+    linear-gradient(transparent, rgba(10, 14, 32, 0.18)) bottom / 100% 14px no-repeat scroll,
+    var(--s-surface);
+  color: var(--s-ink);
+  box-shadow: 0 0 0 1px var(--s-line), 0 18px 50px rgba(21, 23, 28, 0.25);
 }
 
-.s-menu-name {
-  margin: 4px 10px 8px;
-  font-size: 13px;
-  color: var(--s-ink-faint);
-  direction: ltr;
-  text-align: right;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+.s-menu-me { display: flex; align-items: center; gap: 12px; padding: 12px 12px 10px; }
+.s-menu-me > span { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--k-night); color: #fff; font-weight: 700; }
+.s-menu-name { min-width: 0; margin: 0; overflow: hidden; color: var(--s-ink-soft); direction: ltr; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.s-menu-part { padding: 6px 0; }
+.s-menu-part + .s-menu-part, .s-menu-me + .s-menu-part { border-top: 1px solid var(--s-line); }
 
-.s-menu-item {
-  display: block;
+.s-app .s-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
   width: 100%;
-  min-height: 48px;
-  padding: 12px;
+  min-height: 46px;
+  padding: 8px 12px;
   border: 0;
   border-radius: 12px;
   background: transparent;
-  text-align: right;
-  text-decoration: none;
   color: var(--s-ink);
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 500;
+  text-align: start;
+  text-decoration: none;
 }
-
-.s-menu-item:active {
-  background: var(--s-fill);
-}
-
-.s-menu-danger {
-  color: var(--s-out);
+.s-menu-item > svg { flex: none; }
+.s-app .s-menu-item:active { background: var(--s-fill); }
+.s-app .s-menu-danger { color: var(--s-out); }
+@media (hover: hover) and (pointer: fine) {
+  .s-app .s-menu-item:hover { background: var(--s-fill); }
 }
 
 /* ---- Layout ---- */
@@ -3382,7 +3390,8 @@ h3 .s-icon {
 .s-guide .s-primary { width: 100%; }
 .s-guide .s-hint { margin: 0; text-align: center; }
 .s-peek-guide { font-weight: 700; }
-.s-menu-group { margin: 8px 12px 2px; font-size: 12px; color: var(--s-muted, #6b6f85); }
+/* The name of the group is for screen readers; the rows say it themselves. */
+.s-menu-group { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 .s-guide-frame { position: relative; height: 46vh; aspect-ratio: 390 / 844; max-width: 100%; }
 .s-guide-play { position: absolute; top: auto; bottom: 10%; left: 0; right: 0; margin: auto; width: 76px; height: 76px; border-radius: 50%; border: 3px solid #fbf6ea; background: rgba(201, 162, 39, 0.95); color: #1f2340; font-size: 30px; display: grid; place-items: center; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); cursor: pointer; }
 
