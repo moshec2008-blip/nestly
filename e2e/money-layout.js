@@ -70,7 +70,7 @@ const top = async (p, sel) => (await p.locator(sel).count()) ? p.locator(sel).fi
  await p.screenshot({ path: __dirname + '/out/money-layout.png', fullPage: true }); await p.context().close();
  // ── a quiet account: no receipts, no trip, few entries
  ({ p, errs } = await open(b, false, false, false));
- ok(await p.locator('.s-entry-receipts').count() === 1 && /0/.test(await p.locator('.s-entry-receipts').innerText()), 'no receipts yet: the "קבלות" entry is still there');
+ ok((await p.locator('.s-entry-receipts').innerText()).trim() === 'קבלות', 'no receipts yet: the "קבלות" entry is still there');
  ok(await p.locator('a.s-active-trip').count() === 0 && await p.locator('a.s-trips-link').count() === 1, 'no active trip: no shortcut, the "טיולים" entry stays');
  ok(await p.locator('#transactions button:has-text("לכל התנועות")').count() === 0, 'a few entries: no "לכל התנועות" button needed');
  await p.click('.s-entry-receipts'); await p.waitForTimeout(400);

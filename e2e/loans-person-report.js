@@ -11,7 +11,7 @@ const at = new Date().toISOString();
    localStorage.setItem(L, JSON.stringify([e('e1', 'דוד', 5000), e('e2', 'רונית', 1234.5)])); }, [L, at]);
  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
  await p.goto('http://localhost:3100/wealth', { waitUntil: 'networkidle' }); await p.waitForTimeout(500);
- await p.click('.s-card:has(#bal-debts) .s-row:has-text("דוד")'); await p.waitForTimeout(300);
+ await p.click('.b-book .b-row:has-text("דוד")'); await p.waitForTimeout(300);
  const btn = p.locator('.s-sheet button:has-text("הורדת דוח של דוד")'); ok(await btn.count() === 1, 'person sheet has the statement button');
  const [dl] = await Promise.all([p.waitForEvent('download'), btn.click()]);
  const f = path.join(os.tmpdir(), 'person-report.xlsx'); await dl.saveAs(f);

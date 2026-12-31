@@ -192,7 +192,7 @@ function ListView({ openRegulars }: { openRegulars: () => void }) {
               )}
       target="_blank"
       rel="noreferrer"
-      aria-label="שליחה בוואטסאפ"
+      aria-label="וואטסאפ: שליחת הרשימה"
     >
       <Icon name="send" size={18} /> וואטסאפ
     </a>

@@ -10,12 +10,13 @@ async function a11y(p, label) { if (!axe) return; await p.waitForTimeout(400); a
 const clean = (t) => t.replace(/\s+/g, ' ').trim();
 const fixedExp = (p) => p.evaluate((FIN) => JSON.parse(localStorage.getItem(FIN) || '[]').filter(t => t.type === 'expense').map(t => t.title + ':' + t.amount + (t.id.startsWith('fixed-') ? ':auto' : '')).join(' | '), FIN);
 (async () => { const b = await chromium.launch();
- const day = Math.min(28, new Date().getDate());
+ // Always the 10th: near the month's end the reminder rightly waits for next month.
+ const now = new Date(); now.setDate(10); const day = 10;
  for (const [name, opts] of [['iPhone', { ...devices['iPhone 14'] }], ['desktop', { viewport: { width: 1366, height: 900 } }]]) {
   console.log('==', name);
   const ctx = await b.newContext(opts);
   await ctx.addInitScript(() => { if (localStorage.getItem('seeded')) return; localStorage.setItem('seeded','1'); localStorage.setItem('nestly-active-user-scope','preview'); for (const s of ['home','finance','tasks']) localStorage.setItem('nestly-tour-'+s,'done'); localStorage.setItem('nestly-promo-chanukah-trips-5787','seen'); });
-  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  const p = await ctx.newPage(); await p.clock.setFixedTime(now); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto('http://localhost:3100/finance', { waitUntil: 'networkidle' }); await p.waitForTimeout(300); await p.click('.s-planning-toggle');
   await p.click('text=תשלומים קבועים: ארנונה, ועד בית, ביטוח');
   await p.fill('input[placeholder="למשל: ארנונה"]', 'ועד בית'); await p.fill('.s-sheet input[placeholder="₪"]', '300'); await p.fill('input[placeholder="למשל 10"]', String(day));
